@@ -55,7 +55,7 @@ import {
   thresholdToSensitivityOffset,
   validateMeasureMeter
 } from './studioModel.js';
-import { DRUM_BLOCKS, DRUM_GRID_LANES, playStudioDrumHit } from './studioDrumBlocks.js';
+import { DRUM_BLOCKS, DRUM_GRID_LANES, drumBlockToGridPattern } from './studioDrumBlocks.js';
 import { computeActiveAndNextNotes, createStudioPlayer } from './studioPlayer.js';
 import { createStudioInputController, createStudioMicController } from './studioInputs.js';
 import { createSoundFontSynth } from './studioSoundFont.js';
@@ -165,11 +165,47 @@ function showToast(msg) {
   }
 }
 
+let isRefreshingFromGlobal = false;
+
+function getGlobalFretboardSettings() {
+  const host = getHost();
+  const st = host?.getState?.();
+  const rawMax = st?.maxDisplayedFret;
+  const maxFret = Math.max(12, Math.min(24, Math.round(Number(rawMax) || 24)));
+  const fretMarkersMode = st?.fretMarkersMode === 'dots' ? 'dots' : 'numbers';
+  const numberAllFrets = st ? Boolean(st.numberAllFrets) : true;
+  const lockUnmarkedNotes = Boolean(st?.lockUnmarkedNotes);
+  const fretboardFitWidth = st ? (st.fretboardFitWidth !== false) : true;
+  const effTheme = host?.resolveEffectiveTheme?.();
+  const themeMode = (effTheme === 'light' || st?.themeMode === 'light') ? 'light' : 'dark';
+  const uiStyle = ['classic', 'modern', 'rack', 'bento'].includes(st?.uiStyle) ? st.uiStyle : 'classic';
+  const fretboardZoom = (st && Number.isFinite(Number(st.fretboardZoom)))
+    ? Math.max(75, Math.min(150, Math.round(100 + Number(st.fretboardZoom) * 5)))
+    : Math.max(75, Math.min(150, Math.round(Number(studioUi.studioPrefs?.fretboardZoom) || 100)));
+  return {
+    maxFret,
+    fretMarkersMode,
+    numberAllFrets,
+    lockUnmarkedNotes,
+    fretboardFitWidth,
+    themeMode,
+    uiStyle,
+    fretboardZoom
+  };
+}
+
+function getStudioMaxFret() {
+  return getGlobalFretboardSettings().maxFret;
+}
+
 function syncPrefsFromHost() {
   const host = getHost();
   const st = host?.getState?.();
   if (st && st.studioPrefs) {
     studioUi.studioPrefs = clampStudioPrefs(st.studioPrefs);
+  }
+  if (st && Number.isFinite(Number(st.fretboardZoom))) {
+    studioUi.studioPrefs.fretboardZoom = getGlobalFretboardSettings().fretboardZoom;
   }
 }
 
@@ -182,15 +218,35 @@ function persistPrefsToHost() {
   }
 }
 
+function syncTrackWithGlobalTuning(track) {
+  const st = getHost()?.getState?.();
+  if (!st || !track || track.instrumentType === 'drums' || track.isPercussion || track.instrumentType === 'keys') {
+    return false;
+  }
+  const rawMidis = Array.isArray(st.customStringMidis) && st.customStringMidis.length >= 4
+    ? st.customStringMidis.slice(0, 6)
+    : [40, 45, 50, 55, 59, 64];
+  if (st.bass4Mode) {
+    track.instrumentType = 'bass';
+    track.stringCount = 4;
+    track.openStringMidis = rawMidis.slice(0, 4).map(m => (m >= 36 ? m - 12 : m));
+    track.tuningId = st.tuningId === 'drop_d'
+      ? 'bass_drop_d'
+      : (st.tuningId === 'eb_standard' ? 'bass_eb' : (st.tuningId === 'custom' ? 'custom' : 'bass_standard'));
+  } else {
+    track.instrumentType = 'guitar';
+    track.stringCount = rawMidis.length;
+    track.openStringMidis = rawMidis.slice();
+    const knownIds = new Set((STUDIO_TUNING_PRESETS.guitar || []).map(p => p.id));
+    track.tuningId = (st.tuningId && knownIds.has(st.tuningId)) ? st.tuningId : 'custom';
+  }
+  return true;
+}
+
 function formatSensitivityOffsetLabel(offset) {
   const off = Math.max(-5, Math.min(5, Math.round(Number(offset) || 0)));
   if (off === 0) return 'Domyślna';
   return off > 0 ? `+${off} (czulsza)` : `${off} (mniej czuła)`;
-}
-
-function getStudioMaxFret() {
-  const raw = getHost()?.getState?.()?.maxDisplayedFret;
-  return Math.max(12, Math.min(24, Math.round(Number(raw) || 24)));
 }
 
 function enterSimpleModeProjection() {
@@ -301,36 +357,33 @@ function resolveSelectedNoteContext() {
   return null;
 }
 
-function updateLiveFretboard() {
-  const mount = document.getElementById('studioFretboardMount');
-  if (!mount) return;
-  const track = studioUi.song.tracks[studioUi.activeTrackIdx];
-  if (!track) return;
-  const mIdx = studioUi.lastPlayPos.active ? studioUi.lastPlayPos.measureIdx : studioUi.cursor.measureIdx;
-  const bIdx = studioUi.lastPlayPos.active ? studioUi.lastPlayPos.beatIdx : studioUi.cursor.beatIdx;
-  const { activeNotes, nextNotes, activeHits, nextHits } = computeActiveAndNextNotes(
-    studioUi.song,
-    studioUi.activeTrackIdx,
-    mIdx,
-    bIdx
-  );
+function buildFretboardRenderOpts(track, {
+  measure,
+  measureIdx,
+  playingStepIdx = -1,
+  activeNotes,
+  nextNotes,
+  activeHits,
+  nextHits,
+  candidatePositions
+}) {
+  const gf = getGlobalFretboardSettings();
   const keyRootPc = studioUi.song.keyRootPc ?? 4;
   const keyScalePcs = getScaleHintPitchClasses(keyRootPc, studioUi.song.keyScaleId || 'natural_minor');
-  const selCtx = resolveSelectedNoteContext();
-  const curMaxFret = getStudioMaxFret();
-  const cands = selCtx ? findFretCandidatesForMidi(track, selCtx.midi, 0, curMaxFret) : [];
-  const fbZoom = Math.max(75, Math.min(150, Math.round(Number(studioUi.studioPrefs?.fretboardZoom) || 100)));
-  mount.classList.toggle('zoomed', fbZoom > 100);
-  mount.innerHTML = renderStudioFretboardSvg(track, {
-    measure: track.measures?.[mIdx],
-    measureIdx: mIdx,
+  const drumPrev = player.getDrumPreviewState();
+  return {
+    measure,
+    measureIdx,
     drumBrushLevel: studioUi.drumBrushLevel,
-    playingStepIdx: -1,
+    fretInputMode: studioUi.fretInputMode,
+    auditioningBlockId: (drumPrev.active && drumPrev.mode === 'block') ? drumPrev.blockId : null,
+    drumPreviewActive: drumPrev.active,
+    playingStepIdx,
     activeNotes,
     nextNotes,
     activeHits,
     nextHits,
-    candidatePositions: cands,
+    candidatePositions,
     liveDetectedMidis: micCtrl.getLiveDetectedMidis(),
     positionAreaRange: studioUi.positionAreaRange,
     keyRootPc,
@@ -339,12 +392,99 @@ function updateLiveFretboard() {
     showOctaveBands: Boolean(studioUi.studioPrefs?.showOctaveBands),
     octaveAnchorPc: resolveStudioOctaveAnchorPc(keyRootPc, keyScalePcs),
     accMode: getAccMode(),
-    fretCount: curMaxFret,
-    fretboardZoom: fbZoom
+    fretCount: gf.maxFret,
+    fretboardZoom: gf.fretboardZoom,
+    fretboardFitWidth: gf.fretboardFitWidth,
+    fretMarkersMode: gf.fretMarkersMode,
+    numberAllFrets: gf.numberAllFrets,
+    lockUnmarkedNotes: gf.lockUnmarkedNotes,
+    themeMode: gf.themeMode,
+    uiStyle: gf.uiStyle
+  };
+}
+
+function updateLiveFretboard() {
+  const mount = document.getElementById('studioFretboardMount');
+  if (!mount) return;
+  const track = studioUi.song.tracks[studioUi.activeTrackIdx];
+  if (!track) return;
+  const gf = getGlobalFretboardSettings();
+  const mIdx = studioUi.lastPlayPos.active ? studioUi.lastPlayPos.measureIdx : studioUi.cursor.measureIdx;
+  const bIdx = studioUi.lastPlayPos.active ? studioUi.lastPlayPos.beatIdx : studioUi.cursor.beatIdx;
+  const { activeNotes, nextNotes, activeHits, nextHits } = computeActiveAndNextNotes(
+    studioUi.song,
+    studioUi.activeTrackIdx,
+    mIdx,
+    bIdx
+  );
+  const selCtx = resolveSelectedNoteContext();
+  const cands = selCtx ? findFretCandidatesForMidi(track, selCtx.midi, 0, gf.maxFret) : [];
+  mount.classList.toggle('zoomed', gf.fretboardZoom > 100);
+  mount.innerHTML = renderStudioFretboardSvg(track, buildFretboardRenderOpts(track, {
+    measure: track.measures?.[mIdx],
+    measureIdx: mIdx,
+    playingStepIdx: -1,
+    activeNotes,
+    nextNotes,
+    activeHits,
+    nextHits,
+    candidatePositions: cands
+  }));
+}
+
+function syncDrumPreviewUiState(snap) {
+  const btn = document.getElementById('studioDrumPreviewBtn');
+  const mIdx = studioUi.cursor.measureIdx;
+  const isMeasPrev = Boolean(snap?.drumPreviewActive && snap.drumPreviewMode === 'measure');
+  if (btn) {
+    btn.classList.toggle('primary', isMeasPrev);
+    btn.textContent = isMeasPrev ? '⏹ Stop odsłuchu' : `▶ Odsłuchaj perkusję (T.${mIdx + 1})`;
+  }
+  document.querySelectorAll('.studio-pal-btn[data-action="drum-preview-toggle"]').forEach(palBtn => {
+    palBtn.classList.toggle('active', isMeasPrev);
+    palBtn.textContent = isMeasPrev ? '⏹ Stop' : '▶ Takt';
+  });
+  const activeBlockId = (snap?.drumPreviewActive && snap.drumPreviewMode === 'block') ? snap.drumPreviewBlockId : '';
+  document.querySelectorAll('.studio-drum-block-chip').forEach(chip => {
+    const id = chip.getAttribute('data-block-id') || '';
+    const isAud = Boolean(activeBlockId && id === activeBlockId);
+    chip.classList.toggle('auditioning', isAud);
+    const baseName = chip.getAttribute('data-tip-name')?.replace(/^Klocek:\s*/, '') || chip.textContent.replace(/^🔊\s*/, '');
+    chip.textContent = isAud ? `🔊 ${baseName}` : baseName;
   });
 }
 
+function retargetOrStopDrumPreviewForCursor(prevTrackIdx) {
+  const dp = player.getDrumPreviewState();
+  if (!dp.active) return;
+  if (studioUi.activeTrackIdx !== prevTrackIdx) {
+    player.stopDrumPreview();
+    return;
+  }
+  if (dp.mode === 'measure' && dp.measureIdx !== studioUi.cursor.measureIdx) {
+    player.startDrumMeasurePreview(studioUi.activeTrackIdx, studioUi.cursor.measureIdx);
+  }
+}
+
 function updatePlayheadOnly(posInfo) {
+  if (posInfo.phase === 'drum-preview' || posInfo.phase === 'drum-preview-stopped') {
+    const isDrumActive = posInfo.phase === 'drum-preview';
+    const seqRoot = document.querySelector('.studio-drum-seq');
+    if (seqRoot) {
+      const stepCount = seqRoot.querySelectorAll('.studio-drum-seq-colnum').length || 8;
+      const liveStep = isDrumActive ? Math.max(0, Math.min(stepCount - 1, Math.floor((posInfo.progress || 0) * stepCount))) : -1;
+      seqRoot.querySelectorAll('.studio-drum-seq-colnum').forEach((el, idx) => {
+        el.classList.toggle('playing-step', idx === liveStep);
+      });
+      seqRoot.querySelectorAll('.studio-drum-seq-row').forEach(rowEl => {
+        rowEl.querySelectorAll('.studio-drum-cell').forEach((cEl, idx) => {
+          cEl.classList.toggle('playing-step', idx === liveStep);
+        });
+      });
+    }
+    return;
+  }
+
   const svg = document.getElementById('studioTabSvg');
   const phLine = document.getElementById('studioPlayheadLine');
   const active = posInfo.phase === 'playing';
@@ -479,6 +619,7 @@ const player = createStudioPlayer({
       studioUi.lastPlayPos.active = false;
       updateLiveFretboard();
     }
+    syncDrumPreviewUiState(snap);
   },
   onAutoTempoBump: (ev) => {
     showToast(`⚡ Auto-Tempo: ${ev.newBpm} BPM (${ev.newSpeedPercent}%)`);
@@ -509,8 +650,54 @@ function renderInspectorHtml(ctx = {}) {
 
   const topTabs = `<div class="studio-insp-tabs">
     <button type="button" class="studio-insp-tab-btn ${studioUi.rightPanelTab !== 'settings' ? 'active' : ''}" data-action="set-right-tab" data-tab="tools" data-tip-name="Panel narzędzi" data-tip-desc="Kafelki rytmu, artykulacji, technik, struktury i schowka.">🎛 Narzędzia</button>
-    <button type="button" class="studio-insp-tab-btn ${studioUi.rightPanelTab === 'settings' ? 'active' : ''}" data-action="set-right-tab" data-tab="settings" data-tip-name="Ścieżki i ustawienia" data-tip-desc="Lista ścieżek zespołu (Solo/Mute/głośność/dodawanie), brzmienie, strój, kapodaster i tonacja.">⚙️ Ścieżki</button>
+    <button type="button" class="studio-insp-tab-btn ${studioUi.rightPanelTab === 'settings' ? 'active' : ''}" data-action="set-right-tab" data-tab="settings" data-tip-name="Ustawienia utworu i ścieżki" data-tip-desc="Brzmienie, strój, kapodaster, tonacja, SoundFont2 oraz zapis projektu.">⚙️ Ustawienia</button>
     <button type="button" class="studio-btn sm" data-action="open-cmdk" data-tip-name="Szybka wyszukiwarka komend" data-tip-desc="Znajdź i uruchom dowolną akcję lub skrót Studia TAB." data-tip-kbd="Ctrl+K">🔍</button>
+  </div>`;
+
+  const tracks = studioUi.song.tracks || [];
+  const numMeasures = Math.max(1, getMasterMeasureCount(studioUi.song));
+  const existingRoles = new Set(tracks.map(t => t.role));
+  const addTrackBtns = Object.values(TRACK_ROLE_PRESETS)
+    .filter(p => !existingRoles.has(p.role))
+    .map(p => `<button type="button" class="studio-btn sm" data-action="add-track" data-role="${escapeHtml(p.role)}" ${tracks.length >= MAX_STUDIO_TRACKS ? 'disabled' : ''}>+ ${escapeHtml(p.name.split(' (')[0])}</button>`)
+    .join('');
+
+  const mixerRows = tracks.map((tr, tIdx) => {
+    const isAct = tIdx === studioUi.activeTrackIdx;
+    const isD = tr.instrumentType === 'drums' || Boolean(tr.isPercussion);
+    const isK = tr.instrumentType === 'keys';
+    const subMeta = isD ? 'Perkusja' : (isK ? 'Klawisze' : `${tr.openStringMidis?.length || tr.stringCount || 6} str.`);
+    return `<div class="studio-insp-mixer-row ${isAct ? 'active' : ''}">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
+        <button type="button" class="studio-track-name-btn" data-action="select-track" data-track="${tIdx}" style="flex:1;min-width:0;justify-content:flex-start;">
+          <span class="studio-track-dot" style="background:${escapeHtml(tr.color || '#f39237')};"></span>
+          <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtml(tr.name)}</span>
+        </button>
+        <div style="display:flex;align-items:center;gap:3px;flex-shrink:0;">
+          <button type="button" class="studio-sm-btn solo ${tr.solo ? 'on' : ''}" data-action="toggle-solo" data-track="${tIdx}" title="Solo">S</button>
+          <button type="button" class="studio-sm-btn mute ${tr.muted ? 'on' : ''}" data-action="toggle-mute" data-track="${tIdx}" title="Wycisz">M</button>
+          ${tracks.length > 1 ? `<button type="button" class="studio-sm-btn" data-action="remove-track" data-track="${tIdx}" title="Usuń ścieżkę">✕</button>` : ''}
+        </div>
+      </div>
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;margin-top:3px;">
+        <span style="font-size:10px;color:var(--text-muted);">${escapeHtml(subMeta)} · ${escapeHtml(tr.tonePreset || 'clean')}</span>
+        <input type="range" min="0" max="100" step="5" value="${Math.round((tr.volume ?? 0.85) * 100)}"
+               data-action="track-volume" data-track="${tIdx}" style="width:74px;" title="Głośność ścieżki">
+      </div>
+    </div>`;
+  }).join('');
+
+  const teamMixerCard = `<div class="studio-insp-card">
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
+      <div class="section-label" style="margin:0;">ŚCIEŻKI ZESPOŁU</div>
+      <span style="font-size:10.5px;color:var(--text-muted);">${tracks.length}/${MAX_STUDIO_TRACKS} · ${numMeasures} t.</span>
+    </div>
+    <div class="studio-insp-mixer-list">${mixerRows}</div>
+    <div style="display:flex;flex-wrap:wrap;gap:4px;margin-top:2px;">
+      ${addTrackBtns}
+      ${tracks.length < MAX_STUDIO_TRACKS ? `<button type="button" class="studio-btn sm" data-action="duplicate-track">📋 Powiel</button>` : ''}
+      <button type="button" class="studio-btn sm" data-action="add-measure">+ Takt</button>
+    </div>
   </div>`;
 
   if (studioUi.rightPanelTab !== 'settings') {
@@ -522,6 +709,9 @@ function renderInspectorHtml(ctx = {}) {
       measure: curM,
       cursor: studioUi.cursor,
       activeDuration: studioUi.activeDuration,
+      drumBrushLevel: studioUi.drumBrushLevel,
+      fretInputMode: studioUi.fretInputMode,
+      drumPreviewActive: player.isDrumPreviewActive(),
       clipboard: studioUi.clipboard,
       clipboardScope: studioUi.clipboardScope,
       clipboardPasteMode: studioUi.clipboardPasteMode,
@@ -530,7 +720,7 @@ function renderInspectorHtml(ctx = {}) {
       beatSelection: ctx.beatSelection || null,
       includeInlinePrompt: false
     });
-    return `<div class="studio-insp-wrap">${topTabs}${railPalette}</div>`;
+    return `<div class="studio-insp-wrap">${teamMixerCard}${topTabs}${railPalette}</div>`;
   }
 
   let instrumentCard = '';
@@ -582,57 +772,11 @@ function renderInspectorHtml(ctx = {}) {
     </div>`;
   }
 
-  const tracks = studioUi.song.tracks || [];
-  const numMeasures = Math.max(1, getMasterMeasureCount(studioUi.song));
-  const existingRoles = new Set(tracks.map(t => t.role));
-  const addTrackBtns = Object.values(TRACK_ROLE_PRESETS)
-    .filter(p => !existingRoles.has(p.role))
-    .map(p => `<button type="button" class="studio-btn sm" data-action="add-track" data-role="${escapeHtml(p.role)}" ${tracks.length >= MAX_STUDIO_TRACKS ? 'disabled' : ''}>+ ${escapeHtml(p.name.split(' (')[0])}</button>`)
-    .join('');
-
-  const mixerRows = tracks.map((tr, tIdx) => {
-    const isAct = tIdx === studioUi.activeTrackIdx;
-    const isD = tr.instrumentType === 'drums' || Boolean(tr.isPercussion);
-    const isK = tr.instrumentType === 'keys';
-    const subMeta = isD ? 'Perkusja' : (isK ? 'Klawisze' : `${tr.openStringMidis?.length || tr.stringCount || 6} str.`);
-    return `<div class="studio-insp-mixer-row ${isAct ? 'active' : ''}">
-      <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
-        <button type="button" class="studio-track-name-btn" data-action="select-track" data-track="${tIdx}" style="flex:1;min-width:0;justify-content:flex-start;">
-          <span class="studio-track-dot" style="background:${escapeHtml(tr.color || '#f39237')};"></span>
-          <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtml(tr.name)}</span>
-        </button>
-        <div style="display:flex;align-items:center;gap:3px;flex-shrink:0;">
-          <button type="button" class="studio-sm-btn solo ${tr.solo ? 'on' : ''}" data-action="toggle-solo" data-track="${tIdx}" title="Solo">S</button>
-          <button type="button" class="studio-sm-btn mute ${tr.muted ? 'on' : ''}" data-action="toggle-mute" data-track="${tIdx}" title="Wycisz">M</button>
-          ${tracks.length > 1 ? `<button type="button" class="studio-sm-btn" data-action="remove-track" data-track="${tIdx}" title="Usuń ścieżkę">✕</button>` : ''}
-        </div>
-      </div>
-      <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;margin-top:4px;">
-        <span style="font-size:10.5px;color:var(--text-muted);">${escapeHtml(subMeta)} · ${escapeHtml(tr.tonePreset || 'clean')}</span>
-        <input type="range" min="0" max="100" step="5" value="${Math.round((tr.volume ?? 0.85) * 100)}"
-               data-action="track-volume" data-track="${tIdx}" style="width:74px;" title="Głośność ścieżki">
-      </div>
-    </div>`;
-  }).join('');
-
-  const teamMixerCard = `<div class="studio-insp-card">
-    <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
-      <div class="section-label" style="margin:0;">ŚCIEŻKI ZESPOŁU</div>
-      <span style="font-size:10.5px;color:var(--text-muted);">${tracks.length}/${MAX_STUDIO_TRACKS} · ${numMeasures} t.</span>
-    </div>
-    <div style="display:flex;flex-direction:column;gap:5px;">${mixerRows}</div>
-    <div style="display:flex;flex-wrap:wrap;gap:4px;margin-top:4px;">
-      ${addTrackBtns}
-      ${tracks.length < MAX_STUDIO_TRACKS ? `<button type="button" class="studio-btn sm" data-action="duplicate-track">📋 Powiel</button>` : ''}
-      <button type="button" class="studio-btn sm" data-action="add-measure">+ Takt</button>
-    </div>
-  </div>`;
-
   const sfSt = soundFontSynth.getStatus();
   const sfOn = studioUi.studioPrefs.soundMode === 'sf2' && sfSt.loaded;
   return `<div class="studio-insp-wrap">
-    ${topTabs}
     ${teamMixerCard}
+    ${topTabs}
     ${instrumentCard}
     <div class="studio-insp-card">
       <div class="section-label" style="margin:0;">KOMPOZYCJA I SKALA GRYFU</div>
@@ -702,9 +846,10 @@ function renderAllStudio() {
   const activeSel = normalizeBeatSelection(studioUi.song, studioUi);
   const showAutoChords = studioUi.studioPrefs?.showAutoChords !== false;
   const isProUi = studioUi.studioPrefs?.uiMode === 'pro';
-  const curMaxFret = getStudioMaxFret();
+  const gf = getGlobalFretboardSettings();
+  const curMaxFret = gf.maxFret;
   const tabZoom = Math.max(70, Math.min(160, Math.round(Number(studioUi.studioPrefs?.tabZoom) || 100)));
-  const fbZoom = Math.max(75, Math.min(150, Math.round(Number(studioUi.studioPrefs?.fretboardZoom) || 100)));
+  const fbZoom = gf.fretboardZoom;
   const tabSvg = renderStudioTabSvg(studioUi.song, {
     activeTrackIdx: studioUi.activeTrackIdx,
     cursor: studioUi.cursor,
@@ -737,27 +882,16 @@ function renderAllStudio() {
 
   const selCtx = resolveSelectedNoteContext();
   const cands = selCtx ? findFretCandidatesForMidi(track, selCtx.midi, 0, curMaxFret) : [];
-  const fbContent = renderStudioFretboardSvg(track, {
+  const fbContent = renderStudioFretboardSvg(track, buildFretboardRenderOpts(track, {
     measure: curMeasure,
     measureIdx: studioUi.cursor.measureIdx,
-    drumBrushLevel: studioUi.drumBrushLevel,
     playingStepIdx: -1,
     activeNotes,
     nextNotes,
     activeHits,
     nextHits,
-    candidatePositions: cands,
-    liveDetectedMidis: micCtrl.getLiveDetectedMidis(),
-    positionAreaRange: studioUi.positionAreaRange,
-    keyRootPc,
-    keyScalePcs,
-    showScaleHints: studioUi.showScaleHints,
-    showOctaveBands: Boolean(studioUi.studioPrefs?.showOctaveBands),
-    octaveAnchorPc: resolveStudioOctaveAnchorPc(keyRootPc, keyScalePcs),
-    accMode: getAccMode(),
-    fretCount: curMaxFret,
-    fretboardZoom: fbZoom
-  });
+    candidatePositions: cands
+  }));
   const metroPanelHtml = studioUi.metroPanelOpen
     ? renderMetronomeBlocksHtml(studioUi.song.metronomePattern, curMeasure?.numerator || 4, {
         playingBeatCol: studioUi.lastPlayPos.active ? (studioUi.lastPlayPos.metroBeatCol ?? -1) : -1
@@ -887,7 +1021,7 @@ function renderAllStudio() {
       </button>`;
     }).join('')}
     <button type="button" class="studio-btn sm ${studioUi.scoreAllTracks ? 'active' : ''}" data-action="toggle-all-tracks-score" data-tip-name="Wszystkie ścieżki naraz" data-tip-desc="Wyświetla zsynchronizowane takty wszystkich ścieżek zespołu jedna pod drugą.">👥 Wszystkie</button>
-    <button type="button" class="studio-btn sm" style="margin-left:auto;" data-action="set-right-tab" data-tab="settings" data-tip-name="Ustawienia ścieżek" data-tip-desc="Otwiera mikser Ścieżki zespołu (S/M/✕, głośność, dodawanie instrumentów) po prawej stronie.">⚙️ Ścieżki (${tracks.length})</button>
+    <button type="button" class="studio-btn sm" style="margin-left:auto;" data-action="set-right-tab" data-tab="settings" data-tip-name="Ustawienia ścieżki i projektu" data-tip-desc="Otwiera ustawienia brzmienia, stroju, kapodastra, tonacji oraz zapisu projektu po prawej stronie.">⚙️ Ustawienia</button>
   </div>`;
 
   const matrixHtml = studioUi.arrangerOpen
@@ -909,7 +1043,11 @@ function renderAllStudio() {
        </span>`
     : '';
 
-  const isFretboardTrack = Boolean(track && track.instrumentType !== 'drums' && track.instrumentType !== 'keys');
+  const isDrumTrack = Boolean(track && (track.instrumentType === 'drums' || track.isPercussion));
+  const isKeysTrack = Boolean(track && track.instrumentType === 'keys');
+  const isFretboardTrack = Boolean(track && !isDrumTrack && !isKeysTrack);
+  const drumPrev = player.getDrumPreviewState();
+  const isDrumMeasurePreview = Boolean(drumPrev.active && drumPrev.mode === 'measure');
   const showOctBands = Boolean(studioUi.studioPrefs?.showOctaveBands);
   const octAnchorPc = resolveStudioOctaveAnchorPc(keyRootPc, keyScalePcs);
   const octAnchorOptionsHtml = (isFretboardTrack && showOctBands)
@@ -1044,31 +1182,40 @@ function renderAllStudio() {
       <div class="studio-tab-scroll ${studioUi.scoreAllTracks ? 'multitrack' : ''} ${tabZoom > 100 ? 'zoomed' : ''}" id="studioTabScrollWrap">${tabSvg}</div>
     </div>
 
-    <!-- Strefa E: Animowany kolorowy gryf + mikrofon -->
+    <!-- Strefa E: Sekwencer perkusji / Klawisze / Gryf -->
     <div class="studio-card">
       <div class="studio-zone-e-head">
         <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
-          <span class="section-label" style="margin:0;">GRYF (STREFA E)</span>
-          <button type="button" class="studio-btn sm ${studioUi.fretInputMode === 'edit' ? 'active' : ''}" data-action="set-fret-mode" data-mode="edit" data-tip-name="Tryb gryfu: Wpisuj" data-tip-desc="Kliknięcie progu na gryfie wpisuje nutę w aktualnym slocie i ją odsłuchuje.">✏️ Wpisuj</button>
-          <button type="button" class="studio-btn sm ${studioUi.fretInputMode === 'audition' ? 'active' : ''}" data-action="set-fret-mode" data-mode="audition" data-tip-name="Tryb gryfu: Tylko odsłuch" data-tip-desc="Kliknięcie progu jedynie odsłuchuje dźwięk bez modyfikacji partytury.">🔊 Odsłuch</button>
-          <button type="button" class="studio-btn sm ${studioUi.showScaleHints ? 'active' : ''}" data-action="toggle-scale-hints" data-tip-name="Podpowiedzi skali na gryfie" data-tip-desc="Pokazuje na gryfie stopnie wybranej tonacji utworu.">Skala: ${studioUi.showScaleHints ? 'Wł.' : 'Wył.'}</button>
+          <span class="section-label" style="margin:0;">${isDrumTrack ? 'SEKWENCER PERKUSJI (STREFA E)' : (isKeysTrack ? 'KLAWISZE / SYNTH (STREFA E)' : 'GRYF (STREFA E)')}</span>
+          <button type="button" class="studio-btn sm ${studioUi.fretInputMode === 'edit' ? 'active' : ''}" data-action="set-fret-mode" data-mode="edit"
+                  data-tip-name="${isDrumTrack ? 'Tryb perkusji: Wpisuj' : (isKeysTrack ? 'Tryb klawiatury: Wpisuj' : 'Tryb gryfu: Wpisuj')}"
+                  data-tip-desc="${isDrumTrack ? 'Kliknięcie kratki lub klocka perkusyjnego wpisuje go do aktywnego taktu i odtwarza brzmienie.' : (isKeysTrack ? 'Kliknięcie klawisza wpisuje nutę i ją odsłuchuje.' : 'Kliknięcie progu na gryfie wpisuje nutę w aktualnym slocie i ją odsłuchuje.')}">✏️ Wpisuj</button>
+          <button type="button" class="studio-btn sm ${studioUi.fretInputMode === 'audition' ? 'active' : ''}" data-action="set-fret-mode" data-mode="audition"
+                  data-tip-name="${isDrumTrack ? 'Tryb perkusji: Tylko odsłuch' : (isKeysTrack ? 'Tryb klawiatury: Tylko odsłuch' : 'Tryb gryfu: Tylko odsłuch')}"
+                  data-tip-desc="${isDrumTrack ? 'Kliknięcie komórki lub klocka jedynie odsłuchuje dźwięk / próbkę bez modyfikacji taktu.' : (isKeysTrack ? 'Kliknięcie jedynie odsłuchuje dźwięk bez modyfikacji partytury.' : 'Kliknięcie progu jedynie odsłuchuje dźwięk bez modyfikacji partytury.')}">🔊 Odsłuch</button>
+          ${isDrumTrack ? `<button id="studioDrumPreviewBtn" type="button" class="studio-btn sm ${isDrumMeasurePreview ? 'primary' : ''}" data-action="drum-preview-toggle" data-tip-name="Odsłuch samej perkusji" data-tip-desc="Odtwarza w pętli wyłącznie układany takt perkusji (${studioUi.cursor.measureIdx + 1}) bez gitar i basu oraz bez zmiany przycisków Solo/Mute.">${isDrumMeasurePreview ? '⏹ Stop odsłuchu' : `▶ Odsłuchaj perkusję (T.${studioUi.cursor.measureIdx + 1})`}</button>` : ''}
+          ${!isDrumTrack ? `<button type="button" class="studio-btn sm ${studioUi.showScaleHints ? 'active' : ''}" data-action="toggle-scale-hints" data-tip-name="Podpowiedzi skali" data-tip-desc="Pokazuje na podglądzie stopnie wybranej tonacji utworu.">Skala: ${studioUi.showScaleHints ? 'Wł.' : 'Wył.'}</button>` : ''}
           ${octaveControlsHtml}
-          <div class="studio-zoom-pill" data-tip-name="Skalowanie gryfu (Zoom)" data-tip-desc="Powiększa lub zmniejsza podstrunnicę w Strefie E (75%–150%).">
+          ${isFretboardTrack ? `<div class="studio-zoom-pill" data-tip-name="Skalowanie gryfu (Zoom)" data-tip-desc="Zsynchronizowane z globalnym ustawieniem rozmiaru gryfu (75%–150%).">
             <span>🔍 Gryf</span>
-            <button type="button" class="studio-zoom-btn" data-action="fb-zoom-step" data-delta="-10" ${fbZoom <= 75 ? 'disabled' : ''}>−</button>
+            <button type="button" class="studio-zoom-btn" data-action="fb-zoom-step" data-delta="-5" ${fbZoom <= 75 ? 'disabled' : ''}>−</button>
             <button type="button" class="studio-zoom-val" data-action="fb-zoom-reset" title="Przywróć zoom gryfu 100%">${fbZoom}%</button>
-            <button type="button" class="studio-zoom-btn" data-action="fb-zoom-step" data-delta="10" ${fbZoom >= 150 ? 'disabled' : ''}>+</button>
-          </div>
+            <button type="button" class="studio-zoom-btn" data-action="fb-zoom-step" data-delta="5" ${fbZoom >= 150 ? 'disabled' : ''}>+</button>
+          </div>` : ''}
         </div>
-        <div class="studio-legend">
+        ${isDrumTrack ? `<div class="studio-legend">
+          <span class="studio-legend-item"><strong>·</strong> Ghost</span>
+          <span class="studio-legend-item"><strong>■</strong> Normalny</span>
+          <span class="studio-legend-item"><strong>&gt;</strong> Akcent</span>
+        </div>` : (isFretboardTrack ? `<div class="studio-legend">
           <span class="studio-legend-item"><span style="width:9px;height:9px;border-radius:99px;background:#f39237;display:inline-block;"></span>Tonika</span>
           <span class="studio-legend-item"><span style="width:9px;height:9px;border-radius:99px;background:#22c55e;display:inline-block;"></span>Tercja/Mic</span>
           <span class="studio-legend-item"><span style="width:9px;height:9px;border-radius:99px;border:2px solid #f59e0b;display:inline-block;"></span>Kandydaci</span>
           <span class="studio-legend-item"><span style="width:9px;height:9px;border-radius:99px;border:2px dashed #38bdf8;display:inline-block;"></span>Następne</span>
-        </div>
+        </div>` : '')}
       </div>
       ${selPosPanelHtml}
-      <div id="studioFretboardMount" class="studio-fretboard-wrap ${fbZoom > 100 ? 'zoomed' : ''}">${fbContent}</div>
+      <div id="studioFretboardMount" class="studio-fretboard-wrap ${isFretboardTrack && fbZoom > 100 ? 'zoomed' : ''}">${fbContent}</div>
       ${micPanelHtml}
     </div>
 
@@ -1119,6 +1266,7 @@ function reloadPlayerFromSong(preservePlayback = false) {
 
 function applyLoadedStudioItem(rawItem, { savedId = null, demoId = null } = {}) {
   const { song, studioPrefs, proBackup: loadedBackup } = deserializeStudioSong(rawItem);
+  player.stopDrumPreview();
   player.stop();
   pushUndoSnapshot();
   studioUi.proBackup = null;
@@ -1321,6 +1469,7 @@ function insertLiveChordFromMic() {
 const inputCtrl = createStudioInputController({
   getState: () => studioUi,
   getMaxFret: getStudioMaxFret,
+  getLockUnmarkedNotes: () => getGlobalFretboardSettings().lockUnmarkedNotes,
   pushUndo: () => pushUndoSnapshot(),
   onSongChanged: (preservePlayback) => reloadPlayerFromSong(preservePlayback),
   onCursorMoved: () => {
@@ -1375,6 +1524,7 @@ function handleStageAction(target, eventType, origEvent = null) {
     studioUi.beatSelection = null;
     studioUi.selectionStart = null;
     studioUi.selectionEnd = null;
+    const prevTrackIdx = studioUi.activeTrackIdx;
     if (studioUi.activeTrackIdx !== tIdx) {
       studioUi.activeTrackIdx = tIdx;
       studioUi.lastPlacedNote = null;
@@ -1388,6 +1538,7 @@ function handleStageAction(target, eventType, origEvent = null) {
     if (clickedStr !== null) studioUi.cursor.stringIdx = clickedStr;
     inputCtrl.resetBuffer();
     clampCursor();
+    retargetOrStopDrumPreviewForCursor(prevTrackIdx);
     player.seekTo(mIdx, bIdx);
     const tr = studioUi.song.tracks[studioUi.activeTrackIdx];
     const beat = tr?.measures?.[mIdx]?.beats?.[bIdx];
@@ -1470,14 +1621,85 @@ function handleStageAction(target, eventType, origEvent = null) {
         const stepIdx = Number(actionEl.getAttribute('data-step'));
         const lane = DRUM_GRID_LANES.find(l => l.id === laneId);
         if (!lane || !Number.isFinite(stepIdx)) return;
+        const tr = studioUi.song.tracks[studioUi.activeTrackIdx];
+        const m = tr?.measures?.[studioUi.cursor.measureIdx];
+        if (!tr || !m) return;
+
+        if (studioUi.fretInputMode === 'audition') {
+          const autoFillN = Number(tr.drumAutoFill) || 0;
+          const isFillBar = autoFillN > 0 && ((studioUi.cursor.measureIdx + 1) % autoFillN === 0);
+          const grid = (m.customDrumGrid && m.customDrumGrid.lanes)
+            ? m.customDrumGrid
+            : drumBlockToGridPattern(m.drumBlockId || 'rock_8th', {
+                numerator: m.numerator || 4,
+                denominator: m.denominator || 4,
+                isBarOne: studioUi.cursor.measureIdx === 0,
+                isFillBar,
+                crashOnOne: Boolean(tr.drumCrashOnOne)
+              });
+          const curLvl = grid.lanes?.[laneId]?.[stepIdx] || 0;
+          const playLvl = curLvl > 0 ? curLvl : studioUi.drumBrushLevel;
+          const hitKind = playLvl === 3 ? lane.accent : lane.normal;
+          const vel = playLvl === 3 ? 1.0 : (playLvl === 1 ? 0.45 : 0.85);
+          player.auditionDrumHit(hitKind, vel, tr.volume ?? 0.9);
+          return;
+        }
+
         pushUndoSnapshot();
         const nextLvl = setCustomDrumCell(studioUi.song, studioUi.activeTrackIdx, studioUi.cursor.measureIdx, laneId, stepIdx, studioUi.drumBrushLevel);
         if (nextLvl > 0) {
           const hitKind = nextLvl === 3 ? lane.accent : lane.normal;
           const vel = nextLvl === 3 ? 1.0 : (nextLvl === 1 ? 0.45 : 0.85);
-          playStudioDrumHit(hitKind, vel, getHost());
+          player.auditionDrumHit(hitKind, vel, tr.volume ?? 0.9);
         }
         reloadPlayerFromSong(true);
+        player.refreshDrumPreview();
+        renderAllStudio();
+        return;
+      }
+      case 'drum-preset-chip': {
+        const blockId = actionEl.getAttribute('data-block-id');
+        const tr = studioUi.song.tracks[studioUi.activeTrackIdx];
+        const m = tr?.measures?.[studioUi.cursor.measureIdx];
+        if (!blockId || !tr || !m) return;
+        if (studioUi.fretInputMode === 'audition') {
+          const prevSt = player.getDrumPreviewState();
+          if (prevSt.active && prevSt.mode === 'block' && prevSt.blockId === blockId) {
+            player.stopDrumPreview();
+          } else {
+            player.previewDrumBlock({
+              blockId,
+              numerator: m.numerator || 4,
+              denominator: m.denominator || 4,
+              track: tr,
+              measureIdx: studioUi.cursor.measureIdx,
+              loop: false
+            });
+          }
+          renderAllStudio();
+          return;
+        }
+        pushUndoSnapshot();
+        m.drumBlockId = blockId;
+        m.customDrumGrid = null;
+        reloadPlayerFromSong(true);
+        if (player.isDrumPreviewActive() && player.getDrumPreviewState().mode === 'measure') {
+          player.refreshDrumPreview();
+        } else {
+          player.previewDrumBlock({
+            blockId,
+            numerator: m.numerator || 4,
+            denominator: m.denominator || 4,
+            track: tr,
+            measureIdx: studioUi.cursor.measureIdx,
+            loop: false
+          });
+        }
+        renderAllStudio();
+        return;
+      }
+      case 'drum-preview-toggle': {
+        player.toggleDrumMeasurePreview(studioUi.activeTrackIdx, studioUi.cursor.measureIdx);
         renderAllStudio();
         return;
       }
@@ -1486,6 +1708,7 @@ function handleStageAction(target, eventType, origEvent = null) {
         pushUndoSnapshot();
         setCustomDrumResolution(studioUi.song, studioUi.activeTrackIdx, studioUi.cursor.measureIdx, spb);
         reloadPlayerFromSong(true);
+        player.refreshDrumPreview();
         renderAllStudio();
         return;
       }
@@ -1493,6 +1716,7 @@ function handleStageAction(target, eventType, origEvent = null) {
         pushUndoSnapshot();
         copyDrumGridToAllMeasures(studioUi.song, studioUi.activeTrackIdx, studioUi.cursor.measureIdx);
         reloadPlayerFromSong(true);
+        player.refreshDrumPreview();
         showToast('Skopiowano rytm perkusji na pasujące takty');
         renderAllStudio();
         return;
@@ -1501,6 +1725,7 @@ function handleStageAction(target, eventType, origEvent = null) {
         pushUndoSnapshot();
         resetMeasureDrumGrid(studioUi.song, studioUi.activeTrackIdx, studioUi.cursor.measureIdx);
         reloadPlayerFromSong(true);
+        player.refreshDrumPreview();
         showToast('Przywrócono bazowy klocek perkusyjny');
         renderAllStudio();
         return;
@@ -1661,19 +1886,32 @@ function handleStageAction(target, eventType, origEvent = null) {
         return;
       case 'fb-zoom-step': {
         const delta = Number(actionEl.getAttribute('data-delta')) || 0;
-        const cur = Number(studioUi.studioPrefs.fretboardZoom) || 100;
-        studioUi.studioPrefs.fretboardZoom = Math.max(75, Math.min(150, Math.round(cur + delta)));
+        const cur = getGlobalFretboardSettings().fretboardZoom;
+        const nextZoom = Math.max(75, Math.min(150, Math.round(cur + delta)));
+        studioUi.studioPrefs.fretboardZoom = nextZoom;
+        const host = getHost();
+        if (host && typeof host.setFretboardZoom === 'function') {
+          const globalZ = Math.max(-5, Math.min(10, Math.round((nextZoom - 100) / 5)));
+          isRefreshingFromGlobal = true;
+          try { host.setFretboardZoom(globalZ); } finally { isRefreshingFromGlobal = false; }
+        }
         persistPrefsToHost();
         updateLiveFretboard();
         renderAllStudio();
         return;
       }
-      case 'fb-zoom-reset':
+      case 'fb-zoom-reset': {
         studioUi.studioPrefs.fretboardZoom = 100;
+        const host = getHost();
+        if (host && typeof host.setFretboardZoom === 'function') {
+          isRefreshingFromGlobal = true;
+          try { host.setFretboardZoom(0); } finally { isRefreshingFromGlobal = false; }
+        }
         persistPrefsToHost();
         updateLiveFretboard();
         renderAllStudio();
         return;
+      }
       case 'studio-sens-step': {
         const delta = Number(actionEl.getAttribute('data-delta')) || 0;
         const curOff = (studioUi.studioPrefs.detectSensitivityOffset !== undefined && studioUi.studioPrefs.detectSensitivityOffset !== null)
@@ -1699,6 +1937,7 @@ function handleStageAction(target, eventType, origEvent = null) {
         return;
       }
       case 'new-song':
+        player.stopDrumPreview();
         player.stop();
         pushUndoSnapshot();
         studioUi.savedProjectId = null;
@@ -1706,6 +1945,7 @@ function handleStageAction(target, eventType, origEvent = null) {
         studioUi.selPosAnalysis = null;
         studioUi.activeDuration = null;
         studioUi.song = createEmptySong({ title: 'Nowy projekt', bpm: 120, measureCount: 4 });
+        syncTrackWithGlobalTuning(studioUi.song.tracks?.[0]);
         studioUi.activeTrackIdx = 0;
         studioUi.cursor = { measureIdx: 0, beatIdx: 0, stringIdx: 0 };
         studioUi.beatSelection = null;
@@ -1919,11 +2159,15 @@ function handleStageAction(target, eventType, origEvent = null) {
       }
       case 'drum-pad': {
         const kind = actionEl.getAttribute('data-drum-hit') || 'snare';
-        playStudioDrumHit(kind, 0.95, getHost());
+        player.auditionDrumHit(kind, 0.95);
         return;
       }
       case 'select-track': {
-        studioUi.activeTrackIdx = Number(actionEl.getAttribute('data-track')) || 0;
+        const nextTrackIdx = Number(actionEl.getAttribute('data-track')) || 0;
+        if (nextTrackIdx !== studioUi.activeTrackIdx) {
+          player.stopDrumPreview();
+        }
+        studioUi.activeTrackIdx = nextTrackIdx;
         studioUi.beatSelection = null;
         studioUi.selectionStart = null;
         studioUi.selectionEnd = null;
@@ -1960,6 +2204,7 @@ function handleStageAction(target, eventType, origEvent = null) {
           studioUi.cursor.measureIdx = mIdx;
           studioUi.cursor.beatIdx = 0;
           clampCursor();
+          retargetOrStopDrumPreviewForCursor(studioUi.activeTrackIdx);
           player.seekTo(mIdx, 0);
         }
         renderAllStudio();
@@ -1968,6 +2213,7 @@ function handleStageAction(target, eventType, origEvent = null) {
       case 'matrix-cell': {
         const tIdx = Number(actionEl.getAttribute('data-track')) || 0;
         const mIdx = Number(actionEl.getAttribute('data-measure')) || 0;
+        const prevTrackIdx = studioUi.activeTrackIdx;
         if (studioUi.activeTrackIdx !== tIdx) {
           studioUi.beatSelection = null;
           studioUi.lastPlacedNote = null;
@@ -1978,6 +2224,7 @@ function handleStageAction(target, eventType, origEvent = null) {
         studioUi.activeTrackIdx = tIdx;
         player.setActiveTrack(tIdx);
         if (origEvent?.shiftKey) {
+          retargetOrStopDrumPreviewForCursor(prevTrackIdx);
           const sA = (studioUi.selectionStart !== null) ? studioUi.selectionStart : studioUi.cursor.measureIdx;
           const sB = mIdx;
           studioUi.selectionStart = sA;
@@ -2001,6 +2248,7 @@ function handleStageAction(target, eventType, origEvent = null) {
           player.seekTo(mIdx, 0);
         }
         clampCursor();
+        retargetOrStopDrumPreviewForCursor(prevTrackIdx);
         renderAllStudio();
         return;
       }
@@ -2179,10 +2427,23 @@ function handleStageAction(target, eventType, origEvent = null) {
       const tr = studioUi.song.tracks[studioUi.activeTrackIdx];
       const m = tr?.measures?.[studioUi.cursor.measureIdx];
       if (tr && m) {
+        if (studioUi.fretInputMode === 'audition') {
+          player.previewDrumBlock({
+            blockId: actionEl.value,
+            numerator: m.numerator || 4,
+            denominator: m.denominator || 4,
+            track: tr,
+            measureIdx: studioUi.cursor.measureIdx,
+            loop: false
+          });
+          renderAllStudio();
+          return;
+        }
         pushUndoSnapshot();
         m.drumBlockId = actionEl.value;
         m.customDrumGrid = null;
         reloadPlayerFromSong(true);
+        player.refreshDrumPreview();
         renderAllStudio();
       }
       return;
@@ -2281,6 +2542,7 @@ function handleStageAction(target, eventType, origEvent = null) {
       pushUndoSnapshot();
       setDrumBlockForMeasure(studioUi.song, tIdx, mIdx, actionEl.value);
       reloadPlayerFromSong(true);
+      player.refreshDrumPreview();
       renderAllStudio();
       return;
     }
@@ -2344,21 +2606,24 @@ function handleStageAction(target, eventType, origEvent = null) {
     if (action === 'insp-drum-block' && track) {
       pushUndoSnapshot();
       setDrumBlockForMeasure(studioUi.song, studioUi.activeTrackIdx, studioUi.cursor.measureIdx, actionEl.value);
-      reloadPlayerFromSong();
+      reloadPlayerFromSong(true);
+      player.refreshDrumPreview();
       renderAllStudio();
       return;
     }
     if (action === 'insp-drum-autofill' && track) {
       pushUndoSnapshot();
       track.drumAutoFill = Number(actionEl.value) || 0;
-      reloadPlayerFromSong();
+      reloadPlayerFromSong(true);
+      player.refreshDrumPreview();
       renderAllStudio();
       return;
     }
     if (action === 'insp-drum-crash1' && track) {
       pushUndoSnapshot();
       track.drumCrashOnOne = Boolean(actionEl.checked);
-      reloadPlayerFromSong();
+      reloadPlayerFromSong(true);
+      player.refreshDrumPreview();
       renderAllStudio();
       return;
     }
@@ -2643,9 +2908,42 @@ function render(stageEl, inspEl) {
 
 function stopPlayback() {
   hideHoverTip();
+  player.stopDrumPreview();
   player.stop();
   micCtrl.setMode('off');
   micCtrl.restoreGlobalConfig();
+}
+
+function refreshFromGlobalSettings(opts = {}) {
+  if (isRefreshingFromGlobal) return;
+  isRefreshingFromGlobal = true;
+  try {
+    const st = getHost()?.getState?.();
+    if (st && Number.isFinite(Number(st.fretboardZoom))) {
+      studioUi.studioPrefs.fretboardZoom = getGlobalFretboardSettings().fretboardZoom;
+    }
+    let tuningSynced = false;
+    if (opts?.syncActiveTrackTuning && (st?.mainView === 'studio' || !studioUi.savedProjectId)) {
+      const activeTr = studioUi.song?.tracks?.[studioUi.activeTrackIdx];
+      const targetTr = (activeTr && (activeTr.instrumentType === 'guitar' || activeTr.instrumentType === 'bass'))
+        ? activeTr
+        : studioUi.song?.tracks?.find(t => t && (t.instrumentType === 'guitar' || t.instrumentType === 'bass'));
+      if (targetTr && syncTrackWithGlobalTuning(targetTr)) {
+        clampCursor();
+        tuningSynced = true;
+        if (st?.mainView === 'studio') {
+          reloadPlayerFromSong(true);
+        }
+      }
+    }
+    if (!opts?.skipRender && (studioUi.lastStageEl && studioUi.lastStageEl.isConnected) && st?.mainView === 'studio') {
+      renderAllStudio();
+    } else if (!opts?.skipRender && tuningSynced && studioUi.lastStageEl && studioUi.lastStageEl.isConnected) {
+      renderAllStudio();
+    }
+  } finally {
+    isRefreshingFromGlobal = false;
+  }
 }
 
 function handleKeyDown(e) {
@@ -2767,6 +3065,7 @@ if (typeof window !== 'undefined') {
   window.StudioTab = {
     render,
     stopPlayback,
+    refreshFromGlobalSettings,
     handleKeyDown,
     onMidiNote,
     onPitchFrame,

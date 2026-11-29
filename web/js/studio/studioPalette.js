@@ -197,6 +197,73 @@ export function renderStudioPaletteHtml(ctx = {}) {
     selLabel = `T.${Math.min(ctx.selectionStart, ctx.selectionEnd ?? ctx.selectionStart) + 1}–${Math.max(ctx.selectionStart, ctx.selectionEnd ?? ctx.selectionStart) + 1}`;
   }
 
+  if (isDrum) {
+    const mNum = Math.max(1, Math.min(16, Number(measure?.numerator) || 4));
+    const brush = Number(ctx.drumBrushLevel) || 2;
+    const spb = measure?.customDrumGrid?.stepsPerBeat || 2;
+    const isAudition = ctx.fretInputMode === 'audition';
+    const drumPreviewOn = Boolean(ctx.drumPreviewActive);
+    return `<div class="studio-rail-palette">
+      ${ctx.includeInlinePrompt !== false ? renderInlinePromptBar(ctx.inlinePrompt) : ''}
+
+      <div class="studio-rail-group">
+        <div class="studio-rail-head">
+          <span>Perkusja</span>
+          <span style="color:var(--accent);">${escapeHtml(selLabel)}</span>
+        </div>
+        <div class="studio-rail-grid" style="grid-template-columns:repeat(3,minmax(0,1fr));">
+          <button type="button" class="studio-pal-btn ${drumPreviewOn ? 'active' : ''}" data-action="drum-preview-toggle" data-tip-name="Odsłuch perkusji" data-tip-desc="Odtwarza w pętli wyłącznie układany takt perkusji bez gitar i basu.">${drumPreviewOn ? '⏹ Stop' : '▶ Takt'}</button>
+          <button type="button" class="studio-pal-btn ${!isAudition ? 'active' : ''}" data-action="set-fret-mode" data-mode="edit" data-tip-name="Tryb perkusji: Wpisuj" data-tip-desc="Kliknięcie kratki lub klocka wpisuje go do taktu i odsłuchuje.">✏️ Wpisuj</button>
+          <button type="button" class="studio-pal-btn ${isAudition ? 'active' : ''}" data-action="set-fret-mode" data-mode="audition" data-tip-name="Tryb perkusji: Odsłuch" data-tip-desc="Kliknięcie kratki lub klocka jedynie odtwarza próbkę bez modyfikacji taktu.">🔊 Odsł.</button>
+        </div>
+        <div class="studio-rail-grid" style="grid-template-columns:repeat(3,minmax(0,1fr));">
+          <button type="button" class="studio-pal-btn ${brush === 1 ? 'active' : ''}" data-action="drum-seq-brush" data-brush="1" data-tip-name="Pędzel: Ghost" data-tip-desc="Ciche uderzenie tła (ghost note).">· Ghost</button>
+          <button type="button" class="studio-pal-btn ${brush === 2 ? 'active' : ''}" data-action="drum-seq-brush" data-brush="2" data-tip-name="Pędzel: Normalny" data-tip-desc="Standardowe uderzenie bębna lub hi-hatu.">■ Norm.</button>
+          <button type="button" class="studio-pal-btn ${brush === 3 ? 'active' : ''}" data-action="drum-seq-brush" data-brush="3" data-tip-name="Pędzel: Akcent" data-tip-desc="Mocny akcent (Crash / otwarty Hi-Hat).">&gt; Akc.</button>
+        </div>
+        <div class="studio-rail-grid" style="grid-template-columns:repeat(4,minmax(0,1fr));">
+          <button type="button" class="studio-pal-btn ${spb === 2 ? 'active' : ''}" data-action="drum-seq-res" data-spb="2" data-tip-name="Gęstość 1/8" data-tip-desc="Siatka ósemkowa (${mNum * 2} kroków w takcie).">1/8</button>
+          <button type="button" class="studio-pal-btn ${spb === 4 ? 'active' : ''}" data-action="drum-seq-res" data-spb="4" data-tip-name="Gęstość 1/16" data-tip-desc="Siatka szesnastkowa (${mNum * 4} kroków w takcie).">1/16</button>
+          <button type="button" class="studio-pal-btn" data-action="drum-seq-copy-all" data-tip-name="Na wszystkie takty" data-tip-desc="Kopiuje rytm bieżącego taktu do pasujących taktów.">📋 Wsz.</button>
+          <button type="button" class="studio-pal-btn" data-action="drum-seq-reset" data-tip-name="Resetuj do presetu" data-tip-desc="Przywraca czysty klocek bazowy w takcie.">↺ Reset</button>
+        </div>
+      </div>
+
+      <div class="studio-rail-group">
+        <div class="studio-rail-head"><span>Struktura</span></div>
+        <div class="studio-rail-grid">
+          ${isPro ? palBtn('struct:repeatOpen', '🔁|:', Boolean(measure?.repeatOpen), 'Początek repetycji', 'Oznacza początek powtarzanego fragmentu (||:).', '') : ''}
+          ${isPro ? palBtn('prompt:repeatClose', measure?.repeatClose >= 2 ? `🔁×${measure.repeatClose}` : ':||🔁', (measure?.repeatClose || 0) >= 2, 'Koniec repetycji', 'Zamyka repetycję (:||) i ustawia liczbę powtórzeń.', '') : ''}
+          ${isPro ? palBtn('struct:volta:1', '1.', Boolean((measure?.voltaMask || 0) & 1), 'Volta 1.', 'Pierwsze zakończenie przed powtórzeniem.', '') : ''}
+          ${isPro ? palBtn('struct:volta:2', '2.', Boolean((measure?.voltaMask || 0) & 2), 'Volta 2.', 'Drugie zakończenie.', '') : ''}
+          ${palBtn('struct:addBefore', '+▬', false, 'Dodaj takt przed', 'Wstawia nowy pusty takt przed bieżącym.', '')}
+          ${palBtn('struct:addAfter', '▬+', false, 'Dodaj takt po', 'Dopisuje nowy pusty takt za bieżącym.', '')}
+          ${palBtn('prompt:section', '§', Boolean(measure?.sectionMarker), measure?.sectionMarker ? `Sekcja: ${measure.sectionMarker}` : 'Znacznik sekcji', 'Nadaje taktom etykietę sekcji (Intro, Riff, Refren).', 'M')}
+        </div>
+      </div>
+
+      <div class="studio-rail-group">
+        <div class="studio-rail-head"><span>Schowek &amp; Takty</span></div>
+        <div class="studio-rail-grid">
+          ${palBtn('clip:cut', '✂', false, 'Wytnij takt', 'Kopiuje wybrane takty perkusji do schowka i czyści je.', 'Ctrl+X')}
+          ${palBtn('clip:copy', '📋', false, 'Kopiuj takt', 'Kopiuje wybrane takty perkusji do schowka.', 'Ctrl+C')}
+          ${palBtn('clip:paste', pasteLabel, pasteActive, 'Wklej takt', 'Wkleja skopiowane takty ze schowka.', 'Ctrl+V')}
+          ${palBtn('clip:dup1', '×1', false, 'Duplikuj (×1)', 'Powiela bieżący takt perkusji bezpośrednio po nim.', 'D')}
+          ${isPro ? palBtn('clip:dup2', '×2', false, 'Duplikuj ×2', 'Powiela wybrany takt lub zakres dwukrotnie.', '') : ''}
+          ${isPro ? palBtn('clip:dup4', '×4', false, 'Duplikuj ×4', 'Powiela wybrany takt lub zakres czterokrotnie.', '') : ''}
+          ${palBtn('del:barClear', 'T🗑', false, 'Wyczyść takt', 'Resetuje zawartość bieżącego taktu perkusji do pauzy (Break).', 'Shift+Del', 'danger')}
+          ${palBtn('del:barRemove', '−T', false, 'Usuń takt', 'Trwale usuwa bieżący takt ze wszystkich ścieżek.', 'Ctrl+Shift+Del', 'danger')}
+        </div>
+        ${isPro ? `<div class="studio-rail-grid-4" style="margin-top:2px;">
+          <button type="button" class="studio-pal-btn ${clipScope === 'track' ? 'active' : ''}" data-action="set-clip-scope" data-scope="track" data-tip-name="Zakres: 1 ścieżka" data-tip-desc="Kopiuj i wklejaj tylko aktywną ścieżkę.">1 Śc.</button>
+          <button type="button" class="studio-pal-btn ${clipScope === 'all' ? 'active' : ''}" data-action="set-clip-scope" data-scope="all" data-tip-name="Zakres: Wszystkie ścieżki" data-tip-desc="Kopiuj i wklejaj pełny układ całego zespołu.">Wsz.</button>
+          <button type="button" class="studio-pal-btn ${pasteMode === 'overwrite' ? 'active' : ''}" data-action="set-paste-mode" data-mode="overwrite" data-tip-name="Tryb wklejania: Nadpisz" data-tip-desc="Zastępuje istniejące takty zawartością ze schowka.">Nadp.</button>
+          <button type="button" class="studio-pal-btn ${pasteMode === 'insert' ? 'active' : ''}" data-action="set-paste-mode" data-mode="insert" data-tip-name="Tryb wklejania: Wstaw nowe" data-tip-desc="Wstawia nowe takty po bieżącym takcie.">Wstaw</button>
+        </div>` : ''}
+      </div>
+    </div>`;
+  }
+
   const allDurs = [
     { d: -2, lbl: '1/1',  name: 'Cała nuta (1/1)',            desc: 'Ustawia długość uderzenia na całą nutę (4 ćwierćnuty).',    k: 'Alt+1' },
     { d: -1, lbl: '1/2',  name: 'Półnuta (1/2)',              desc: 'Ustawia długość uderzenia na półnutę (2 ćwierćnuty).',      k: 'Alt+2' },

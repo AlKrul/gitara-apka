@@ -2151,4 +2151,235 @@ await (async () => {
   console.log('[OK] Test 32: Zapamiętywanie 1/16, Wajcha w Pro, Przedłużenie dźwięku i synchronizacja Playhead');
 }
 
-console.log('\nWszystkie testy Studio TAB (32/32) zakończone sukcesem!');
+// 33. Rozszerzanie slotów taktu (1/4 -> 1/16 i 1/16 -> 1/4), podział nuty w środku taktu i wybór grupowy
+{
+  const s33 = createEmptySong({ measureCount: 2, numerator: 4, denominator: 4 });
+  assert.equal(s33.tracks[0].measures[0].beats.length, 4);
+  const ui33 = {
+    song: s33,
+    history: createStudioHistory(20),
+    activeTrackIdx: 0,
+    cursor: { measureIdx: 0, beatIdx: 0, stringIdx: 0 },
+    activeDuration: null,
+    fretInputMode: 'edit',
+    studioPrefs: { uiMode: 'simple' },
+    loopEnabled: false,
+    loopStart: 0,
+    loopEnd: 1,
+    clipboard: null,
+    clipboardScope: 'track',
+    clipboardPasteMode: 'overwrite',
+    selectionStart: null,
+    selectionEnd: null,
+    beatSelection: null,
+    inlinePrompt: null,
+    cmdPalette: { open: false, query: '', selectedIdx: 0 }
+  };
+  const ctrl33 = createStudioInputController({
+    getState: () => ui33,
+    pushUndo: () => ui33.history.push(ui33.song),
+    onSongChanged: () => {},
+    onRender: () => {}
+  });
+
+  // Pusty takt 4/4: 1/4 -> 1/16 tworzy 16 szesnastkowych slotów, powrót na 1/4 zwija do 4 ćwierćnut
+  ctrl33.executeCommand('dur:2');
+  assert.equal(s33.tracks[0].measures[0].beats.length, 16, 'Zmiana 1/4 -> 1/16 musi rozszerzyć pusty takt 4/4 do 16 slotów');
+  assert.ok(s33.tracks[0].measures[0].beats.every(b => b.duration === 2));
+  assert.equal(validateMeasureMeter(s33.tracks[0].measures[0]).status, 'ok');
+
+  ctrl33.executeCommand('dur:0');
+  assert.equal(s33.tracks[0].measures[0].beats.length, 4, 'Powrót 1/16 -> 1/4 musi zwinąć końcowe puste pauzy do 4 ćwierćnut');
+  assert.equal(validateMeasureMeter(s33.tracks[0].measures[0]).status, 'ok');
+
+  // Podział nuty poprzedzającej kolejną nutę w tym samym takcie: zachowuje drugą nutę na siatce i pełne metrum
+  setNoteAt(s33, 0, 0, 0, 0, 5);
+  setNoteAt(s33, 0, 0, 1, 0, 7);
+  ui33.cursor = { measureIdx: 0, beatIdx: 0, stringIdx: 0 };
+  ctrl33.executeCommand('dur:2');
+  assert.equal(s33.tracks[0].measures[0].beats.length, 7, 'Skrócenie 1/4 -> 1/16 przed kolejną nutą wstawia 3 brakujące pauzy 1/16');
+  assert.equal(getNoteAt(s33, 0, 0, 0, 0)?.fret, 5);
+  assert.equal(getNoteAt(s33, 0, 0, 4, 0)?.fret, 7, 'Druga nuta pozostaje na swojej pozycji czasowej');
+  assert.equal(validateMeasureMeter(s33.tracks[0].measures[0]).status, 'ok');
+
+  ctrl33.executeCommand('dur:0');
+  assert.equal(s33.tracks[0].measures[0].beats.length, 4);
+  assert.equal(getNoteAt(s33, 0, 0, 1, 0)?.fret, 7, 'Wydłużenie z powrotem do 1/4 nie usuwa drugiej nuty');
+  assert.equal(validateMeasureMeter(s33.tracks[0].measures[0]).status, 'ok');
+
+  // Zaznaczenie grupowe wielu uderzeń w takcie 2 -> 1/16 również dopełnia takt do 4/4
+  ui33.beatSelection = {
+    trackIdx: 0,
+    anchor: { measureIdx: 1, beatIdx: 0 },
+    focus: { measureIdx: 1, beatIdx: 3 },
+    fullMeasures: true
+  };
+  ctrl33.executeCommand('dur:2');
+  assert.equal(s33.tracks[0].measures[1].beats.length, 16);
+  assert.equal(validateMeasureMeter(s33.tracks[0].measures[1]).status, 'ok');
+
+  // createEmptyMeasure dla 1/32 tworzy pełne 32 sloty w 4/4 (poprzednio limit 16 obcinał)
+  assert.equal(createEmptyMeasure(4, 4, '', false, 3).beats.length, 32);
+
+  console.log('[OK] Test 33: Rozszerzanie i równoważenie taktów 1/4 <-> 1/16 oraz 1/32');
+}
+
+// 34. Synchronizacja gryfu Studio TAB z globalnymi ustawieniami (znaczniki, numeracja, styl/motyw, blokada spoza skali)
+{
+  const s34 = createEmptySong({ measureCount: 1, numerator: 4, denominator: 4 });
+  s34.keyRootPc = 4;
+  s34.keyScaleId = 'natural_minor';
+  const tr34 = s34.tracks[0];
+
+  const fbDotsOnly = renderStudioFretboardSvg(tr34, {
+    fretCount: 15,
+    fretMarkersMode: 'dots',
+    numberAllFrets: false,
+    keyRootPc: 4
+  });
+  assert.ok(fbDotsOnly.includes('studio-fb-inlay'), 'Tryb kropek rysuje inkrustacje na progach');
+  assert.ok(fbDotsOnly.includes('studio-fb-fret-dot-below'), 'Tryb kropek bez numerAllFrets rysuje kropki pod gryfem');
+  assert.ok(!fbDotsOnly.includes('studio-fb-fret-num'), 'Tryb kropek z numberAllFrets=false ukrywa numery progów');
+
+  const fbMarkersNums = renderStudioFretboardSvg(tr34, {
+    fretCount: 15,
+    fretMarkersMode: 'numbers',
+    numberAllFrets: false,
+    keyRootPc: 4
+  });
+  assert.ok(!fbMarkersNums.includes('studio-fb-inlay'), 'Tryb numerów ukrywa kropki inkrustacji');
+  assert.ok(fbMarkersNums.includes('>3<') && fbMarkersNums.includes('>12<') && fbMarkersNums.includes('>15<'), 'Pokazuje numery markerowe');
+  assert.ok(!fbMarkersNums.includes('>1<') && !fbMarkersNums.includes('>2<') && !fbMarkersNums.includes('>4<'), 'Ukrywa niestandarowe numery gdy numberAllFrets=false');
+
+  const fbModernLight = renderStudioFretboardSvg(tr34, {
+    fretCount: 15,
+    fretMarkersMode: 'numbers',
+    numberAllFrets: true,
+    uiStyle: 'modern',
+    themeMode: 'light',
+    keyRootPc: 4
+  });
+  assert.ok(fbModernLight.includes('>1<') && fbModernLight.includes('>15<'), 'numberAllFrets=true pokazuje wszystkie numery progów');
+  assert.ok(fbModernLight.includes('fill="#f5f8fd"'), 'Motyw Light + Neo-Glass stosuje globalną paletę podstrunnicy');
+
+  // Blokada kliknięcia nut spoza skali gdy globalny lockUnmarkedNotes=true
+  let lockToast = '';
+  const ui34 = {
+    song: s34,
+    history: createStudioHistory(10),
+    activeTrackIdx: 0,
+    cursor: { measureIdx: 0, beatIdx: 0, stringIdx: 0 },
+    activeDuration: null,
+    fretInputMode: 'edit',
+    showScaleHints: true,
+    studioPrefs: { uiMode: 'simple' },
+    clipboard: null,
+    selectionStart: null,
+    selectionEnd: null,
+    beatSelection: null
+  };
+  const ctrl34 = createStudioInputController({
+    getState: () => ui34,
+    getLockUnmarkedNotes: () => true,
+    pushUndo: () => ui34.history.push(ui34.song),
+    onSongChanged: () => {},
+    onToast: (msg) => { lockToast = msg; },
+    onRender: () => {}
+  });
+  assert.equal(ctrl34.handleFretClick(0, 1), false, 'Dźwięk F spoza skali E moll musi być zablokowany');
+  assert.ok(lockToast.includes('Zablokowano'));
+  assert.equal(getNoteAt(s34, 0, 0, 0, 0), null);
+  assert.equal(ctrl34.handleFretClick(0, 2), true, 'Dźwięk F# ze skali E moll jest dozwolony');
+  assert.equal(getNoteAt(s34, 0, 0, 0, 0)?.fret, 2);
+
+  console.log('[OK] Test 34: Synchronizacja gryfu (kropki/numery, motyw, blokada dźwięków spoza skali)');
+}
+
+// 35. Czysty UI perkusji, tryby Wpisuj/Odsłuch klocków oraz dedykowany odsłuch samej perkusji
+{
+  const demo35 = createDemoSong('rock_riff_em');
+  const drumTrack = demo35.tracks[3];
+  assert.equal(drumTrack.instrumentType, 'drums');
+
+  const drumPalHtml = renderStudioPaletteHtml({
+    uiMode: 'pro',
+    track: drumTrack,
+    measure: drumTrack.measures[0],
+    cursor: { measureIdx: 0, beatIdx: 0, stringIdx: 0 },
+    drumBrushLevel: 3,
+    fretInputMode: 'audition',
+    drumPreviewActive: true
+  });
+  assert.ok(drumPalHtml.includes('Perkusja') && drumPalHtml.includes('data-action="drum-preview-toggle"'));
+  assert.ok(drumPalHtml.includes('data-action="drum-seq-brush"') && drumPalHtml.includes('data-action="drum-seq-res"'));
+  assert.ok(!drumPalHtml.includes('bend:full') && !drumPalHtml.includes('effect:palmMute') && !drumPalHtml.includes('transform:strUp') && !drumPalHtml.includes('whammy:dive_full'),
+    'Paleta perkusji nie może zawierać opcji gitarowych');
+
+  const drumSeqHtml = renderStudioFretboardSvg(drumTrack, {
+    measure: drumTrack.measures[0],
+    measureIdx: 0,
+    fretInputMode: 'audition',
+    auditioningBlockId: 'funk'
+  });
+  assert.ok(drumSeqHtml.includes('data-action="drum-preset-chip"'), 'Sekwencer perkusji renderuje klikalne kafelki klocków');
+  assert.ok(drumSeqHtml.includes('studio-drum-block-chip auditioning'), 'Odsłuchiwany klocek otrzymuje wyróżnienie auditioning');
+  assert.ok(drumSeqHtml.includes('🔊 Odsłuch klocka:') && drumSeqHtml.includes('Tryb Odsłuch:'));
+
+  // Dedykowany odsłuch samej perkusji bez grania gitar i bez ruszania Solo/Mute w mikserze
+  let fakeTime = 0;
+  let guitarCount = 0;
+  let keysCount = 0;
+  const drumCalls = [];
+  const dPlayer = createStudioPlayer({
+    host: {
+      getState: () => ({ a4ReferenceHz: 440, synthVolume: 0.85, guitarTonePreset: 'crunch' }),
+      ensureAudioCtx: () => null,
+      getMasterAudioOut: () => null,
+      pluckGuitarFrequency: () => { guitarCount++; },
+      playKeyboardPresetNote: () => { keysCount++; },
+      playDrumHit: (kind, vel) => { drumCalls.push({ kind, vel, t: fakeTime }); },
+      stopAllPreviewVoices: () => {}
+    },
+    clockFn: () => fakeTime
+  });
+  dPlayer.loadSong(demo35, 3);
+  demo35.tracks.forEach(t => { t.solo = false; t.muted = false; });
+
+  assert.equal(dPlayer.startDrumMeasurePreview(3, 0), true);
+  assert.equal(dPlayer.isDrumPreviewActive(), true);
+  for (let t = 0.05; t <= 2.15; t += 0.1) {
+    fakeTime = t;
+    dPlayer.stepSchedulerForTest(fakeTime);
+  }
+  assert.ok(drumCalls.length >= 6, 'Odsłuch taktu perkusji odtwarza uderzenia perkusyjne');
+  assert.equal(guitarCount, 0, 'Odsłuch perkusji nie odtwarza gitary/basu');
+  assert.equal(keysCount, 0);
+  assert.ok(demo35.tracks.every(t => !t.solo && !t.muted), 'Odsłuch perkusji nie modyfikuje flag Solo/Mute');
+  assert.equal(dPlayer.isDrumPreviewActive(), true, 'Odsłuch taktu perkusji działa w pętli');
+
+  dPlayer.stopDrumPreview();
+  assert.equal(dPlayer.isDrumPreviewActive(), false);
+
+  const beforeBlockHits = drumCalls.length;
+  fakeTime = 5.0;
+  assert.equal(dPlayer.previewDrumBlock({
+    blockId: 'funk',
+    numerator: 4,
+    denominator: 4,
+    track: drumTrack,
+    measureIdx: 0,
+    loop: false
+  }), true);
+  for (let t = 5.05; t <= 7.15; t += 0.1) {
+    fakeTime = t;
+    dPlayer.stepSchedulerForTest(fakeTime);
+  }
+  assert.ok(drumCalls.length > beforeBlockHits, 'Podgląd klocka funk w trybie Odsłuch gra jego uderzenia');
+  assert.equal(guitarCount, 0);
+  assert.equal(dPlayer.isDrumPreviewActive(), false, 'Jednotaktowy odsłuch klocka zatrzymuje się automatycznie po 1 takcie');
+  dPlayer.destroy();
+
+  console.log('[OK] Test 35: Czysty UI perkusji, tryby Wpisuj/Odsłuch klocków i dedykowany odsłuch samej perkusji');
+}
+
+console.log('\nWszystkie testy Studio TAB (35/35) zakończone sukcesem!');

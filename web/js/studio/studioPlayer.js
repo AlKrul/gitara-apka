@@ -157,6 +157,23 @@ export function createStudioPlayer({
   let loopPassCount = 0;
   let lastReportedKey = '';
 
+  // Dedykowany odsłuch samej perkusji (bez wyciszania ścieżek w mikserze)
+  let drumPreviewActive = false;
+  let drumPreviewMode = 'measure'; // 'measure' | 'block'
+  let drumPreviewTrackIdx = -1;
+  let drumPreviewMeasureIdx = 0;
+  let drumPreviewBlockId = '';
+  let drumPreviewNumerator = 4;
+  let drumPreviewDenominator = 4;
+  let drumPreviewTrackRef = null;
+  let drumPreviewLoop = false;
+  let drumPreviewEvents = [];
+  let drumPreviewLenQ = 4;
+  let drumPreviewEpochSec = 0;
+  let drumPreviewNextIdx = 0;
+  let drumPreviewTimerId = null;
+  let drumPreviewRafId = null;
+
   function getNowSec() {
     if (typeof clockFn === 'function') return Number(clockFn()) || 0;
     const ctx = host && typeof host.ensureAudioCtx === 'function' ? host.ensureAudioCtx() : null;
@@ -227,6 +244,251 @@ export function createStudioPlayer({
       if (hasWhen) host.playMetronomeTickAudio(level >= 3, whenSec);
       else host.playMetronomeTickAudio(level >= 3);
     }
+  }
+
+  function triggerDrumHitDirect(kind, vel = 0.9, whenSec = undefined, gain = 0.9) {
+    if (!host) return;
+    if (host.ensureAudioCtx) host.ensureAudioCtx();
+    const scheduledWhen = Number.isFinite(whenSec) ? whenSec : undefined;
+    const sfReady = useSoundFont && soundFontSynth && typeof soundFontSynth.playNote === 'function' && soundFontSynth.isLoaded?.();
+    if (sfReady) {
+      const midi = GM_DRUM_MIDI[kind] ?? 36;
+      const rawVel = Number(vel);
+      const sfVel = Number.isFinite(rawVel)
+        ? (rawVel <= 1.0 ? Math.max(1, Math.min(127, Math.round(rawVel * 127))) : Math.max(1, Math.min(127, Math.round(rawVel))))
+        : 96;
+      if (soundFontSynth.playNote({
+        bank: 128,
+        program: 0,
+        midi,
+        velocity: sfVel,
+        durationSec: 0.35,
+        gain,
+        whenSec: scheduledWhen ?? null
+      })) {
+        return;
+      }
+    }
+    const vNorm = Number.isFinite(Number(vel)) ? (Number(vel) <= 1.0 ? Number(vel) : Number(vel) / 127) : 0.9;
+    playStudioDrumHit(kind, Math.max(0.1, Math.min(1.1, vNorm * gain)), host, scheduledWhen);
+  }
+
+  function buildDrumPreviewEventsForCurrent() {
+    let measureObj = null;
+    let trackObj = drumPreviewTrackRef;
+    if (drumPreviewMode === 'measure') {
+      const tr = song?.tracks?.[drumPreviewTrackIdx] || drumPreviewTrackRef;
+      trackObj = tr;
+      measureObj = tr?.measures?.[drumPreviewMeasureIdx] || null;
+      if (!measureObj) {
+        drumPreviewEvents = [];
+        drumPreviewLenQ = 4;
+        return;
+      }
+      drumPreviewNumerator = Math.max(1, Math.min(16, Number(measureObj.numerator) || 4));
+      drumPreviewDenominator = Number(measureObj.denominator) || 4;
+      drumPreviewBlockId = measureObj.drumBlockId || 'rock_8th';
+    } else {
+      measureObj = {
+        numerator: drumPreviewNumerator,
+        denominator: drumPreviewDenominator,
+        drumBlockId: drumPreviewBlockId || 'rock_8th',
+        customDrumGrid: null
+      };
+    }
+    drumPreviewLenQ = Math.max(0.25, drumPreviewNumerator * (4 / drumPreviewDenominator));
+    const steps = resolveDrumMeasureSteps(measureObj, trackObj, drumPreviewMeasureIdx);
+    drumPreviewEvents = (steps || []).map(st => ({
+      startQ: Math.max(0, Number(st.beatOffsetQ) || 0),
+      hits: Array.isArray(st.hits) ? st.hits : []
+    })).sort((a, b) => a.startQ - b.startQ);
+  }
+
+  function stopDrumPreviewLoops() {
+    if (drumPreviewTimerId !== null) {
+      clearInterval(drumPreviewTimerId);
+      drumPreviewTimerId = null;
+    }
+    if (drumPreviewRafId !== null && typeof cancelAnimationFrame === 'function') {
+      cancelAnimationFrame(drumPreviewRafId);
+      drumPreviewRafId = null;
+    }
+  }
+
+  function stopDrumPreview({ silent = false } = {}) {
+    const wasActive = drumPreviewActive;
+    const prevIdx = drumPreviewMeasureIdx;
+    drumPreviewActive = false;
+    drumPreviewEvents = [];
+    drumPreviewNextIdx = 0;
+    stopDrumPreviewLoops();
+    if (wasActive && host && typeof host.stopAllPreviewVoices === 'function') {
+      host.stopAllPreviewVoices();
+    }
+    if (wasActive && !silent) {
+      if (typeof onPositionChange === 'function') {
+        onPositionChange({
+          phase: 'drum-preview-stopped',
+          mode: drumPreviewMode,
+          trackIdx: drumPreviewTrackIdx,
+          measureIdx: prevIdx,
+          blockId: drumPreviewBlockId,
+          progress: 0,
+          beatIdx: 0,
+          noteChanged: false
+        });
+      }
+      emitState();
+    }
+  }
+
+  function advanceDrumPreview(nowSec) {
+    if (!drumPreviewActive) return;
+    const secPerQ = getSecPerQuarter();
+    const tr = (drumPreviewMode === 'measure' && song?.tracks?.[drumPreviewTrackIdx])
+      ? song.tracks[drumPreviewTrackIdx]
+      : drumPreviewTrackRef;
+    const trackGain = Math.max(0.15, Math.min(1.2, tr?.volume ?? 0.9));
+
+    let nowQ = (nowSec - drumPreviewEpochSec) / secPerQ;
+    const horizonQ = nowQ + LOOKAHEAD_SEC / secPerQ;
+
+    while (drumPreviewNextIdx < drumPreviewEvents.length && drumPreviewEvents[drumPreviewNextIdx].startQ <= horizonQ) {
+      const ev = drumPreviewEvents[drumPreviewNextIdx];
+      const evWhen = Math.max(nowSec, drumPreviewEpochSec + ev.startQ * secPerQ);
+      for (const hit of ev.hits) {
+        triggerDrumHitDirect(hit.kind, hit.velocity, evWhen, trackGain);
+      }
+      drumPreviewNextIdx++;
+    }
+
+    if (nowQ >= drumPreviewLenQ) {
+      if (drumPreviewLoop) {
+        drumPreviewEpochSec += drumPreviewLenQ * secPerQ;
+        drumPreviewNextIdx = 0;
+        nowQ = Math.max(0, (nowSec - drumPreviewEpochSec) / secPerQ);
+        const nextHorizonQ = nowQ + LOOKAHEAD_SEC / secPerQ;
+        while (drumPreviewNextIdx < drumPreviewEvents.length && drumPreviewEvents[drumPreviewNextIdx].startQ <= nextHorizonQ) {
+          const ev = drumPreviewEvents[drumPreviewNextIdx];
+          const evWhen = Math.max(nowSec, drumPreviewEpochSec + ev.startQ * secPerQ);
+          for (const hit of ev.hits) {
+            triggerDrumHitDirect(hit.kind, hit.velocity, evWhen, trackGain);
+          }
+          drumPreviewNextIdx++;
+        }
+      } else {
+        stopDrumPreview();
+        return;
+      }
+    }
+
+    const visualNowSec = Math.max(drumPreviewEpochSec, nowSec - getVisualOutputLatencySec());
+    const visualQ = Math.max(0, (visualNowSec - drumPreviewEpochSec) / secPerQ);
+    const progress = drumPreviewLenQ > 0 ? Math.max(0, Math.min(0.9999, (visualQ % drumPreviewLenQ) / drumPreviewLenQ)) : 0;
+    if (typeof onPositionChange === 'function') {
+      onPositionChange({
+        phase: 'drum-preview',
+        mode: drumPreviewMode,
+        trackIdx: drumPreviewTrackIdx,
+        measureIdx: drumPreviewMeasureIdx,
+        blockId: drumPreviewBlockId,
+        progress,
+        beatIdx: 0,
+        noteChanged: false
+      });
+    }
+  }
+
+  function startDrumPreviewLoops() {
+    stopDrumPreviewLoops();
+    if (typeof setInterval === 'function' && typeof clockFn !== 'function') {
+      drumPreviewTimerId = setInterval(() => advanceDrumPreview(getNowSec()), TIMER_INTERVAL_MS);
+    }
+    if (typeof requestAnimationFrame === 'function' && typeof clockFn !== 'function') {
+      const tickDrumRaf = () => {
+        if (!drumPreviewActive) return;
+        const nowSec = getNowSec();
+        const visualNowSec = Math.max(drumPreviewEpochSec, nowSec - getVisualOutputLatencySec());
+        const visualQ = Math.max(0, (visualNowSec - drumPreviewEpochSec) / getSecPerQuarter());
+        const progress = drumPreviewLenQ > 0 ? Math.max(0, Math.min(0.9999, (visualQ % drumPreviewLenQ) / drumPreviewLenQ)) : 0;
+        if (typeof onPositionChange === 'function') {
+          onPositionChange({
+            phase: 'drum-preview',
+            mode: drumPreviewMode,
+            trackIdx: drumPreviewTrackIdx,
+            measureIdx: drumPreviewMeasureIdx,
+            blockId: drumPreviewBlockId,
+            progress,
+            beatIdx: 0,
+            noteChanged: false
+          });
+        }
+        drumPreviewRafId = requestAnimationFrame(tickDrumRaf);
+      };
+      drumPreviewRafId = requestAnimationFrame(tickDrumRaf);
+    }
+  }
+
+  function startDrumMeasurePreview(trackIdx, measureIdx = 0) {
+    if (!song) return false;
+    const tr = song.tracks?.[trackIdx];
+    if (!tr || (tr.instrumentType !== 'drums' && !tr.isPercussion)) return false;
+    if (isPlaying) stop();
+    stopDrumPreview({ silent: true });
+    if (host && typeof host.ensureAudioCtx === 'function') host.ensureAudioCtx();
+    drumPreviewMode = 'measure';
+    drumPreviewTrackIdx = trackIdx;
+    drumPreviewMeasureIdx = Math.max(0, Math.min((tr.measures?.length || 1) - 1, Number(measureIdx) || 0));
+    drumPreviewTrackRef = tr;
+    drumPreviewLoop = true;
+    buildDrumPreviewEventsForCurrent();
+    drumPreviewEpochSec = getNowSec();
+    drumPreviewNextIdx = 0;
+    drumPreviewActive = true;
+    advanceDrumPreview(drumPreviewEpochSec);
+    startDrumPreviewLoops();
+    emitState();
+    return true;
+  }
+
+  function toggleDrumMeasurePreview(trackIdx, measureIdx = 0) {
+    if (drumPreviewActive && drumPreviewMode === 'measure' && drumPreviewTrackIdx === trackIdx && drumPreviewMeasureIdx === (Number(measureIdx) || 0)) {
+      stopDrumPreview();
+      return false;
+    }
+    return startDrumMeasurePreview(trackIdx, measureIdx);
+  }
+
+  function previewDrumBlock({ blockId = 'rock_8th', numerator = 4, denominator = 4, track = null, measureIdx = 0, loop = false } = {}) {
+    if (isPlaying) stop();
+    stopDrumPreview({ silent: true });
+    if (host && typeof host.ensureAudioCtx === 'function') host.ensureAudioCtx();
+    drumPreviewMode = 'block';
+    drumPreviewTrackIdx = track && song ? song.tracks.indexOf(track) : -1;
+    drumPreviewMeasureIdx = Math.max(0, Number(measureIdx) || 0);
+    drumPreviewBlockId = String(blockId || 'rock_8th');
+    drumPreviewNumerator = Math.max(1, Math.min(16, Number(numerator) || 4));
+    drumPreviewDenominator = Number(denominator) || 4;
+    drumPreviewTrackRef = track;
+    drumPreviewLoop = Boolean(loop);
+    buildDrumPreviewEventsForCurrent();
+    drumPreviewEpochSec = getNowSec();
+    drumPreviewNextIdx = 0;
+    drumPreviewActive = true;
+    advanceDrumPreview(drumPreviewEpochSec);
+    startDrumPreviewLoops();
+    emitState();
+    return true;
+  }
+
+  function refreshDrumPreview() {
+    if (!drumPreviewActive || drumPreviewMode !== 'measure') return false;
+    const nowSec = getNowSec();
+    const curQ = Math.max(0, (nowSec - drumPreviewEpochSec) / getSecPerQuarter());
+    buildDrumPreviewEventsForCurrent();
+    drumPreviewNextIdx = drumPreviewEvents.findIndex(e => e.startQ >= curQ - 1e-6);
+    if (drumPreviewNextIdx < 0) drumPreviewNextIdx = drumPreviewEvents.length;
+    return true;
   }
 
   function rebuildScheduleData(startFromMeasureIdx = null) {
@@ -680,6 +942,11 @@ export function createStudioPlayer({
   function loadSong(nextSong, trackIdx = 0, opts = {}) {
     song = nextSong;
     activeTrackIdx = Math.max(0, Number(trackIdx) || 0);
+    if (opts.preservePlayback && drumPreviewActive && drumPreviewMode === 'measure') {
+      refreshDrumPreview();
+    } else if (!opts.preservePlayback && drumPreviewActive) {
+      stopDrumPreview();
+    }
     if (opts.preservePlayback && isPlaying) {
       const nowSec = getNowSec();
       const curQ = (!isPaused && nowSec >= epochSec)
@@ -708,6 +975,7 @@ export function createStudioPlayer({
 
   function play() {
     if (!song) return false;
+    stopDrumPreview();
     if (host && typeof host.ensureAudioCtx === 'function') host.ensureAudioCtx();
 
     const nowSec = getNowSec();
@@ -779,6 +1047,7 @@ export function createStudioPlayer({
   }
 
   function stop() {
+    stopDrumPreview();
     stopLoops();
     if (host && typeof host.stopAllPreviewVoices === 'function') host.stopAllPreviewVoices();
     isPlaying = false;
@@ -845,6 +1114,10 @@ export function createStudioPlayer({
       const currentQ = (nowSec - epochSec) / getSecPerQuarter();
       speedPercent = nextPct;
       epochSec = nowSec - currentQ * getSecPerQuarter();
+    } else if (drumPreviewActive && nowSec >= drumPreviewEpochSec) {
+      const curDrumQ = (nowSec - drumPreviewEpochSec) / getSecPerQuarter();
+      speedPercent = nextPct;
+      drumPreviewEpochSec = nowSec - curDrumQ * getSecPerQuarter();
     } else {
       speedPercent = nextPct;
     }
@@ -942,11 +1215,17 @@ export function createStudioPlayer({
       autoTempoStep,
       loopPassCount,
       measureIdx: cursorMeasureIdx,
-      beatIdx: cursorBeatIdx
+      beatIdx: cursorBeatIdx,
+      drumPreviewActive,
+      drumPreviewMode,
+      drumPreviewTrackIdx,
+      drumPreviewMeasureIdx,
+      drumPreviewBlockId
     };
   }
 
   function destroy() {
+    stopDrumPreview({ silent: true });
     stopLoops();
     isPlaying = false;
     isPaused = false;
@@ -983,9 +1262,26 @@ export function createStudioPlayer({
     getSoundFontEnabled: () => useSoundFont,
     auditionFret,
     auditionBeat,
+    auditionDrumHit: (kind, vel = 0.9, gain = 0.9) => triggerDrumHitDirect(kind, vel, undefined, gain),
+    startDrumMeasurePreview,
+    toggleDrumMeasurePreview,
+    previewDrumBlock,
+    refreshDrumPreview,
+    stopDrumPreview: () => stopDrumPreview(),
+    isDrumPreviewActive: () => drumPreviewActive,
+    getDrumPreviewState: () => ({
+      active: drumPreviewActive,
+      mode: drumPreviewMode,
+      trackIdx: drumPreviewTrackIdx,
+      measureIdx: drumPreviewMeasureIdx,
+      blockId: drumPreviewBlockId
+    }),
     getEffectiveBpm,
     getSnapshot,
     destroy,
-    stepSchedulerForTest: advanceTimers
+    stepSchedulerForTest: (nowSec) => {
+      advanceTimers(nowSec);
+      advanceDrumPreview(nowSec);
+    }
   };
 }

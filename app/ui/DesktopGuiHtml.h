@@ -5508,6 +5508,9 @@ function setBass4Mode(enable) {
   saveSettings();
   renderTuningModalControls();
   updateTopTuningLabel();
+  if (window.StudioTab && typeof window.StudioTab.refreshFromGlobalSettings === 'function') {
+    window.StudioTab.refreshFromGlobalSettings({ syncActiveTrackTuning: true, skipRender: state.mainView === 'studio' });
+  }
   renderAll();
 }
 
@@ -6563,6 +6566,9 @@ async function fetchJsonPost(url, dataObj) {
 
 function setFretboardZoom(zoomVal) {
   state.fretboardZoom = Math.max(-5, Math.min(10, zoomVal));
+  if (state.studioPrefs) {
+    state.studioPrefs.fretboardZoom = Math.max(75, Math.min(150, Math.round(100 + state.fretboardZoom * 5)));
+  }
   const slider = document.getElementById('fretboardZoomSlider');
   if (slider) slider.value = state.fretboardZoom;
   const barSlider = document.getElementById('toolbarFretboardZoomSlider');
@@ -6932,6 +6938,9 @@ function selectPresetTuning(tId) {
   }
   saveSettings();
   renderTuningModalControls();
+  if (window.StudioTab && typeof window.StudioTab.refreshFromGlobalSettings === 'function') {
+    window.StudioTab.refreshFromGlobalSettings({ syncActiveTrackTuning: true, skipRender: state.mainView === 'studio' });
+  }
   renderAll();
 }
 
@@ -6941,6 +6950,9 @@ function tuneSingleString(sIdx, semiDelta) {
   pluckGuitarFrequency(midiToFreq(state.customStringMidis[sIdx]), 1.2);
   saveSettings();
   renderTuningModalControls();
+  if (window.StudioTab && typeof window.StudioTab.refreshFromGlobalSettings === 'function') {
+    window.StudioTab.refreshFromGlobalSettings({ syncActiveTrackTuning: true, skipRender: state.mainView === 'studio' });
+  }
   renderAll();
 }
 
@@ -7389,8 +7401,11 @@ function setFretboardLabelType(lblType) {
 
 // Wektorowy renderer gryfu SVG (ostrość żylety na każdym ekranie, duchy nut chromatycznych w tle,
 // gradienty, cienie i proporcje 1:1 dokładnie w stylu referencyjnym!)
-function drawFretboard() {
+function drawFretboard(skipStudioRefresh = false) {
   updateGuitarToKeyboardSync();
+  if (!skipStudioRefresh && state.mainView === 'studio' && window.StudioTab && typeof window.StudioTab.refreshFromGlobalSettings === 'function') {
+    window.StudioTab.refreshFromGlobalSettings();
+  }
   const card = document.getElementById('fretboardCardContainer');
   if (!card || card.style.display === 'none') return;
   const host = document.getElementById('fretboardSvgHost');
@@ -8668,7 +8683,7 @@ async function renderAll() {
   fbCard.style.display = hideFretboard ? 'none' : 'flex';
 
   await renderStageAndInspector();
-  drawFretboard();
+  drawFretboard(true);
 }
 
 // Nazwa akordu na wyświetlaczu (hybryda: nuty z PitchPlease + namer dechordera z inwersjami).
@@ -22554,6 +22569,8 @@ function importAnyLibraryPackOrFile() {
 
 window.__gitaraStudioHost = {
   getState: () => state,
+  resolveEffectiveTheme: () => resolveEffectiveTheme(),
+  setFretboardZoom: (z) => setFretboardZoom(z),
   getDetector: () => livePitchPleaseDetector,
   getMicDetector: () => livePitchPleaseDetector,
   getMicStream: () => micStream,
@@ -22603,6 +22620,28 @@ window.__gitaraStudioHost = {
   },
   refreshAfterLibraryImport: () => { syncAllUserLibrariesIntoState(); }
 };
+
+(() => {
+  let closingSent = false;
+  const pingBeat = () => {
+    fetch('/api/heartbeat', { method: 'POST', cache: 'no-store' }).catch(() => {});
+  };
+  const sendClosing = () => {
+    if (closingSent) return;
+    closingSent = true;
+    try {
+      if (navigator.sendBeacon) {
+        navigator.sendBeacon('/api/closing');
+        return;
+      }
+    } catch (_) {}
+    fetch('/api/closing', { method: 'POST', keepalive: true }).catch(() => {});
+  };
+  pingBeat();
+  setInterval(pingBeat, 3000);
+  window.addEventListener('pagehide', sendClosing);
+  window.addEventListener('beforeunload', sendClosing);
+})();
 </script>
 <input id="globalLibraryFileInput" type="file" accept=".json,.gitara.json,.gitara-sweep.json,.gitara-prog.json,.gitara-tab.json,.gitara-studio.json,.gitara-pack.json,application/json" style="display:none;" onchange="onGlobalLibraryFileSelected(this)">
 </body>

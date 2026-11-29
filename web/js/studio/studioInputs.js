@@ -30,6 +30,7 @@ import {
   getBeatAt,
   getMasterMeasureCount,
   getNoteAt,
+  getScaleHintPitchClasses,
   insertBeatAfter,
   insertMidiNoteAt,
   measureCapacityQuarterNotes,
@@ -41,6 +42,8 @@ import {
   noteToMidi,
   pasteBeatsFromClipboard,
   pasteMeasuresFromClipboard,
+  rebalanceMeasureForDurationChange,
+  rebalanceMeasuresAfterSelectionDuration,
   removeMeasure,
   setBeatDuration,
   setBeatDynamic,
@@ -104,8 +107,9 @@ export function createFretInputBuffer(windowMs = 450, nowFn = null) {
 function applyActiveDurationIfRest(ui, trackIdx, measureIdx, beatIdx) {
   if (!Number.isInteger(ui?.activeDuration)) return;
   const beat = getBeatAt(ui.song, trackIdx, measureIdx, beatIdx);
-  if (beat && beat.isRest) {
+  if (beat && beat.isRest && beat.duration !== ui.activeDuration) {
     beat.duration = ui.activeDuration;
+    rebalanceMeasureForDurationChange(ui.song, trackIdx, measureIdx, beatIdx, ui.activeDuration);
   }
 }
 
@@ -288,14 +292,13 @@ export function createStudioInputController(deps) {
       deps.pushUndo();
       if (hasMultiBeatSel) {
         applyBeatPropToSelection(ui.song, tIdx, sel, 'duration', dur);
+        rebalanceMeasuresAfterSelectionDuration(ui.song, tIdx, sel, dur);
       } else {
         setBeatDuration(ui.song, tIdx, mIdx, bIdx, dur);
+        rebalanceMeasureForDurationChange(ui.song, tIdx, mIdx, bIdx, dur);
         const curBeats = tr.measures?.[mIdx]?.beats;
-        if (Array.isArray(curBeats)) {
-          for (let i = bIdx + 1; i < curBeats.length; i++) {
-            if (!curBeats[i].isRest) break;
-            curBeats[i].duration = dur;
-          }
+        if (Array.isArray(curBeats) && ui.cursor.beatIdx >= curBeats.length) {
+          ui.cursor.beatIdx = Math.max(0, curBeats.length - 1);
         }
       }
       deps.onSongChanged(true);
@@ -665,6 +668,17 @@ export function createStudioInputController(deps) {
     const ui = deps.getState();
     const tr = ui.song.tracks[ui.activeTrackIdx];
     if (!tr) return false;
+    if (tr.instrumentType !== 'drums' && !tr.isPercussion && tr.instrumentType !== 'keys' && deps.getLockUnmarkedNotes?.() && ui.showScaleHints !== false) {
+      const midi = noteToMidi(tr, { string: stringIdx, fret });
+      if (midi !== null) {
+        const pc = ((midi % 12) + 12) % 12;
+        const scalePcs = new Set(getScaleHintPitchClasses(ui.song.keyRootPc ?? 4, ui.song.keyScaleId || 'natural_minor'));
+        if (!scalePcs.has(pc)) {
+          deps.onToast?.('Zablokowano dźwięki spoza skali (ustawienie globalne gryfu)');
+          return false;
+        }
+      }
+    }
     ui.cursor.stringIdx = stringIdx;
     deps.onAuditionFret?.(tr, stringIdx, fret);
     if (ui.fretInputMode === 'edit' || shiftKey) {
@@ -1016,7 +1030,10 @@ export function createStudioInputController(deps) {
       deps.pushUndo();
       stepBeatDuration(ui.song, ui.activeTrackIdx, ui.cursor.measureIdx, ui.cursor.beatIdx, +1);
       const stepped = getBeatAt(ui.song, ui.activeTrackIdx, ui.cursor.measureIdx, ui.cursor.beatIdx);
-      if (stepped) ui.activeDuration = stepped.duration;
+      if (stepped) {
+        ui.activeDuration = stepped.duration;
+        rebalanceMeasureForDurationChange(ui.song, ui.activeTrackIdx, ui.cursor.measureIdx, ui.cursor.beatIdx, stepped.duration);
+      }
       deps.onSongChanged(true);
       deps.onRender();
       return true;
@@ -1026,7 +1043,10 @@ export function createStudioInputController(deps) {
       deps.pushUndo();
       stepBeatDuration(ui.song, ui.activeTrackIdx, ui.cursor.measureIdx, ui.cursor.beatIdx, -1);
       const stepped = getBeatAt(ui.song, ui.activeTrackIdx, ui.cursor.measureIdx, ui.cursor.beatIdx);
-      if (stepped) ui.activeDuration = stepped.duration;
+      if (stepped) {
+        ui.activeDuration = stepped.duration;
+        rebalanceMeasureForDurationChange(ui.song, ui.activeTrackIdx, ui.cursor.measureIdx, ui.cursor.beatIdx, stepped.duration);
+      }
       deps.onSongChanged(true);
       deps.onRender();
       return true;

@@ -437,7 +437,7 @@ export function createEmptyMeasure(numerator = 4, denominator = 4, drumBlockId =
       const beatDur = Math.max(-2, Math.min(4, defaultBeatDuration));
       const beatQ = durationToQuarterNotes({ duration: beatDur });
       const capQ = num * (4 / den);
-      const count = Math.max(1, Math.min(16, Math.round(capQ / Math.max(0.0625, beatQ))));
+      const count = Math.max(1, Math.min(64, Math.round(capQ / Math.max(0.0625, beatQ))));
       for (let i = 0; i < count; i++) {
         beats.push(createEmptyBeat(beatDur, true));
       }
@@ -1513,6 +1513,157 @@ export function setBeatDuration(song, trackIdx, measureIdx, beatIdx, duration) {
   if (!beat) return false;
   beat.duration = Math.max(-2, Math.min(4, Math.round(Number(duration) || 0)));
   return true;
+}
+
+function isEmptyRestBeat(b) {
+  return Boolean(b && b.isRest && (!Array.isArray(b.notes) || b.notes.length === 0));
+}
+
+/**
+ * Po zmianie wartości rytmicznej pojedynczego uderzenia (np. 1/4 -> 1/16) automatycznie rozszerza
+ * lub zwija sąsiednie/końcowe puste pauzy tak, aby takt zachował pełne metrum (np. 16 slotów w 4/4).
+ */
+export function rebalanceMeasureForDurationChange(song, trackIdx, measureIdx, beatIdx, newDuration) {
+  const tr = song?.tracks?.[trackIdx];
+  const m = tr?.measures?.[measureIdx];
+  if (!tr || !m || !Array.isArray(m.beats) || tr.instrumentType === 'drums' || tr.isPercussion) {
+    return { changed: false, beatCount: m?.beats?.length || 0 };
+  }
+  if (beatIdx < 0 || beatIdx >= m.beats.length) {
+    return { changed: false, beatCount: m.beats.length };
+  }
+
+  const dur = Math.max(-2, Math.min(4, Math.round(Number(newDuration) || 0)));
+  const unitRestQ = Math.max(0.0625, durationToQuarterNotes({ duration: dur }));
+  const capacityQ = measureCapacityQuarterNotes(m);
+  const EPS = 1e-4;
+  const MAX_BEATS = 64;
+  const sumMeasureQ = () => m.beats.reduce((acc, b) => acc + durationToQuarterNotes(b), 0);
+
+  let trailingAllRests = true;
+  for (let i = beatIdx + 1; i < m.beats.length; i++) {
+    if (!isEmptyRestBeat(m.beats[i])) {
+      trailingAllRests = false;
+      break;
+    }
+  }
+
+  let changed = false;
+
+  if (trailingAllRests) {
+    for (let i = beatIdx + 1; i < m.beats.length; i++) {
+      if (m.beats[i].duration !== dur || m.beats[i].dots || m.beats[i].tupletNumerator || m.beats[i].tupletDenominator) {
+        m.beats[i].duration = dur;
+        m.beats[i].dots = 0;
+        m.beats[i].tupletNumerator = 0;
+        m.beats[i].tupletDenominator = 0;
+        changed = true;
+      }
+    }
+
+    let filledQ = sumMeasureQ();
+    while (filledQ > capacityQ + EPS && m.beats.length > beatIdx + 1) {
+      const last = m.beats[m.beats.length - 1];
+      if (!isEmptyRestBeat(last)) break;
+      m.beats.pop();
+      filledQ -= durationToQuarterNotes(last);
+      changed = true;
+    }
+
+    while (filledQ + unitRestQ <= capacityQ + EPS && m.beats.length < MAX_BEATS) {
+      m.beats.push(createEmptyBeat(dur, true));
+      filledQ += unitRestQ;
+      changed = true;
+    }
+
+    const remQ = capacityQ - filledQ;
+    if (remQ > 0.06 && m.beats.length < MAX_BEATS) {
+      for (const rb of durationToRestBeats(remQ)) {
+        if (m.beats.length >= MAX_BEATS) break;
+        m.beats.push(rb);
+        changed = true;
+      }
+    }
+    return { changed, beatCount: m.beats.length };
+  }
+
+  // Case B: po edytowanym uderzeniu znajduje się jeszcze inna nuta w tym samym takcie
+  let immediateRestEnd = beatIdx + 1;
+  while (immediateRestEnd < m.beats.length && isEmptyRestBeat(m.beats[immediateRestEnd])) {
+    const rb = m.beats[immediateRestEnd];
+    if (rb.duration !== dur || rb.dots || rb.tupletNumerator || rb.tupletDenominator) {
+      rb.duration = dur;
+      rb.dots = 0;
+      rb.tupletNumerator = 0;
+      rb.tupletDenominator = 0;
+      changed = true;
+    }
+    immediateRestEnd++;
+  }
+
+  let filledQ = sumMeasureQ();
+  if (filledQ + unitRestQ <= capacityQ + EPS) {
+    const toInsert = [];
+    while (filledQ + unitRestQ <= capacityQ + EPS && (m.beats.length + toInsert.length) < MAX_BEATS) {
+      toInsert.push(createEmptyBeat(dur, true));
+      filledQ += unitRestQ;
+      changed = true;
+    }
+    if (toInsert.length > 0) {
+      m.beats.splice(immediateRestEnd, 0, ...toInsert);
+    }
+    return { changed, beatCount: m.beats.length };
+  }
+
+  while (filledQ > capacityQ + EPS && beatIdx + 1 < m.beats.length && isEmptyRestBeat(m.beats[beatIdx + 1])) {
+    const removed = m.beats.splice(beatIdx + 1, 1)[0];
+    filledQ -= durationToQuarterNotes(removed);
+    changed = true;
+  }
+  while (filledQ > capacityQ + EPS && m.beats.length > beatIdx + 1 && isEmptyRestBeat(m.beats[m.beats.length - 1])) {
+    const popped = m.beats.pop();
+    filledQ -= durationToQuarterNotes(popped);
+    changed = true;
+  }
+
+  return { changed, beatCount: m.beats.length };
+}
+
+/**
+ * Równoważy takty objęte grupowym zaznaczeniem po zmianie wartości rytmicznej (np. 1/4 -> 1/16).
+ */
+export function rebalanceMeasuresAfterSelectionDuration(song, trackIdx, selection, newDuration) {
+  const tr = song?.tracks?.[trackIdx];
+  if (!tr || !selection || tr.instrumentType === 'drums' || tr.isPercussion) return 0;
+  const dur = Math.max(-2, Math.min(4, Math.round(Number(newDuration) || 0)));
+  const unitRestQ = Math.max(0.0625, durationToQuarterNotes({ duration: dur }));
+  const EPS = 1e-4;
+  const MAX_BEATS = 64;
+  let updatedMeasures = 0;
+
+  const startM = Math.max(0, Number(selection.startMeasure) || 0);
+  const endM = Math.min((tr.measures?.length || 1) - 1, Number(selection.endMeasure) ?? startM);
+
+  for (let mIdx = startM; mIdx <= endM; mIdx++) {
+    const m = tr.measures?.[mIdx];
+    if (!m || !Array.isArray(m.beats)) continue;
+    const capacityQ = measureCapacityQuarterNotes(m);
+    let filledQ = m.beats.reduce((acc, b) => acc + durationToQuarterNotes(b), 0);
+    let mChanged = false;
+
+    while (filledQ > capacityQ + EPS && m.beats.length > 1 && isEmptyRestBeat(m.beats[m.beats.length - 1])) {
+      const popped = m.beats.pop();
+      filledQ -= durationToQuarterNotes(popped);
+      mChanged = true;
+    }
+    while (filledQ + unitRestQ <= capacityQ + EPS && m.beats.length < MAX_BEATS) {
+      m.beats.push(createEmptyBeat(dur, true));
+      filledQ += unitRestQ;
+      mChanged = true;
+    }
+    if (mChanged) updatedMeasures++;
+  }
+  return updatedMeasures;
 }
 
 /**

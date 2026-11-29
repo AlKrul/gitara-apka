@@ -354,12 +354,10 @@ export function renderStudioTabSvg(song, opts = {}) {
   const rawContainerW = Math.max(600, Number(opts.containerWidth) || 960);
   const containerW = Math.max(460, Math.round(rawContainerW / tabScale));
 
-  let barsPerRow = 4;
-  if (opts.barsPerRow && opts.barsPerRow !== 'auto') {
-    barsPerRow = Math.max(1, Math.min(8, Number(opts.barsPerRow) || 4));
-  } else {
-    barsPerRow = containerW >= 1020 ? 4 : (containerW >= 740 ? 3 : 2);
-  }
+  const fixedBarsPerRow = (opts.barsPerRow && opts.barsPerRow !== 'auto')
+    ? Math.max(1, Math.min(8, Number(opts.barsPerRow) || 4))
+    : 0;
+  const maxAutoBars = containerW >= 1020 ? 4 : (containerW >= 740 ? 3 : 2);
 
   const leftHeadW = isAllTracks ? 112 : (primaryLayout.showStaff ? 62 : 46);
   const rightPad = 14;
@@ -379,40 +377,74 @@ export function renderStudioTabSvg(song, opts = {}) {
     return { tIdx, tr, lm, isTopLane, laneHeaderH, staffH, staffBottomGap, tabH, footerBandH, totalH };
   });
 
-  const numRows = Math.ceil(totalBars / barsPerRow);
-  const svgW = leftHeadW + rowContentW + rightPad;
+  // Wylicz preferowaną szerokość każdego taktu w poprzek widocznych ścieżek
+  const allPrefWidths = [];
+  for (let mIdx = 0; mIdx < totalBars; mIdx++) {
+    let maxPrefW = 130;
+    for (const lg of laneGeomList) {
+      const m = lg.tr.measures?.[mIdx];
+      if (!m) continue;
+      if (lg.lm.isDrum) {
+        maxPrefW = Math.max(maxPrefW, 180);
+      } else if (Array.isArray(m.beats) && m.beats.length > 0) {
+        const w = 26 + m.beats.reduce((acc, b) => acc + Math.max(28, durationToQuarterNotes(b) * 44), 0);
+        maxPrefW = Math.max(maxPrefW, w);
+      }
+    }
+    allPrefWidths.push(maxPrefW);
+  }
+
+  // Pakowanie taktów w wiersze (stałe lub adaptacyjne względem gęstości 1/16, 1/32)
+  const rowsMeta = [];
+  if (fixedBarsPerRow > 0) {
+    for (let sBar = 0; sBar < totalBars; sBar += fixedBarsPerRow) {
+      const eBar = Math.min(totalBars, sBar + fixedBarsPerRow);
+      const rawWidths = allPrefWidths.slice(sBar, eBar);
+      const rawRowSum = rawWidths.reduce((a, b) => a + b, 0);
+      rowsMeta.push({ startBar: sBar, endBar: eBar, rawWidths, rawRowSum });
+    }
+  } else {
+    const softRowBudget = Math.max(rowContentW * 1.15, 760);
+    let curStart = 0;
+    while (curStart < totalBars) {
+      let curEnd = curStart;
+      let sumW = 0;
+      while (curEnd < totalBars && (curEnd - curStart) < maxAutoBars) {
+        const nextW = allPrefWidths[curEnd];
+        if (curEnd > curStart && (sumW + nextW) > softRowBudget) break;
+        sumW += nextW;
+        curEnd++;
+      }
+      rowsMeta.push({
+        startBar: curStart,
+        endBar: curEnd,
+        rawWidths: allPrefWidths.slice(curStart, curEnd),
+        rawRowSum: sumW
+      });
+      curStart = curEnd;
+    }
+  }
+
+  const maxOverflowRowW = rowsMeta.reduce((mx, rm) => {
+    const singleOverflow = rm.endBar - rm.startBar === 1 && rm.rawRowSum > rowContentW;
+    return singleOverflow ? Math.max(mx, Math.min(2200, rm.rawRowSum)) : mx;
+  }, rowContentW);
+  const effectiveRowContentW = Math.max(rowContentW, maxOverflowRowW);
+  const refColsPerRow = fixedBarsPerRow > 0 ? fixedBarsPerRow : maxAutoBars;
+  const numRows = rowsMeta.length;
+  const svgW = leftHeadW + effectiveRowContentW + rightPad;
   const svgParts = [];
   let rowTop = 10;
   let playheadGeom = null;
   const measurePlayheadMap = new Map();
 
   for (let row = 0; row < numRows; row++) {
-    const startBar = row * barsPerRow;
-    const endBar = Math.min(totalBars, startBar + barsPerRow);
+    const { startBar, endBar, rawWidths, rawRowSum } = rowsMeta[row];
     const barsInThisRow = endBar - startBar;
 
-    // Zsynchronizowane szerokości taktów względem najszerszej ze ścieżek w wierszu
-    const rawWidths = [];
-    let rawRowSum = 0;
-    for (let mIdx = startBar; mIdx < endBar; mIdx++) {
-      let maxPrefW = 130;
-      for (const lg of laneGeomList) {
-        const m = lg.tr.measures?.[mIdx];
-        if (!m) continue;
-        if (lg.lm.isDrum) {
-          maxPrefW = Math.max(maxPrefW, 180);
-        } else if (Array.isArray(m.beats) && m.beats.length > 0) {
-          const w = 26 + m.beats.reduce((acc, b) => acc + Math.max(28, durationToQuarterNotes(b) * 44), 0);
-          maxPrefW = Math.max(maxPrefW, w);
-        }
-      }
-      rawWidths.push(maxPrefW);
-      rawRowSum += maxPrefW;
-    }
-
-    const targetRowW = (barsInThisRow < barsPerRow)
-      ? Math.min(rowContentW, (rowContentW / barsPerRow) * barsInThisRow * 1.15)
-      : rowContentW;
+    const targetRowW = (barsInThisRow < refColsPerRow)
+      ? Math.min(effectiveRowContentW, Math.max(rawRowSum, (effectiveRowContentW / refColsPerRow) * barsInThisRow * 1.15))
+      : effectiveRowContentW;
 
     const barXList = [];
     const barWList = [];
@@ -1009,6 +1041,8 @@ export function renderStudioFretboardSvg(track, opts = {}) {
     const spb = grid.stepsPerBeat || 2;
     const totalSteps = grid.stepCount || (num * spb);
     const blockId = m.drumBlockId || 'rock_8th';
+    const isAuditionMode = opts.fretInputMode === 'audition';
+    const auditionBlockId = opts.auditioningBlockId ? String(opts.auditioningBlockId) : '';
 
     const beatHeaders = Array.from({ length: totalSteps }, (_, sIdx) => {
       const isBeatStart = (sIdx % spb) === 0;
@@ -1025,19 +1059,32 @@ export function renderStudioFretboardSvg(track, opts = {}) {
         const lvl = arr[sIdx] || 0;
         const isBeatStart = (sIdx % spb) === 0;
         const sym = lvl === 3 ? '&gt;' : (lvl === 2 ? '■' : (lvl === 1 ? '·' : ''));
-        return `<button type="button" class="studio-drum-cell lvl-${lvl} ${isBeatStart ? 'beat-start' : ''} ${sIdx === playStep ? 'playing-step' : ''}" style="--lane-col:${lane.color};" data-action="drum-cell" data-lane="${lane.id}" data-step="${sIdx}" data-tip-name="${escapeHtml(lane.label)} · krok ${sIdx + 1}" data-tip-desc="Kliknij, aby włączyć/wyłączyć uderzenie bieżącym pędzlem (Ghost / Normalny / Akcent).">${sym}</button>`;
+        const cellTip = isAuditionMode
+          ? `Tryb Odsłuch: kliknięcie odtwarza brzmienie komórki bez zmiany siatki taktu ${mIdx + 1}.`
+          : 'Tryb Wpisuj: kliknij, aby włączyć/wyłączyć uderzenie bieżącym pędzlem (Ghost / Normalny / Akcent).';
+        return `<button type="button" class="studio-drum-cell lvl-${lvl} ${isBeatStart ? 'beat-start' : ''} ${sIdx === playStep ? 'playing-step' : ''}" style="--lane-col:${lane.color};" data-action="drum-cell" data-lane="${lane.id}" data-step="${sIdx}" data-tip-name="${escapeHtml(lane.label)} · krok ${sIdx + 1}" data-tip-desc="${escapeHtml(cellTip)}">${sym}</button>`;
       }).join('');
 
       return `<div class="studio-drum-seq-row">
-        <button type="button" class="${padCls}" data-action="drum-pad" data-drum-hit="${lane.normal}" data-tip-name="${escapeHtml(lane.label)}" data-tip-desc="Kliknij, aby odsłuchać brzmienie ścieżki (${escapeHtml(lane.label)}).">${lane.icon} ${escapeHtml(lane.label)}</button>
+        <button type="button" class="${padCls}" data-action="drum-pad" data-drum-hit="${lane.normal}" data-tip-name="${escapeHtml(lane.label)}" data-tip-desc="Kliknij, aby odsłuchać brzmienie instrumentu (${escapeHtml(lane.label)}).">${lane.icon} ${escapeHtml(lane.label)}</button>
         <div class="studio-drum-seq-steps" style="grid-template-columns:repeat(${totalSteps}, minmax(0, 1fr));">${cells}</div>
       </div>`;
+    }).join('');
+
+    const blockChipsHtml = DRUM_BLOCKS.map(b => {
+      const isActiveBlock = b.id === blockId;
+      const isAuditioningBlock = auditionBlockId === b.id;
+      const cls = ['studio-drum-block-chip', isActiveBlock ? 'active' : '', isAuditioningBlock ? 'auditioning' : ''].filter(Boolean).join(' ');
+      const tipDesc = isAuditionMode
+        ? `${b.desc} Tryb Odsłuch: kliknięcie odtwarza 1 takt próbki bez zmiany taktu ${mIdx + 1}.`
+        : `${b.desc} Tryb Wpisuj: kliknięcie wpisuje klocek do taktu ${mIdx + 1} i odtwarza próbkę.`;
+      return `<button type="button" class="${cls}" data-action="drum-preset-chip" data-block-id="${escapeHtml(b.id)}" data-tip-name="Klocek: ${escapeHtml(b.name)}" data-tip-desc="${escapeHtml(tipDesc)}">${isAuditioningBlock ? '🔊 ' : ''}${escapeHtml(b.name)}</button>`;
     }).join('');
 
     return `<div class="studio-drum-seq">
       <div class="studio-drum-seq-top">
         <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
-          <select data-action="drum-seq-preset" data-tip-name="Bazowy rytm perkusji" data-tip-desc="Wczytuje preset rytmu dla taktu ${mIdx + 1} (możesz go później dowolnie modyfikować w kratce poniżej).">
+          <select data-action="drum-seq-preset" data-tip-name="Bazowy rytm perkusji" data-tip-desc="${isAuditionMode ? `Tryb Odsłuch: wybór odsłuchuje próbkę bez nadpisywania taktu ${mIdx + 1}.` : `Wczytuje preset rytmu dla taktu ${mIdx + 1} (możesz go później modyfikować w kratce poniżej).`}">
             ${DRUM_BLOCKS.map(b => `<option value="${escapeHtml(b.id)}" ${b.id === blockId ? 'selected' : ''}>Baza: ${escapeHtml(b.name)}</option>`).join('')}
           </select>
           <span class="studio-pal-sep"></span>
@@ -1053,6 +1100,10 @@ export function renderStudioFretboardSvg(track, opts = {}) {
           <button type="button" class="studio-btn sm" data-action="drum-seq-copy-all" data-tip-name="Zastosuj na wszystkie takty" data-tip-desc="Kopiuje ułożoną siatkę perkusji z taktu ${mIdx + 1} do wszystkich taktów o tym samym metrum.">📋 Na wszystkie</button>
           ${m.customDrumGrid ? `<button type="button" class="studio-btn sm" data-action="drum-seq-reset" data-tip-name="Przywróć automatyczny klocek" data-tip-desc="Usuwa ręczne modyfikacje i wraca do czystego presetu z Auto-Fill.">↺ Resetuj</button>` : ''}
         </div>
+      </div>
+      <div class="studio-drum-blocks-bar">
+        <span class="studio-drum-blocks-label">${isAuditionMode ? '🔊 Odsłuch klocka:' : '✏️ Wpisz klocek:'}</span>
+        ${blockChipsHtml}
       </div>
       <div class="studio-drum-seq-head">
         <div class="studio-drum-seq-pad-spacer">Takt ${mIdx + 1} ${m.customDrumGrid ? '(własny)' : '(preset)'}</div>
@@ -1156,12 +1207,54 @@ export function renderStudioFretboardSvg(track, opts = {}) {
   const fbScale = Math.max(0.75, Math.min(1.5, (Number(opts.fretboardZoom) || 100) / 100));
   const fbScaledH = Math.round(svgH * fbScale);
   const fbWidthAttr = fbScale > 1 ? Math.round(svgW * fbScale) : '100%';
+  const fitWidth = opts.fretboardFitWidth !== false;
   const fbStyle = fbScale < 1
     ? `display:block;max-width:${Math.round(fbScale * 100)}%;margin:0 auto;`
-    : (fbScale > 1 ? `display:block;min-width:${Math.round(svgW * fbScale)}px;` : 'display:block;');
+    : (fbScale > 1
+        ? `display:block;min-width:${Math.round(svgW * fbScale)}px;`
+        : (fitWidth ? 'display:block;' : `display:block;max-width:${svgW}px;margin:0 auto;`));
+
+  const lightMode = opts.themeMode === 'light';
+  const effStyle = ['classic', 'modern', 'rack', 'bento'].includes(opts.uiStyle) ? opts.uiStyle : 'classic';
+  let boardBg = lightMode ? '#f6f1e9' : '#14100d';
+  let fretWireCol = lightMode ? '#cfc6b8' : '#2b231d';
+  let inlayCol = lightMode ? 'rgba(120,105,90,0.22)' : 'rgba(255,255,255,0.14)';
+  let numBaseCol = lightMode ? '#57534e' : '#9c9288';
+  let stringCol = lightMode ? '#8c7e70' : '#786a5e';
+  let nutCol = lightMode ? '#6b5e50' : '#d6cfc2';
+  let boardStroke = lightMode ? '#d6cec2' : 'var(--border)';
+  if (effStyle === 'modern') {
+    boardBg = lightMode ? '#f5f8fd' : '#0b1120';
+    fretWireCol = lightMode ? '#c8d6e8' : '#1e293b';
+    inlayCol = lightMode ? 'rgba(2,132,199,0.20)' : 'rgba(56,189,248,0.16)';
+    numBaseCol = lightMode ? '#475569' : '#7dd3fc';
+    stringCol = lightMode ? '#64748b' : '#475569';
+    nutCol = lightMode ? '#334155' : '#94a3b8';
+    boardStroke = lightMode ? '#cbd5e1' : '#1e293b';
+  } else if (effStyle === 'rack') {
+    boardBg = lightMode ? '#eceff4' : '#0a0b0e';
+    fretWireCol = lightMode ? '#b0b8c4' : '#323844';
+    inlayCol = lightMode ? 'rgba(180,83,9,0.24)' : 'rgba(251,191,36,0.20)';
+    numBaseCol = lightMode ? '#374151' : '#cbd5e1';
+    stringCol = lightMode ? '#6b7280' : '#4b5563';
+    nutCol = lightMode ? '#1f2937' : '#d1d5db';
+    boardStroke = lightMode ? '#9ca3af' : '#353b47';
+  } else if (effStyle === 'bento') {
+    boardBg = lightMode ? '#f8fafc' : '#0b0d18';
+    fretWireCol = lightMode ? '#cbd5e1' : '#282e46';
+    inlayCol = lightMode ? 'rgba(5,150,105,0.20)' : 'rgba(16,185,129,0.22)';
+    numBaseCol = lightMode ? '#334155' : '#a5b4fc';
+    stringCol = lightMode ? '#64748b' : '#64748b';
+    nutCol = lightMode ? '#0f172a' : '#cbd5e1';
+    boardStroke = lightMode ? '#cbd5e1' : 'rgba(99,102,241,0.32)';
+  }
+
+  const dotsMode = (opts.fretMarkersMode === 'dots');
+  const numAll = (opts.numberAllFrets === undefined) ? true : Boolean(opts.numberAllFrets);
+  const lockUnmarked = Boolean(opts.lockUnmarkedNotes);
 
   let svg = `<svg id="studioFretboardSvg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${svgW} ${svgH}" width="${fbWidthAttr}" height="${fbScaledH}" style="${fbStyle}">`;
-  svg += `<rect x="${nutX}" y="${topPad - 6}" width="${(svgW - nutX - 12).toFixed(1)}" height="${((nStrings - 1) * stringGap + 12).toFixed(1)}" rx="6" fill="var(--bg-panel)" stroke="var(--border)" stroke-width="1"/>`;
+  svg += `<rect x="${nutX}" y="${topPad - 6}" width="${(svgW - nutX - 12).toFixed(1)}" height="${((nStrings - 1) * stringGap + 12).toFixed(1)}" rx="6" fill="${boardBg}" stroke="${boardStroke}" stroke-width="1"/>`;
 
   // Podświetlenie zakresu wybranej pozycji ręki (Pozycja 1 / 2 / 3...)
   if (posArea) {
@@ -1170,22 +1263,40 @@ export function renderStudioFretboardSvg(track, opts = {}) {
     svg += `<rect class="studio-fb-pos-box" x="${xStart.toFixed(1)}" y="${topPad - 8}" width="${Math.max(22, xEnd - xStart).toFixed(1)}" height="${((nStrings - 1) * stringGap + 16).toFixed(1)}" rx="6" fill="rgba(245, 158, 11, 0.14)" stroke="#f59e0b" stroke-width="1.5" stroke-dasharray="4,3"/>`;
   }
 
-  // Progi i znaczniki progów
+  // Progi i znaczniki progów zsynchronizowane z globalnymi ustawieniami gryfu
   const markerFrets = new Set([3, 5, 7, 9, 12, 15, 17, 19, 21, 24]);
   for (let f = 0; f <= fretCount; f++) {
     const fx = nutX + f * fretW;
-    svg += `<line x1="${fx.toFixed(1)}" y1="${topPad - 4}" x2="${fx.toFixed(1)}" y2="${(topPad + (nStrings - 1) * stringGap + 4).toFixed(1)}" stroke="${f === 0 ? 'var(--text)' : 'var(--border)'}" stroke-width="${f === 0 ? 4 : 1.4}"/>`;
+    svg += `<line x1="${fx.toFixed(1)}" y1="${topPad - 4}" x2="${fx.toFixed(1)}" y2="${(topPad + (nStrings - 1) * stringGap + 4).toFixed(1)}" stroke="${f === 0 ? nutCol : fretWireCol}" stroke-width="${f === 0 ? 4 : 1.4}"/>`;
     if (f > 0) {
       const cx = nutX + (f - 0.5) * fretW;
-      if (markerFrets.has(f)) {
-        if (f === 12 || f === 24) {
-          svg += `<circle cx="${cx.toFixed(1)}" cy="${(topPad + ((nStrings - 1) * stringGap) * 0.3).toFixed(1)}" r="3.6" fill="var(--border)"/>`;
-          svg += `<circle cx="${cx.toFixed(1)}" cy="${(topPad + ((nStrings - 1) * stringGap) * 0.7).toFixed(1)}" r="3.6" fill="var(--border)"/>`;
-        } else {
-          svg += `<circle cx="${cx.toFixed(1)}" cy="${(topPad + ((nStrings - 1) * stringGap) / 2).toFixed(1)}" r="4.0" fill="var(--border)"/>`;
+      const isMarker = markerFrets.has(f);
+      if (isMarker) {
+        const tintX = nutX + (f - 1) * fretW;
+        svg += `<rect x="${tintX.toFixed(1)}" y="${topPad - 6}" width="${fretW.toFixed(1)}" height="${((nStrings - 1) * stringGap + 12).toFixed(1)}" fill="${lightMode ? 'rgba(0,0,0,0.025)' : 'rgba(255,255,255,0.015)'}" pointer-events="none"/>`;
+        if (dotsMode) {
+          if (f === 12 || f === 24) {
+            svg += `<circle class="studio-fb-inlay" cx="${cx.toFixed(1)}" cy="${(topPad + ((nStrings - 1) * stringGap) * 0.3).toFixed(1)}" r="4.0" fill="${inlayCol}"/>`;
+            svg += `<circle class="studio-fb-inlay" cx="${cx.toFixed(1)}" cy="${(topPad + ((nStrings - 1) * stringGap) * 0.7).toFixed(1)}" r="4.0" fill="${inlayCol}"/>`;
+          } else {
+            svg += `<circle class="studio-fb-inlay" cx="${cx.toFixed(1)}" cy="${(topPad + ((nStrings - 1) * stringGap) / 2).toFixed(1)}" r="4.4" fill="${inlayCol}"/>`;
+          }
         }
       }
-      svg += `<text x="${cx.toFixed(1)}" y="${(svgH - 6).toFixed(1)}" fill="var(--text-muted)" font-size="11" font-weight="800" text-anchor="middle">${f}</text>`;
+      const showNum = numAll || (!dotsMode && isMarker);
+      const showDotBelow = dotsMode && !numAll && isMarker;
+      if (showNum) {
+        const numCol = (f === 12 && numAll) ? '#f39237' : numBaseCol;
+        const numWt = (f === 12 || isMarker) ? '800' : '600';
+        svg += `<text class="studio-fb-fret-num" x="${cx.toFixed(1)}" y="${(svgH - 6).toFixed(1)}" fill="${numCol}" font-size="${numAll ? 10.5 : 11.5}" font-weight="${numWt}" text-anchor="middle">${f}</text>`;
+      } else if (showDotBelow) {
+        if (f === 12 || f === 24) {
+          svg += `<circle class="studio-fb-fret-dot-below" cx="${(cx - 4).toFixed(1)}" cy="${(svgH - 9).toFixed(1)}" r="2.7" fill="${numBaseCol}"/>`;
+          svg += `<circle class="studio-fb-fret-dot-below" cx="${(cx + 4).toFixed(1)}" cy="${(svgH - 9).toFixed(1)}" r="2.7" fill="${numBaseCol}"/>`;
+        } else {
+          svg += `<circle class="studio-fb-fret-dot-below" cx="${cx.toFixed(1)}" cy="${(svgH - 9).toFixed(1)}" r="2.9" fill="${numBaseCol}"/>`;
+        }
+      }
     }
   }
 
@@ -1232,9 +1343,9 @@ export function renderStudioFretboardSvg(track, opts = {}) {
     const row = nStrings - 1 - s;
     const cy = topPad + row * stringGap;
     const thickness = 1.2 + (nStrings - 1 - s) * 0.36;
-    svg += `<line x1="${nutX - 18}" y1="${cy.toFixed(1)}" x2="${svgW - 14}" y2="${cy.toFixed(1)}" stroke="var(--text-muted)" stroke-width="${thickness.toFixed(2)}" opacity="0.65"/>`;
+    svg += `<line x1="${nutX - 18}" y1="${cy.toFixed(1)}" x2="${svgW - 14}" y2="${cy.toFixed(1)}" stroke="${stringCol}" stroke-width="${thickness.toFixed(2)}" opacity="0.72"/>`;
     const openLbl = midiToNoteName(openMidis[s] + capo, accMode);
-    svg += `<text x="20" y="${(cy + 4).toFixed(1)}" fill="var(--text-muted)" font-size="12" font-weight="800" text-anchor="middle">${escapeHtml(openLbl)}</text>`;
+    svg += `<text x="20" y="${(cy + 4).toFixed(1)}" fill="${numBaseCol}" font-size="12" font-weight="800" text-anchor="middle">${escapeHtml(openLbl)}</text>`;
   }
 
   // Nuty na gryfie (tło skali + następne + aktywne + kandydaci)
@@ -1302,7 +1413,8 @@ export function renderStudioFretboardSvg(track, opts = {}) {
           <text x="${cx.toFixed(1)}" y="${(cy + 3.4).toFixed(1)}" fill="${txtCol}" font-size="${isOctAnchor ? 10 : 9.5}" font-weight="${isOctAnchor ? 900 : 700}" text-anchor="middle">${escapeHtml(noteName)}</text>
         </g>`;
       } else {
-        svg += `<circle data-action="fb-click" data-fb-string="${s}" data-fb-fret="${f}" cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="10.2" fill="transparent" style="cursor:pointer;"/>`;
+        const isLockedCell = lockUnmarked && showScaleHints && !inScale;
+        svg += `<circle data-action="fb-click" data-fb-string="${s}" data-fb-fret="${f}" ${isLockedCell ? 'data-locked="1"' : ''} cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="10.2" fill="transparent" style="cursor:${isLockedCell ? 'not-allowed' : 'pointer'};"/>`;
       }
     }
   }
