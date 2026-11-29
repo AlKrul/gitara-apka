@@ -23,3 +23,4 @@ Thumbs.db
 *.exe
 .apka_gitara_settings.json
 user_library/
+dist/
