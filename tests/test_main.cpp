@@ -209,6 +209,19 @@ void testFretboardMaskVoicingsAndHarmonics() {
     CHECK(hasTapped);
     CHECK(hasOpenString);
 
+    // Filtrowanie chwytow akordu przez zaznaczony obszar progow (FretboardMask 5..9)
+    FretboardMask regionMask(6, 24);
+    regionMask.restrictToFretRange(5, 9);
+    auto regionVoicings = fb.generateChordVoicings(cMajChord, true, &regionMask, VoicingSharpness::All, 0, 0);
+    CHECK(!regionVoicings.empty());
+    for (const auto& v : regionVoicings) {
+        for (int f : v.frets) {
+            if (f >= 0) {
+                CHECK(f >= 5 && f <= 9);
+            }
+        }
+    }
+
     // Weryfikacja ostrości (Łagodne vs Ostre), ścisłych 3-strunowych trójdźwięków oraz kompletu 35 akordów
     int triadDefs = 0, seventhDefs = 0, extDefs = 0, altDefs = 0, basicDefs = 0;
     for (const auto& def : allChordDefinitions()) {

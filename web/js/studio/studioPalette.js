@@ -4,6 +4,7 @@
  */
 import { BEND_PRESETS, DYNAMIC_LEVELS, WHAMMY_PRESETS } from './studioModel.js';
 import { escapeHtml } from './studioRenderer.js';
+import { uiIcon } from '../uiIcons.js';
 
 export const STUDIO_COMMANDS = Object.freeze([
   // Rytm & Łuki
@@ -82,16 +83,16 @@ export const STUDIO_COMMANDS = Object.freeze([
   { id: 'transform:moveBeatRight', label: 'Przesuń uderzenie w prawo', shortLabel: 'Beat →', category: 'Przekształcenia', shortcut: '', keywords: 'move beat right' },
   { id: 'prompt:transpose', label: 'Transpozycja zakresu taktów (A⇅)', shortLabel: 'A⇅', category: 'Przekształcenia', shortcut: '', keywords: 'transpose transpozycja' },
 
-  { id: 'clip:cut', label: 'Wytnij takty do schowka', shortLabel: '✂ Wytnij', category: 'Schowek', shortcut: '', keywords: 'cut wytnij' },
-  { id: 'clip:copy', label: 'Kopiuj takty do schowka', shortLabel: '📋 Kopiuj', category: 'Schowek', shortcut: 'Ctrl+C', keywords: 'copy kopiuj' },
-  { id: 'clip:paste', label: 'Wklej takty ze schowka', shortLabel: '📥 Wklej', category: 'Schowek', shortcut: 'Ctrl+V', keywords: 'paste wklej' },
-  { id: 'clip:dup1', label: 'Duplikuj bieżący takt / blok (×1)', shortLabel: '⚡ ×1', category: 'Schowek', shortcut: 'D', keywords: 'duplicate duplikuj' },
-  { id: 'clip:dup2', label: 'Duplikuj ×2', shortLabel: '⚡ ×2', category: 'Schowek', shortcut: '', keywords: 'duplicate x2' },
-  { id: 'clip:dup4', label: 'Duplikuj ×4', shortLabel: '⚡ ×4', category: 'Schowek', shortcut: '', keywords: 'duplicate x4' },
+  { id: 'clip:cut', label: 'Wytnij takty do schowka', shortLabel: 'Wytnij', category: 'Schowek', shortcut: '', keywords: 'cut wytnij' },
+  { id: 'clip:copy', label: 'Kopiuj takty do schowka', shortLabel: 'Kopiuj', category: 'Schowek', shortcut: 'Ctrl+C', keywords: 'copy kopiuj' },
+  { id: 'clip:paste', label: 'Wklej takty ze schowka', shortLabel: 'Wklej', category: 'Schowek', shortcut: 'Ctrl+V', keywords: 'paste wklej' },
+  { id: 'clip:dup1', label: 'Duplikuj bieżący takt / blok (×1)', shortLabel: '×1', category: 'Schowek', shortcut: 'D', keywords: 'duplicate duplikuj' },
+  { id: 'clip:dup2', label: 'Duplikuj ×2', shortLabel: '×2', category: 'Schowek', shortcut: '', keywords: 'duplicate x2' },
+  { id: 'clip:dup4', label: 'Duplikuj ×4', shortLabel: '×4', category: 'Schowek', shortcut: '', keywords: 'duplicate x4' },
 
-  { id: 'del:note', label: 'Usuń nutę pod kursorem (NOTE 🗑)', shortLabel: 'NOTE 🗑', category: 'Kasowanie', shortcut: 'Del', keywords: 'delete note usun nute' },
-  { id: 'del:beat', label: 'Usuń uderzenie (BEAT 🗑)', shortLabel: 'BEAT 🗑', category: 'Kasowanie', shortcut: 'Ctrl+Del', keywords: 'delete beat usun uderzenie' },
-  { id: 'del:barClear', label: 'Wyczyść zawartość taktu (BAR 🗑)', shortLabel: 'BAR 🗑', category: 'Kasowanie', shortcut: 'Shift+Del', keywords: 'clear bar wyczysc takt' },
+  { id: 'del:note', label: 'Usuń nutę pod kursorem (NOTE)', shortLabel: 'NOTE', category: 'Kasowanie', shortcut: 'Del', keywords: 'delete note usun nute' },
+  { id: 'del:beat', label: 'Usuń uderzenie (BEAT)', shortLabel: 'BEAT', category: 'Kasowanie', shortcut: 'Ctrl+Del', keywords: 'delete beat usun uderzenie' },
+  { id: 'del:barClear', label: 'Wyczyść zawartość taktu (BAR)', shortLabel: 'BAR', category: 'Kasowanie', shortcut: 'Shift+Del', keywords: 'clear bar wyczysc takt' },
   { id: 'del:barRemove', label: 'Usuń takt z utworu', shortLabel: '− Takt', category: 'Kasowanie', shortcut: 'Ctrl+Shift+Del', keywords: 'remove measure usun takt' },
   { id: 'edit:insertBeat', label: 'Wstaw nowe uderzenie (pauzę) po kursorze', shortLabel: '+ Uderzenie', category: 'Rytm', shortcut: '', keywords: 'insert beat dodaj uderzenie' }
 ]);
@@ -114,12 +115,13 @@ export function filterStudioCommands(query) {
   });
 }
 
-function palBtn(cmd, symbol, active = false, tipName = '', tipDesc = '', shortcut = '', extraCls = '') {
+function palBtn(cmd, symbol, active = false, tipName = '', tipDesc = '', shortcut = '', extraCls = '', rawHtml = false) {
   const cls = ['studio-pal-btn', active ? 'active' : '', extraCls].filter(Boolean).join(' ');
-  const nm = tipName || symbol;
+  const nm = tipName || (rawHtml ? '' : symbol);
   const kbdAttr = shortcut ? ` data-tip-kbd="${escapeHtml(shortcut)}"` : '';
   const descAttr = tipDesc ? ` data-tip-desc="${escapeHtml(tipDesc)}"` : '';
-  return `<button type="button" class="${cls}" data-action="palette-cmd" data-cmd="${escapeHtml(cmd)}" data-tip-name="${escapeHtml(nm)}"${descAttr}${kbdAttr} aria-label="${escapeHtml(nm)}">${escapeHtml(symbol)}</button>`;
+  const content = rawHtml ? symbol : escapeHtml(symbol);
+  return `<button type="button" class="${cls}" data-action="palette-cmd" data-cmd="${escapeHtml(cmd)}" data-tip-name="${escapeHtml(nm)}"${descAttr}${kbdAttr} aria-label="${escapeHtml(nm)}">${content}</button>`;
 }
 
 export function renderInlinePromptBar(inlinePrompt) {
@@ -179,7 +181,7 @@ export function renderStudioPaletteHtml(ctx = {}) {
   const isDrum = track?.instrumentType === 'drums' || Boolean(track?.isPercussion);
   const clipCount = ctx.clipboard?.barCount || 0;
   const beatClipCount = ctx.clipboard?.kind === 'beats' ? (ctx.clipboard.beatCount || 0) : 0;
-  const pasteLabel = beatClipCount > 0 ? `📥${beatClipCount}B` : (clipCount > 0 ? `📥${clipCount}` : '📥');
+  const pasteLabel = beatClipCount > 0 ? `${uiIcon('download')} ${beatClipCount}B` : (clipCount > 0 ? `${uiIcon('download')} ${clipCount}` : uiIcon('download'));
   const pasteActive = beatClipCount > 0 || clipCount > 0;
   const clipScope = ctx.clipboardScope === 'all' ? 'all' : 'track';
   const pasteMode = ctx.clipboardPasteMode === 'insert' ? 'insert' : 'overwrite';
@@ -212,9 +214,9 @@ export function renderStudioPaletteHtml(ctx = {}) {
           <span style="color:var(--accent);">${escapeHtml(selLabel)}</span>
         </div>
         <div class="studio-rail-grid" style="grid-template-columns:repeat(3,minmax(0,1fr));">
-          <button type="button" class="studio-pal-btn ${drumPreviewOn ? 'active' : ''}" data-action="drum-preview-toggle" data-tip-name="Odsłuch perkusji" data-tip-desc="Odtwarza w pętli wyłącznie układany takt perkusji bez gitar i basu.">${drumPreviewOn ? '⏹ Stop' : '▶ Takt'}</button>
-          <button type="button" class="studio-pal-btn ${!isAudition ? 'active' : ''}" data-action="set-fret-mode" data-mode="edit" data-tip-name="Tryb perkusji: Wpisuj" data-tip-desc="Kliknięcie kratki lub klocka wpisuje go do taktu i odsłuchuje.">✏️ Wpisuj</button>
-          <button type="button" class="studio-pal-btn ${isAudition ? 'active' : ''}" data-action="set-fret-mode" data-mode="audition" data-tip-name="Tryb perkusji: Odsłuch" data-tip-desc="Kliknięcie kratki lub klocka jedynie odtwarza próbkę bez modyfikacji taktu.">🔊 Odsł.</button>
+          <button type="button" class="studio-pal-btn ${drumPreviewOn ? 'active' : ''}" data-action="drum-preview-toggle" data-tip-name="Odsłuch perkusji" data-tip-desc="Odtwarza w pętli wyłącznie układany takt perkusji bez gitar i basu.">${drumPreviewOn ? `${uiIcon('stop')} Stop` : `${uiIcon('play')} Takt`}</button>
+          <button type="button" class="studio-pal-btn ${!isAudition ? 'active' : ''}" data-action="set-fret-mode" data-mode="edit" data-tip-name="Tryb perkusji: Wpisuj" data-tip-desc="Kliknięcie kratki lub klocka wpisuje go do taktu i odsłuchuje.">${uiIcon('edit')} Wpisuj</button>
+          <button type="button" class="studio-pal-btn ${isAudition ? 'active' : ''}" data-action="set-fret-mode" data-mode="audition" data-tip-name="Tryb perkusji: Odsłuch" data-tip-desc="Kliknięcie kratki lub klocka jedynie odtwarza próbkę bez modyfikacji taktu.">${uiIcon('volume')} Odsł.</button>
         </div>
         <div class="studio-rail-grid" style="grid-template-columns:repeat(3,minmax(0,1fr));">
           <button type="button" class="studio-pal-btn ${brush === 1 ? 'active' : ''}" data-action="drum-seq-brush" data-brush="1" data-tip-name="Pędzel: Ghost" data-tip-desc="Ciche uderzenie tła (ghost note).">· Ghost</button>
@@ -224,16 +226,16 @@ export function renderStudioPaletteHtml(ctx = {}) {
         <div class="studio-rail-grid" style="grid-template-columns:repeat(4,minmax(0,1fr));">
           <button type="button" class="studio-pal-btn ${spb === 2 ? 'active' : ''}" data-action="drum-seq-res" data-spb="2" data-tip-name="Gęstość 1/8" data-tip-desc="Siatka ósemkowa (${mNum * 2} kroków w takcie).">1/8</button>
           <button type="button" class="studio-pal-btn ${spb === 4 ? 'active' : ''}" data-action="drum-seq-res" data-spb="4" data-tip-name="Gęstość 1/16" data-tip-desc="Siatka szesnastkowa (${mNum * 4} kroków w takcie).">1/16</button>
-          <button type="button" class="studio-pal-btn" data-action="drum-seq-copy-all" data-tip-name="Na wszystkie takty" data-tip-desc="Kopiuje rytm bieżącego taktu do pasujących taktów.">📋 Wsz.</button>
-          <button type="button" class="studio-pal-btn" data-action="drum-seq-reset" data-tip-name="Resetuj do presetu" data-tip-desc="Przywraca czysty klocek bazowy w takcie.">↺ Reset</button>
+          <button type="button" class="studio-pal-btn" data-action="drum-seq-copy-all" data-tip-name="Na wszystkie takty" data-tip-desc="Kopiuje rytm bieżącego taktu do pasujących taktów.">${uiIcon('copy')} Wsz.</button>
+          <button type="button" class="studio-pal-btn" data-action="drum-seq-reset" data-tip-name="Resetuj do presetu" data-tip-desc="Przywraca czysty klocek bazowy w takcie.">${uiIcon('refresh')} Reset</button>
         </div>
       </div>
 
       <div class="studio-rail-group">
         <div class="studio-rail-head"><span>Struktura</span></div>
         <div class="studio-rail-grid">
-          ${isPro ? palBtn('struct:repeatOpen', '🔁|:', Boolean(measure?.repeatOpen), 'Początek repetycji', 'Oznacza początek powtarzanego fragmentu (||:).', '') : ''}
-          ${isPro ? palBtn('prompt:repeatClose', measure?.repeatClose >= 2 ? `🔁×${measure.repeatClose}` : ':||🔁', (measure?.repeatClose || 0) >= 2, 'Koniec repetycji', 'Zamyka repetycję (:||) i ustawia liczbę powtórzeń.', '') : ''}
+          ${isPro ? palBtn('struct:repeatOpen', `${uiIcon('repeat')} |:`, Boolean(measure?.repeatOpen), 'Początek repetycji', 'Oznacza początek powtarzanego fragmentu (||:).', '', '', true) : ''}
+          ${isPro ? palBtn('prompt:repeatClose', measure?.repeatClose >= 2 ? `${uiIcon('repeat')} ×${measure.repeatClose}` : `:|| ${uiIcon('repeat')}`, (measure?.repeatClose || 0) >= 2, 'Koniec repetycji', 'Zamyka repetycję (:||) i ustawia liczbę powtórzeń.', '', '', true) : ''}
           ${isPro ? palBtn('struct:volta:1', '1.', Boolean((measure?.voltaMask || 0) & 1), 'Volta 1.', 'Pierwsze zakończenie przed powtórzeniem.', '') : ''}
           ${isPro ? palBtn('struct:volta:2', '2.', Boolean((measure?.voltaMask || 0) & 2), 'Volta 2.', 'Drugie zakończenie.', '') : ''}
           ${palBtn('struct:addBefore', '+▬', false, 'Dodaj takt przed', 'Wstawia nowy pusty takt przed bieżącym.', '')}
@@ -245,13 +247,13 @@ export function renderStudioPaletteHtml(ctx = {}) {
       <div class="studio-rail-group">
         <div class="studio-rail-head"><span>Schowek &amp; Takty</span></div>
         <div class="studio-rail-grid">
-          ${palBtn('clip:cut', '✂', false, 'Wytnij takt', 'Kopiuje wybrane takty perkusji do schowka i czyści je.', 'Ctrl+X')}
-          ${palBtn('clip:copy', '📋', false, 'Kopiuj takt', 'Kopiuje wybrane takty perkusji do schowka.', 'Ctrl+C')}
-          ${palBtn('clip:paste', pasteLabel, pasteActive, 'Wklej takt', 'Wkleja skopiowane takty ze schowka.', 'Ctrl+V')}
+          ${palBtn('clip:cut', uiIcon('scissors'), false, 'Wytnij takt', 'Kopiuje wybrane takty perkusji do schowka i czyści je.', 'Ctrl+X', '', true)}
+          ${palBtn('clip:copy', uiIcon('copy'), false, 'Kopiuj takt', 'Kopiuje wybrane takty perkusji do schowka.', 'Ctrl+C', '', true)}
+          ${palBtn('clip:paste', pasteLabel, pasteActive, 'Wklej takt', 'Wkleja skopiowane takty ze schowka.', 'Ctrl+V', '', true)}
           ${palBtn('clip:dup1', '×1', false, 'Duplikuj (×1)', 'Powiela bieżący takt perkusji bezpośrednio po nim.', 'D')}
           ${isPro ? palBtn('clip:dup2', '×2', false, 'Duplikuj ×2', 'Powiela wybrany takt lub zakres dwukrotnie.', '') : ''}
           ${isPro ? palBtn('clip:dup4', '×4', false, 'Duplikuj ×4', 'Powiela wybrany takt lub zakres czterokrotnie.', '') : ''}
-          ${palBtn('del:barClear', 'T🗑', false, 'Wyczyść takt', 'Resetuje zawartość bieżącego taktu perkusji do pauzy (Break).', 'Shift+Del', 'danger')}
+          ${palBtn('del:barClear', `T ${uiIcon('trash')}`, false, 'Wyczyść takt', 'Resetuje zawartość bieżącego taktu perkusji do pauzy (Break).', 'Shift+Del', 'danger', true)}
           ${palBtn('del:barRemove', '−T', false, 'Usuń takt', 'Trwale usuwa bieżący takt ze wszystkich ścieżek.', 'Ctrl+Shift+Del', 'danger')}
         </div>
         ${isPro ? `<div class="studio-rail-grid-4" style="margin-top:2px;">
@@ -405,8 +407,8 @@ export function renderStudioPaletteHtml(ctx = {}) {
     <div class="studio-rail-group">
       <div class="studio-rail-head"><span>Struktura</span></div>
       <div class="studio-rail-grid">
-        ${isPro ? palBtn('struct:repeatOpen', '🔁|:', Boolean(measure?.repeatOpen), 'Początek pętli / repetycji', 'Oznacza początek powtarzanego fragmentu partytury (||:).', '') : ''}
-        ${isPro ? palBtn('prompt:repeatClose', measure?.repeatClose >= 2 ? `🔁×${measure.repeatClose}` : ':||🔁', (measure?.repeatClose || 0) >= 2, 'Koniec pętli / liczba powtórzeń', 'Zamyka repetycję (:||) i ustawia liczbę powtórzeń (np. ×2, ×4).', '') : ''}
+        ${isPro ? palBtn('struct:repeatOpen', `${uiIcon('repeat')} |:`, Boolean(measure?.repeatOpen), 'Początek pętli / repetycji', 'Oznacza początek powtarzanego fragmentu partytury (||:).', '', '', true) : ''}
+        ${isPro ? palBtn('prompt:repeatClose', measure?.repeatClose >= 2 ? `${uiIcon('repeat')} ×${measure.repeatClose}` : `:|| ${uiIcon('repeat')}`, (measure?.repeatClose || 0) >= 2, 'Koniec pętli / liczba powtórzeń', 'Zamyka repetycję (:||) i ustawia liczbę powtórzeń (np. ×2, ×4).', '', '', true) : ''}
         ${isPro ? palBtn('struct:volta:1', '1.', Boolean((measure?.voltaMask || 0) & 1), 'Volta 1.', 'Pierwsze zakończenie przed powtórzeniem repetycji.', '') : ''}
         ${isPro ? palBtn('struct:volta:2', '2.', Boolean((measure?.voltaMask || 0) & 2), 'Volta 2.', 'Drugie zakończenie grane przy kolejnym przejściu.', '') : ''}
         ${palBtn('struct:addBefore', '+▬', false, 'Dodaj takt przed', 'Wstawia nowy pusty takt przed bieżącym taktem.', '')}
@@ -430,15 +432,15 @@ export function renderStudioPaletteHtml(ctx = {}) {
         ${isPro ? palBtn('transform:moveBeatLeft', '←B', false, 'Przesuń Beat w lewo', 'Zamienia bieżące uderzenie miejscami z poprzednim.', '') : ''}
         ${isPro ? palBtn('transform:moveBeatRight', 'B→', false, 'Przesuń Beat w prawo', 'Zamienia bieżące uderzenie miejscami z następnym.', '') : ''}
         ${palBtn('prompt:transpose', 'A⇅', false, 'Transpozycja zaznaczenia', 'Przesuwa wszystkie dźwięki w zaznaczonym fragmencie lub taktach o zadaną liczbę półtonów.', '')}
-        ${palBtn('clip:cut', '✂', false, 'Wytnij fragment / takty', 'Kopiuje zaznaczony fragment uderzeń (lub takty) do schowka i czyści zawartość.', 'Ctrl+X')}
-        ${palBtn('clip:copy', '📋', false, 'Kopiuj fragment / takty', 'Kopiuje zaznaczone uderzenia na TAB lub wybrany zakres taktów.', 'Ctrl+C')}
-        ${palBtn('clip:paste', pasteLabel, pasteActive, 'Wklej w kliknięte miejsce', ctx.clipboard?.label ? `Wkleja ze schowka: ${ctx.clipboard.label} (${beatClipCount || clipCount}) od klikniętego taktu/uderzenia.` : 'Wkleja skopiowany fragment uderzeń od klikniętego taktu/uderzenia (lub pełne takty).', 'Ctrl+V')}
+        ${palBtn('clip:cut', uiIcon('scissors'), false, 'Wytnij fragment / takty', 'Kopiuje zaznaczony fragment uderzeń (lub takty) do schowka i czyści zawartość.', 'Ctrl+X', '', true)}
+        ${palBtn('clip:copy', uiIcon('copy'), false, 'Kopiuj fragment / takty', 'Kopiuje zaznaczone uderzenia na TAB lub wybrany zakres taktów.', 'Ctrl+C', '', true)}
+        ${palBtn('clip:paste', pasteLabel, pasteActive, 'Wklej w kliknięte miejsce', ctx.clipboard?.label ? `Wkleja ze schowka: ${ctx.clipboard.label} (${beatClipCount || clipCount}) od klikniętego taktu/uderzenia.` : 'Wkleja skopiowany fragment uderzeń od klikniętego taktu/uderzenia (lub pełne takty).', 'Ctrl+V', '', true)}
         ${palBtn('clip:dup1', '×1', false, 'Duplikuj (×1)', 'Powiela bieżący takt bezpośrednio po nim.', 'D')}
         ${isPro ? palBtn('clip:dup2', '×2', false, 'Duplikuj ×2', 'Powiela wybrany takt lub zakres dwukrotnie.', '') : ''}
         ${isPro ? palBtn('clip:dup4', '×4', false, 'Duplikuj ×4', 'Powiela wybrany takt lub zakres czterokrotnie.', '') : ''}
-        ${palBtn('del:note', 'N🗑', false, 'Usuń nutę', 'Kasuje pojedynczą nutę pod pomarańczowym kursorem.', 'Del', 'danger')}
-        ${palBtn('del:beat', 'B🗑', false, 'Usuń uderzenie', 'Usuwa całe uderzenie (Beat) z taktu.', 'Ctrl+Del', 'danger')}
-        ${palBtn('del:barClear', 'T🗑', false, 'Wyczyść takt', 'Zamienia wszystkie uderzenia bieżącego taktu na pauzy.', 'Shift+Del', 'danger')}
+        ${palBtn('del:note', `N ${uiIcon('trash')}`, false, 'Usuń nutę', 'Kasuje pojedynczą nutę pod pomarańczowym kursorem.', 'Del', 'danger', true)}
+        ${palBtn('del:beat', `B ${uiIcon('trash')}`, false, 'Usuń uderzenie', 'Usuwa całe uderzenie (Beat) z taktu.', 'Ctrl+Del', 'danger', true)}
+        ${palBtn('del:barClear', `T ${uiIcon('trash')}`, false, 'Wyczyść takt', 'Zamienia wszystkie uderzenia bieżącego taktu na pauzy.', 'Shift+Del', 'danger', true)}
         ${palBtn('del:barRemove', '−T', false, 'Usuń takt z utworu', 'Trwale usuwa bieżący takt ze wszystkich ścieżek.', 'Ctrl+Shift+Del', 'danger')}
       </div>
       ${isPro ? `<div class="studio-rail-grid-4" style="margin-top:2px;">
@@ -470,7 +472,7 @@ export function renderCommandPaletteHtml({ open = false, query = '', selectedIdx
   return `<div class="studio-cmdk-backdrop" data-action="cmdk-backdrop">
     <div class="studio-cmdk-dialog">
       <div class="studio-cmdk-head">
-        <span>🔍</span>
+        <span>${uiIcon('search')}</span>
         <input id="studioCmdkInput" type="text" class="studio-cmdk-input" value="${escapeHtml(query)}" placeholder="Szukaj akcji Studia TAB (np. Palm Mute, Bend, Triola, Duplikuj)..." data-action="cmdk-input">
         <button type="button" class="studio-btn sm" data-action="cmdk-close">Esc</button>
       </div>

@@ -1,6 +1,6 @@
 /**
  * Katalog gotowych klocków perkusyjnych oraz ekspander rytmiczny i lekka synteza WebAudio
- * dla ścieżki perkusyjnej w 🎼 Studio TAB.
+ * dla ścieżki perkusyjnej w Studio TAB.
  *
  * Nazewnictwo instrumentów zgodne z General MIDI Percussion (kanał 10, nuty MIDI 35..81).
  */
@@ -17,11 +17,11 @@ export const GM_DRUM_MIDI = Object.freeze({
 });
 
 export const DRUM_GRID_LANES = Object.freeze([
-  { id: 'cymbal', label: 'Talerz', icon: '✳️', color: '#eab308', normal: 'ride', accent: 'crash', ghost: 'ride' },
-  { id: 'hihat',  label: 'Hi-Hat', icon: '⚡', color: '#38bdf8', normal: 'hihat_closed', accent: 'hihat_open', ghost: 'hihat_closed' },
-  { id: 'snare',  label: 'Werbel', icon: '🥁', color: '#22c55e', normal: 'snare', accent: 'snare', ghost: 'snare' },
-  { id: 'tom',    label: 'Tom',    icon: '🪘', color: '#a855f7', normal: 'tom_high', accent: 'tom_low', ghost: 'tom_high' },
-  { id: 'kick',   label: 'Stopa',  icon: '🦶', color: '#f59e0b', normal: 'kick', accent: 'kick', ghost: 'kick' }
+  { id: 'cymbal', label: 'Talerz', icon: 'sparkle', color: '#eab308', normal: 'ride', accent: 'crash', ghost: 'ride' },
+  { id: 'hihat',  label: 'Hi-Hat', icon: 'bolt',    color: '#38bdf8', normal: 'hihat_closed', accent: 'hihat_open', ghost: 'hihat_closed' },
+  { id: 'snare',  label: 'Werbel', icon: 'drums',   color: '#22c55e', normal: 'snare', accent: 'snare', ghost: 'snare' },
+  { id: 'tom',    label: 'Tom',    icon: 'circle-dot', color: '#a855f7', normal: 'tom_high', accent: 'tom_low', ghost: 'tom_high' },
+  { id: 'kick',   label: 'Stopa',  icon: 'bass',    color: '#f59e0b', normal: 'kick', accent: 'kick', ghost: 'kick' }
 ]);
 
 export const DRUM_BLOCKS = Object.freeze([

@@ -9,9 +9,18 @@ inline constexpr const char* kDesktopGuiHtml = R"HTML(<!DOCTYPE html>
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Apka Gitarowa – Studio Treningowe (A–G)</title>
 <link rel="stylesheet" href="/web/css/studio.css">
+<script type="module" src="/web/js/uiIcons.js"></script>
 <script type="module" src="/web/js/dsp/guitarDspEngine.js"></script>
 <script type="module" src="/web/js/studio/studioView.js"></script>
 <style>
+.ui-icon {
+  display: inline-block;
+  width: 1.05em;
+  height: 1.05em;
+  vertical-align: -0.17em;
+  flex-shrink: 0;
+  pointer-events: none;
+}
 :root {
   --bg-main: #110e0c;
   --bg-panel: #181411;
@@ -2876,12 +2885,10 @@ button:focus-visible, select:focus-visible, input:focus-visible {
 <div class="app-shell">
   <!-- Lewy pasek nawigacji -->
   <aside class="sidebar">
-    <div id="brandTitle" class="brand">🎸 Apka Gitarowa</div>
-    <button id="navPracticeBtn" class="nav-btn active" onclick="switchMainView('practice', this)">🎵 Praktyka</button>
-    <button id="navStudioBtn" class="nav-btn" onclick="switchMainView('studio', this)">🎼 Studio TAB</button>
-    <button id="navEarBtn" class="nav-btn" onclick="switchMainView('ear', this)">👂 Kształcenie słuchu</button>
-    <button id="navChangesBtn" class="nav-btn" onclick="switchMainView('changes', this)">🔄 Zmiany</button>
-    <button id="navWorkshopBtn" class="nav-btn" onclick="switchMainView('workshop', this)">🛠️ Warsztat</button>
+    <div id="brandTitle" class="brand">Apka Gitarowa</div>
+    <button id="navTheoryBtn" class="nav-btn active" data-nav="theory" onclick="switchMainSection('theory')">Gryf i Teoria</button>
+    <button id="navTrainingBtn" class="nav-btn" data-nav="training" onclick="switchMainSection('training')">Trening</button>
+    <button id="navStudioBtn" class="nav-btn" data-nav="studio" onclick="switchMainView('studio', this)">Studio TAB</button>
 
     <!-- Dolna sekcja lewego paska: Audio + Stroik i Ustawienia na samym dole po lewej -->
     <div class="audio-status-box">
@@ -2890,17 +2897,17 @@ button:focus-visible, select:focus-visible, input:focus-visible {
           <span id="micDot" class="live-dot"></span>
           <span id="micTitleLabel" style="font-weight:700;font-size:12px;">Mikrofon</span>
         </div>
-        <button class="mic-gear-btn" onclick="goToAudioSettings()" title="Ustawienia audio i mikrofonu">⚙</button>
+        <button class="mic-gear-btn" onclick="goToAudioSettings()" title="Ustawienia audio i mikrofonu"><svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.77 1.01 1.42 1.08H21a2 2 0 1 1 0 4h-.09c-.65.07-1.16.48-1.51 1.08z"/></svg></button>
       </div>
       <div id="micStatusText" class="audio-status-sub" style="font-size:10.5px;color:var(--text-muted);margin-bottom:7px;">Wejście wył.</div>
       <button id="toggleMicBtn" class="action-btn audio-mic-btn" style="width:100%;padding:5px 8px;font-size:11.5px;" onclick="toggleLiveAudio()">
-        🎤 Włącz
+        Włącz
       </button>
     </div>
 
     <div class="sidebar-bottom-nav" style="border-top:1px solid var(--border);padding-top:8px;margin-top:6px;display:flex;flex-direction:column;gap:4px;">
-      <button id="navTunerBtn" class="nav-btn" onclick="switchMainView('tuner', this)">🎛️ Stroik (Tuner)</button>
-      <button id="navSettingsBtn" class="nav-btn" onclick="switchMainView('settings', this)">⚙️ Ustawienia</button>
+      <button id="navTunerBtn" class="nav-btn" onclick="switchMainView('tuner', this)">Stroik (Tuner)</button>
+      <button id="navSettingsBtn" class="nav-btn" onclick="switchMainView('settings', this)">Ustawienia</button>
     </div>
   </aside>
 
@@ -2908,30 +2915,33 @@ button:focus-visible, select:focus-visible, input:focus-visible {
   <main class="workspace">
     <!-- Górny pasek zakładek -->
     <header class="topbar">
-      <div id="practiceSubtabs" class="subtabs">
-        <button class="subtab-btn active" data-subtab="scale" onclick="switchPracticeSubtab('scale', this)">Skala</button>
-        <button class="subtab-btn" data-subtab="chord" onclick="switchPracticeSubtab('chord', this)">Akord · Odkrywanie</button>
-        <button class="subtab-btn" data-subtab="harmonics" onclick="switchPracticeSubtab('harmonics', this)">Flażolety</button>
-        <button class="subtab-btn" data-subtab="search" onclick="switchPracticeSubtab('search', this)">Szukaj</button>
+      <div id="theorySubtabs" class="subtabs">
+        <button class="subtab-btn active" data-subtab="scale" onclick="switchPracticeSubtab('scale', this)">Skale</button>
+        <button class="subtab-btn" data-subtab="chord" onclick="switchPracticeSubtab('chord', this)">Akordy</button>
         <button class="subtab-btn" data-subtab="arpeggio" onclick="switchPracticeSubtab('arpeggio', this)">Arpeggio</button>
-        <button class="subtab-btn" data-subtab="sweep" onclick="switchPracticeSubtab('sweep', this)">⚡ Sweep Picking</button>
-        <button class="subtab-btn" data-subtab="scale_practice" onclick="switchPracticeSubtab('scale_practice', this)">🎯 Praktyka skal</button>
-        <button class="subtab-btn" data-subtab="exercise" onclick="switchPracticeSubtab('exercise', this)">✏️ Ćwiczenie (TAB)</button>
+        <button class="subtab-btn" data-subtab="harmonics" onclick="switchPracticeSubtab('harmonics', this)">Flażolety</button>
+      </div>
+      <div id="trainingSubtabs" class="subtabs" style="display:none;">
+        <button class="subtab-btn" data-training="scale_practice" onclick="switchTrainingTab('scale_practice')">Praktyka skal</button>
+        <button class="subtab-btn" data-training="exercise" onclick="switchTrainingTab('exercise')">Ćwiczenie TAB</button>
+        <button class="subtab-btn" data-training="sweep" onclick="switchTrainingTab('sweep')">Sweep Picking</button>
+        <button class="subtab-btn" data-training="ear" onclick="switchTrainingTab('ear')">Kształcenie słuchu</button>
+        <button class="subtab-btn" data-training="changes" onclick="switchTrainingTab('changes')">Zmiany akordów</button>
+        <button class="subtab-btn" data-training="workshop" onclick="switchTrainingTab('workshop')">Warsztat</button>
       </div>
       <div id="viewHeaderTitle" style="display:none;font-size:20px;font-weight:800;">Tuner</div>
 
       <div class="live-tuner-pill">
         <button class="chip-btn" style="padding:4px 9px;font-size:12px;white-space:nowrap;border-color:var(--accent);color:var(--accent);" onclick="toggleFretboardSettingsModal()">
-          🎸 Strój i Gryf: <span id="topTuningLabel">Standard (EADGBE)</span> ⚙
-        </button>
+          <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19.5 4.5l-5.8 5.8"/><path d="M17.2 2.8l4 4-1.8 1.8-4-4z"/><path d="M13.5 10.5c-1.8-1.1-4.3-.7-5.7.9-1.1 1.2-1 2.9-2.2 4.1-1.6 1.6-2.1 4.2-.4 5.9 1.7 1.7 4.3 1.2 5.9-.4 1.2-1.2 2.9-1.1 4.1-2.2 1.6-1.4 2-3.9.9-5.7"/><circle cx="9.6" cy="14.4" r="1.4"/></svg> Strój i Gryf: <span id="topTuningLabel">Standard (EADGBE)</span> <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.77 1.01 1.42 1.08H21a2 2 0 1 1 0 4h-.09c-.65.07-1.16.48-1.51 1.08z"/></svg></button>
         <select id="guitarTonePresetSelect" style="width:auto;padding:4px 8px;font-size:12px;font-weight:600;"
                 onchange="state.guitarTonePreset=this.value;saveSettings()">
-          <option value="acoustic">🎸 Brzmienie: Akustyczna (Steel)</option>
-          <option value="nylon">🎶 Brzmienie: Klasyczna (Nylon)</option>
-          <option value="clean">⚡ Brzmienie: Elektryczna Clean</option>
-          <option value="crunch">🔥 Brzmienie: Blues Overdrive</option>
-          <option value="lead">🤘 Brzmienie: Rock / Metal Lead</option>
-          <option value="chorus">🌊 Brzmienie: Ambient Chorus</option>
+          <option value="acoustic">Brzmienie: Akustyczna (Steel)</option>
+          <option value="nylon">Brzmienie: Klasyczna (Nylon)</option>
+          <option value="clean">Brzmienie: Elektryczna Clean</option>
+          <option value="crunch">Brzmienie: Blues Overdrive</option>
+          <option value="lead">Brzmienie: Rock / Metal Lead</option>
+          <option value="chorus">Brzmienie: Ambient Chorus</option>
         </select>
         <span>Wykryty:</span>
         <span id="liveNoteBadge" class="live-note-badge">—</span>
@@ -2953,8 +2963,8 @@ button:focus-visible, select:focus-visible, input:focus-visible {
       <div>
         <div class="section-label">TRYB INSTRUMENTU (6 / 4 STRUNY)</div>
         <div style="display:flex;gap:5px;margin-top:2px;">
-          <button id="instModeGuitarBtn" class="chip-btn active" style="padding:6px 11px;" onclick="setBass4Mode(false)">🎸 Gitara (6 str.)</button>
-          <button id="instModeBassBtn" class="chip-btn" style="padding:6px 11px;" onclick="setBass4Mode(true)" title="Ukrywa 2 cienkie struny B i e, dopasowując gryf, TAB i zestawy strun do 4-strunowego basu E-A-D-G">🎸 Bas (4 str. E–A–D–G)</button>
+          <button id="instModeGuitarBtn" class="chip-btn active" style="padding:6px 11px;" onclick="setBass4Mode(false)"><svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19.5 4.5l-5.8 5.8"/><path d="M17.2 2.8l4 4-1.8 1.8-4-4z"/><path d="M13.5 10.5c-1.8-1.1-4.3-.7-5.7.9-1.1 1.2-1 2.9-2.2 4.1-1.6 1.6-2.1 4.2-.4 5.9 1.7 1.7 4.3 1.2 5.9-.4 1.2-1.2 2.9-1.1 4.1-2.2 1.6-1.4 2-3.9.9-5.7"/><circle cx="9.6" cy="14.4" r="1.4"/></svg> Gitara (6 str.)</button>
+          <button id="instModeBassBtn" class="chip-btn" style="padding:6px 11px;" onclick="setBass4Mode(true)" title="Ukrywa 2 cienkie struny B i e, dopasowując gryf, TAB i zestawy strun do 4-strunowego basu E-A-D-G"><svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 4l-6.2 6.2"/><path d="M18 2.5l3.5 3.5-1.5 1.5-3.5-3.5z"/><path d="M13.8 10.2c-2-.9-4.5-.2-5.8 1.5-1 1.4-.9 3-2.2 4.2-1.5 1.4-1.8 3.9-.2 5.5 1.6 1.6 4.1 1.3 5.5-.2 1.2-1.3 2.8-1.2 4.2-2.2 1.7-1.3 2.4-3.8 1.5-5.8"/><path d="M8.5 13.5l2 2"/></svg> Bas (4 str. E–A–D–G)</button>
         </div>
       </div>
       <div>
@@ -3026,22 +3036,22 @@ button:focus-visible, select:focus-visible, input:focus-visible {
   <div class="midi-bar">
     <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;flex:1;">
       <button id="midiFocusBtn" class="chip-btn active" style="padding:4px 12px;" onclick="toggleMidiFocus()">
-        🎹 Klawisze
+        <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M7.5 5v9M12 5v9M16.5 5v9"/><path d="M7.5 14v5M12 14v5M16.5 14v5"/><path d="M6.5 5v7h2V5M11 5v7h2V5M15.5 5v7h2V5" fill="currentColor" stroke="none"/></svg> Klawisze
       </button>
       <button id="midiSyncGuitarBtn" class="chip-btn active" style="padding:4px 12px;" onclick="toggleSyncGuitarToKeyboard()"
               title="Po włączeniu podświetla na klawiaturze dźwięki grane i wybierane z gitary">
-        🔄 Synchronizuj z gitarą: Wł.
+        <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="23 4 23 10 17 10"/><path d="M20.5 15a9 9 0 1 1-2.6-9.6L23 10"/></svg> Synchronizuj z gitarą: Wł.
       </button>
       <div style="display:flex;align-items:center;gap:5px;">
         <span style="font-size:11px;color:var(--text-muted);font-weight:600;">Brzmienie klawiszy:</span>
         <select id="keyboardPresetSelect" style="width:auto;padding:3px 8px;font-size:11.5px;font-weight:600;"
                 onchange="state.keyboardPreset=this.value;saveSettings()">
-          <option value="piano">🎹 Fortepian (Grand Piano)</option>
-          <option value="hammond">🎛️ Organy Hammonda (B3 + Leslie)</option>
-          <option value="organ">⛪ Organy klasyczne (Pipe Organ)</option>
-          <option value="rhodes">✨ Pianino elektr. (Fender Rhodes)</option>
-          <option value="guitar">🎸 Gitara (wg brzmienia gitary)</option>
-          <option value="synth">🚀 Syntezator Lead (Analog Saw)</option>
+          <option value="piano">Fortepian (Grand Piano)</option>
+          <option value="hammond">Organy Hammonda (B3 + Leslie)</option>
+          <option value="organ">Organy klasyczne (Pipe Organ)</option>
+          <option value="rhodes">Pianino elektr. (Fender Rhodes)</option>
+          <option value="guitar">Gitara (wg brzmienia gitary)</option>
+          <option value="synth">Syntezator Lead (Analog Saw)</option>
         </select>
       </div>
       <button class="chip-btn" style="padding:3px 8px;font-size:11px;" onclick="shiftMidiOctave(-1)">◄ Oktawa [Z]</button>
@@ -3060,10 +3070,70 @@ button:focus-visible, select:focus-visible, input:focus-visible {
 </footer>
 <button id="midiRevealBtn" class="midi-reveal-bar" style="display:none;" onclick="toggleMidiKeyboardPanel()"
         title="Wysuń dolną klawiaturę MIDI (klawisze)">
-  🎹 Pokaż klawisze ▴
+  <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M7.5 5v9M12 5v9M16.5 5v9"/><path d="M7.5 14v5M12 14v5M16.5 14v5"/><path d="M6.5 5v7h2V5M11 5v7h2V5M15.5 5v7h2V5" fill="currentColor" stroke="none"/></svg> Pokaż klawisze ▴
 </button>
 
 <script>
+const INLINE_UI_ICON_PATHS = {
+  guitar: '<path d="M19.5 4.5l-5.8 5.8"/><path d="M17.2 2.8l4 4-1.8 1.8-4-4z"/><path d="M13.5 10.5c-1.8-1.1-4.3-.7-5.7.9-1.1 1.2-1 2.9-2.2 4.1-1.6 1.6-2.1 4.2-.4 5.9 1.7 1.7 4.3 1.2 5.9-.4 1.2-1.2 2.9-1.1 4.1-2.2 1.6-1.4 2-3.9.9-5.7"/><circle cx="9.6" cy="14.4" r="1.4"/>',
+  bass: '<path d="M20 4l-6.2 6.2"/><path d="M18 2.5l3.5 3.5-1.5 1.5-3.5-3.5z"/><path d="M13.8 10.2c-2-.9-4.5-.2-5.8 1.5-1 1.4-.9 3-2.2 4.2-1.5 1.4-1.8 3.9-.2 5.5 1.6 1.6 4.1 1.3 5.5-.2 1.2-1.3 2.8-1.2 4.2-2.2 1.7-1.3 2.4-3.8 1.5-5.8"/><path d="M8.5 13.5l2 2"/>',
+  keys: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M7.5 5v9M12 5v9M16.5 5v9"/><path d="M7.5 14v5M12 14v5M16.5 14v5"/><path d="M6.5 5v7h2V5M11 5v7h2V5M15.5 5v7h2V5" fill="currentColor" stroke="none"/>',
+  drums: '<ellipse cx="12" cy="8" rx="8" ry="3.2"/><path d="M4 8v7c0 1.8 3.6 3.2 8 3.2s8-1.4 8-3.2V8"/><path d="M7 11.2v5.8M12 11.5v6.5M17 11.2v5.8"/><path d="M5 4l5 3M19 4l-5 3"/>',
+  music: '<path d="M9 18V6l11-2v12"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="17.5" cy="16" r="2.5"/>',
+  score: '<path d="M4 7h16M4 11h16M4 15h16M4 19h10"/><circle cx="15" cy="17.5" r="2"/><path d="M17 17.5V9.5l3-1"/>',
+  ear: '<path d="M6.5 9.5a5.5 5.5 0 0 1 11 0c0 3.2-2.2 4.3-3.1 5.6-.7 1-.7 2.4-1.9 3.2a2.7 2.7 0 0 1-4.1-1.5"/><path d="M10 10a2.2 2.2 0 0 1 4.2.8c0 1.3-1 1.9-1.6 2.6"/>',
+  mic: '<rect x="9" y="3" width="6" height="10" rx="3"/><path d="M5 11a7 7 0 0 0 14 0"/><path d="M12 18v3M8 21h8"/>',
+  'mic-off': '<path d="M9 9v1a3 3 0 0 0 5.1 2.1M15 9V6a3 3 0 0 0-5.4-1.8"/><path d="M5 11a7 7 0 0 0 11.5 5.3M19 11a7 7 0 0 1-.4 2.3"/><path d="M12 18v3M8 21h8M3 3l18 18"/>',
+  volume: '<polygon points="11 5 6 9 3 9 3 15 6 15 11 19 11 5"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M18.5 6a8.5 8.5 0 0 1 0 12"/>',
+  'volume-mute': '<polygon points="11 5 6 9 3 9 3 15 6 15 11 19 11 5"/><path d="M21 9l-6 6M15 9l6 6"/>',
+  headphones: '<path d="M4 14v-2a8 8 0 0 1 16 0v2"/><rect x="3" y="13.5" width="4" height="6" rx="1.5"/><rect x="17" y="13.5" width="4" height="6" rx="1.5"/>',
+  metronome: '<path d="M6.5 20L10.5 4h3l4 16z"/><path d="M8 16h8"/><path d="M12 16l5-9"/><circle cx="16.2" cy="8.4" r="1.2" fill="currentColor" stroke="none"/>',
+  clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/>',
+  repeat: '<path d="M17 2l4 4-4 4"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><path d="M7 22l-4-4 4-4"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/>',
+  bolt: '<polygon points="13 2 4 14 11 14 10 22 20 10 13 10 13 2"/>',
+  target: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.6" fill="currentColor" stroke="none"/>',
+  edit: '<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/>',
+  search: '<circle cx="11" cy="11" r="7"/><path d="M20 20l-4.2-4.2"/>',
+  sliders: '<path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3"/><path d="M2 14h4M10 8h4M18 16h4"/>',
+  settings: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.77 1.01 1.42 1.08H21a2 2 0 1 1 0 4h-.09c-.65.07-1.16.48-1.51 1.08z"/>',
+  save: '<path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><path d="M17 21v-8H7v8M7 3v5h8"/>',
+  folder: '<path d="M3 7a2 2 0 0 1 2-2h5l2 2h7a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
+  upload: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/>',
+  download: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/>',
+  copy: '<rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>',
+  trash: '<polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6M14 11v6M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/>',
+  sparkle: '<path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/>',
+  layers: '<polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 12 12 17 22 12"/><polyline points="2 17 12 22 22 17"/>',
+  play: '<polygon points="6 4 20 12 6 20 6 4" fill="currentColor" stroke="none"/>',
+  pause: '<rect x="6" y="4" width="4" height="16" rx="1" fill="currentColor" stroke="none"/><rect x="14" y="4" width="4" height="16" rx="1" fill="currentColor" stroke="none"/>',
+  stop: '<rect x="5" y="5" width="14" height="14" rx="2" fill="currentColor" stroke="none"/>',
+  check: '<polyline points="20 6 9 17 4 12"/>',
+  close: '<line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>',
+  lock: '<rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',
+  refresh: '<polyline points="23 4 23 10 17 10"/><path d="M20.5 15a9 9 0 1 1-2.6-9.6L23 10"/>',
+  dice: '<rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.3" fill="currentColor" stroke="none"/><circle cx="15.5" cy="8.5" r="1.3" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.3" fill="currentColor" stroke="none"/><circle cx="8.5" cy="15.5" r="1.3" fill="currentColor" stroke="none"/><circle cx="15.5" cy="15.5" r="1.3" fill="currentColor" stroke="none"/>',
+  compass: '<circle cx="12" cy="12" r="9"/><polygon points="15.5 8.5 13.5 13.5 8.5 15.5 10.5 10.5 15.5 8.5"/>',
+  book: '<path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/>',
+  dumbbell: '<path d="M6.5 6.5l11 11M21 21l-1-1M3 3l1 1M18 22l4-4M2 6l4-4M3 10l7-7M14 21l7-7"/>',
+  wrench: '<path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.8-3.8a6 6 0 0 1-7.9 7.9l-6.9 6.9a2.1 2.1 0 0 1-3-3l6.9-6.9a6 6 0 0 1 7.9-7.9l-3.8 3.8z"/>',
+  bulb: '<path d="M9 18h6M10 21h4"/><path d="M12 2a7 7 0 0 0-4 12.7c.7.5 1 1.2 1 2.3h6c0-1.1.3-1.8 1-2.3A7 7 0 0 0 12 2z"/>',
+  ban: '<circle cx="12" cy="12" r="9"/><line x1="5.6" y1="5.6" x2="18.4" y2="18.4"/>',
+  eraser: '<path d="M7 21h13"/><path d="M18.6 10.4L11.6 3.4a2 2 0 0 0-2.8 0L3.4 8.8a2 2 0 0 0 0 2.8L9.8 18h4.8l4-4a2 2 0 0 0 0-3.6z"/>',
+  link: '<path d="M10 13a5 5 0 0 0 7.5.5l2-2a5 5 0 0 0-7-7l-1.2 1.2"/><path d="M14 11a5 5 0 0 0-7.5-.5l-2 2a5 5 0 0 0 7 7l1.2-1.2"/>',
+  shuffle: '<polyline points="16 3 21 3 21 8"/><line x1="4" y1="20" x2="21" y2="3"/><polyline points="21 16 21 21 16 21"/><line x1="15" y1="15" x2="21" y2="21"/><line x1="4" y1="4" x2="9" y2="9"/>',
+  skip: '<polygon points="5 4 15 12 5 20 5 4" fill="currentColor" stroke="none"/><line x1="19" y1="5" x2="19" y2="19"/>',
+  grid: '<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/>',
+  flame: '<path d="M12 22c4.4 0 7-3 7-7 0-3.3-2-5.8-4-7.5-.3 2-1.4 3.2-2.7 3.7C12.8 8 11.7 5.2 9.5 3 9 6.5 6.5 8.5 5.5 12c-.7 2.5-.2 10 6.5 10z"/>',
+  wave: '<path d="M2 12c2-4 4-4 6 0s4 4 6 0 4-4 6 0"/>',
+  eye: '<path d="M2 12s3.8-6 10-6 10 6 10 6-3.8 6-10 6-10-6-10-6z"/><circle cx="12" cy="12" r="2.8"/>'
+};
+function uiIcon(name, opts = {}) {
+  const path = INLINE_UI_ICON_PATHS[name] || INLINE_UI_ICON_PATHS.music;
+  const size = opts.size ? `width:${opts.size}px;height:${opts.size}px;` : '';
+  const color = opts.color ? `color:${opts.color};` : '';
+  const styleAttr = (size || color || opts.style) ? ` style="${size}${color}${opts.style || ''}"` : '';
+  return `<svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"${styleAttr}>${path}</svg>`;
+}
 // Stan globalny aplikacji: Krzyżyki (accMode = 2) jako domyślne, bez opcji Auto!
 const state = {
   mainView: 'practice',
@@ -3074,7 +3144,7 @@ const state = {
   lastHandPos: { s: 2, f: 5 }, // Śledzenie pozycji dłoni w trybie rozpoznawania na gryfie
   dragMaskStart: null,
   rootPc: 0,
-  accMode: 2, // 1 = Bemole (♭ / Łagodne), 2 = Krzyżyki (♯ / Ostre) – domyślnie Krzyżyki!
+  accMode: 2, // 1 = Bemole (♭ / Łagodne), 2 = Krzyżyki (/ Ostre) – domyślnie Krzyżyki!
   scaleId: 'major',
   chordId: 'major',
   allChordTypes: false,
@@ -3091,8 +3161,11 @@ const state = {
   selectedChordVoicingIdx: 0,
   chordDiatonicSevenths: false, // Koło kwintowe: trójdźwięki (false) / akordy septymowe (true)
   chordShowCircle: true, // Pokaż panel koła kwintowego i akordów w skali
+  scaleShowCircle: false, // Panel koła kwintowego w zakładce Skale (rozwijany)
   cofTemplateMode: false, // Tryb szablonu 6 dźwięków (IV-I-V / ii-vi-iii) na Kole Kwintowym
   cofHighlightPc: null, // Chwilowo podświetlony dźwięk z paska „Dźwięki koła”
+  cofPreviewTriadPcs: null, // Chwilowy podgląd klikniętego trójdźwięku koła w Skalach (bez zmiany skali)
+  cofPreviewTriadRootPc: null,
   diatonicData: null,
   posSystem: 0, // 0=Brak, 1=3NPS, 2=4NPS, 3=CAGED
   posIdx: 0,
@@ -3103,7 +3176,8 @@ const state = {
   harmonicSort: 'pitch', // 'pitch' | 'string'
   harmonicMinFret: 0,
   harmonicMaxFret: 12,
-  harmonicDiffEnabled: {0: true, 1: false, 2: false, 3: false}, // Domyślnie jak na 1. zrzucie podświetlone Łatwe, reszta jako szare kontury!
+  harmonicDiffEnabled: {0: true, 1: true, 2: true, 3: true},
+  harmonicsAllDefaultV1: true,
   harmonicIntervalsEnabled: new Set(['1','2','3','#4','5','b6','b7','7']),
   harmonicsData: [],
   // Skalowanie interfejsu (Auto / Full HD / 2K) oraz chowanie paneli
@@ -3205,6 +3279,7 @@ const state = {
   // Stan modułu Kształcenie słuchu
   earScreen: 'config', // 'config' | 'active' | 'summary'
   earMode: 'identify', // 'identify' | 'learn' | 'play' | 'chords' | 'scales' | 'degrees' | 'dictation' | 'progressions' | 'rhythm'
+  earIntervalSubMode: 'identify', // 'identify' | 'learn' | 'play'
   earSelectedSemis: new Set([0, 3, 4, 5, 7, 12]), // Domyślnie: P1, m3, M3, P4, P5, P8
   earSelectedChords: new Set(['major', 'minor', 'dim', 'maj7', '7', 'm7', 'm7b5']),
   earSelectedInversions: new Set([0, 1, 2, 3]), // Zasadn., 1., 2., 3.
@@ -3258,7 +3333,11 @@ const state = {
   earPickedInversion: 0,
   earCompareMode: false,
   earCompareSelection: [],
-  // Stan zakładki Szukaj
+  // Tryby zakładek Skale i Akordy (zintegrowane Szukaj: Akord <-> Skala + Wykryj)
+  scaleViewMode: 'explore', // 'explore' | 'from_chord' | 'detect'
+  chordViewMode: 'voicings', // 'voicings' | 'from_scale'
+  lastTheorySubtab: 'scale',
+  lastTrainingTab: 'scale_practice',
   searchDir: 'chord_to_scale', // 'chord_to_scale' | 'scale_to_chord' | 'detect'
   searchData: null,
   selectedSearchScaleIdx: -1, // -1 = pokazuj tylko dźwięki akordu; >=0 = koloruj wg roli (zielony/żółty/czerwony)
@@ -3300,7 +3379,7 @@ const state = {
   showMoreAlteredTypes: false,
   movingVoices: true,
   leftHandedFretboard: false,
-  // Zakładka Arpeggio (czyste arpeggia) i osobna zakładka ⚡ Sweep Picking
+  // Zakładka Arpeggio (czyste arpeggia) i osobna zakładka Sweep Picking
   arpViewMode: 'single', // 'single' | 'transition' (używane wewnętrznie w Sweep)
   sweepViewMode: 'transition', // 'transition' (Przejścia Sweep) | 'single' (Pojedyncze kształty Sweep 3/4/5/6 str.)
   arpPattern: 6, // 0=Cały gryf, 1=CAGED, 2=2NPS, 3=3NPS, 4=Sweep Picking, 5=Inwersje, 6=Od prymy (1-2 okt.)
@@ -3400,6 +3479,8 @@ const state = {
   // Maskownica ze schodkami (domyślnie NIC nie jest zamaskowane: 0..24 w pełni odkryte!):
   maskLeft: [0, 0, 0, 0, 0, 0],
   maskRight: [24, 24, 24, 24, 24, 24],
+  chordMaskLeft: [0, 0, 0, 0, 0, 0],
+  chordMaskRight: [24, 24, 24, 24, 24, 24],
   activeMaskDrag: null, // { side: 'left'|'right', mode: 'all'|'string' }
   maxDisplayedFret: 24,
   detectedMidi: null,
@@ -3559,10 +3640,10 @@ function updateScaleFunctionCardsHighlight() {
     const noteNm = labels[((focusPc % 12) + 12) % 12];
     const degObj = getScaleDegreeObjForPc(focusPc);
     if (degObj) {
-      badge.innerHTML = `🎯 Aktywny dźwięk w skali <b>${state.fretboardData.scaleFullName}</b>: <b style="color:#4ade80;">${degObj.note}</b> — <b>Stopień ${degObj.deg} (${degObj.interval}) · ${degObj.functionName}</b>`;
+      badge.innerHTML = `${uiIcon('target')} Aktywny dźwięk w skali <b>${state.fretboardData.scaleFullName}</b>: <b style="color:#4ade80;">${degObj.note}</b> — <b>Stopień ${degObj.deg} (${degObj.interval}) · ${degObj.functionName}</b>`;
     } else {
       const semi = ((focusPc - state.rootPc) % 12 + 12) % 12;
-      badge.innerHTML = `🎯 Kliknięty dźwięk: <b style="color:#facc15;">${noteNm}</b> — <b>${getChromaticFunctionName(semi)}</b> <span style="color:var(--text-muted);">(dźwięk chromatyczny spoza skali ${state.fretboardData.scaleFullName})</span>`;
+      badge.innerHTML = `${uiIcon('target')} Kliknięty dźwięk: <b style="color:#facc15;">${noteNm}</b> — <b>${getChromaticFunctionName(semi)}</b> <span style="color:var(--text-muted);">(dźwięk chromatyczny spoza skali ${state.fretboardData.scaleFullName})</span>`;
     }
   }
 }
@@ -3612,24 +3693,38 @@ function updateGuitarToKeyboardSync() {
     return;
   }
 
-  // 1. W zakładce Skala podświetlamy na klawiaturze wszystkie aktywne stopnie aktualnie wybranej skali
-  if (state.mainView === 'practice' && state.subtab === 'scale' && state.fretboardData && Array.isArray(state.fretboardData.scaleDegrees)) {
-    const activeScalePcs = new Set();
-    state.fretboardData.scaleDegrees.forEach(d => {
-      const dPc = (d.pc !== undefined) ? (((d.pc % 12) + 12) % 12) : noteStringToPc(d.note, state.rootPc);
-      if (isScaleDegreeHighlightEnabled(dPc)) {
-        activeScalePcs.add(dPc);
+  // 1. W zakładce Skala podświetlamy na klawiaturze tylko aktywny tryb:
+  //    - w trybie 'explore': stopnie aktualnej skali;
+  //    - w trybie 'detect': wyłącznie dźwięki wskazane/wykryte w wykrywaczu (puste na starcie).
+  if (state.mainView === 'practice' && state.subtab === 'scale') {
+    const scMode = state.scaleViewMode || 'explore';
+    if (scMode === 'detect') {
+      const detPcs = new Set(Array.isArray(state.detectScalePcs) ? state.detectScalePcs : []);
+      if (detPcs.size > 0) {
+        for (let m = 40; m <= 88; m++) {
+          if (!detPcs.has(m % 12)) continue;
+          const el = document.getElementById(`midiKey_${m}`);
+          if (el) el.classList.add('scale-member-key');
+        }
       }
-    });
-    for (let m = 40; m <= 88; m++) {
-      const pc = m % 12;
-      if (!activeScalePcs.has(pc)) continue;
-      const el = document.getElementById(`midiKey_${m}`);
-      if (!el) continue;
-      if (pc === state.rootPc) {
-        el.classList.add('scale-root-key');
-      } else {
-        el.classList.add('scale-member-key');
+    } else if (scMode === 'explore' && state.fretboardData && Array.isArray(state.fretboardData.scaleDegrees)) {
+      const activeScalePcs = new Set();
+      state.fretboardData.scaleDegrees.forEach(d => {
+        const dPc = (d.pc !== undefined) ? (((d.pc % 12) + 12) % 12) : noteStringToPc(d.note, state.rootPc);
+        if (isScaleDegreeHighlightEnabled(dPc)) {
+          activeScalePcs.add(dPc);
+        }
+      });
+      for (let m = 40; m <= 88; m++) {
+        const pc = m % 12;
+        if (!activeScalePcs.has(pc)) continue;
+        const el = document.getElementById(`midiKey_${m}`);
+        if (!el) continue;
+        if (pc === state.rootPc) {
+          el.classList.add('scale-root-key');
+        } else {
+          el.classList.add('scale-member-key');
+        }
       }
     }
   }
@@ -3708,7 +3803,7 @@ function toggleSyncGuitarToKeyboard() {
   const btn = document.getElementById('midiSyncGuitarBtn');
   if (btn) {
     btn.classList.toggle('active', !!state.syncGuitarToKeyboard);
-    btn.textContent = `🔄 Synchronizuj z gitarą: ${state.syncGuitarToKeyboard ? 'Wł.' : 'Wył.'}`;
+    btn.innerHTML = `${uiIcon('refresh')} Synchronizuj z gitarą: ${state.syncGuitarToKeyboard ? 'Wł.' : 'Wył.'}`;
   }
   saveSettings();
   updateGuitarToKeyboardSync();
@@ -3838,7 +3933,7 @@ function buildCleanGuitarStringBuffer(ctx, freqHz, durationSec, tone, decayHintS
 // Wspólny tor kształtowania barwy gitary (Akustyczna, Klasyczna, Clean, Blues Overdrive, Rock/Metal Lead, Chorus)
 function connectGuitarToneChain(ctx, sourceNode, destNode, tone, now, stopTime, nodesToStop) {
   if (tone === 'nylon') {
-    // 🎶 Klasyczna Nylon: ciepłe pudło cedrowe (205 Hz) + aksamitna góra
+    // Klasyczna Nylon: ciepłe pudło cedrowe (205 Hz) + aksamitna góra
     const body = ctx.createBiquadFilter();
     body.type = 'peaking';
     body.frequency.value = 205;
@@ -3857,7 +3952,7 @@ function connectGuitarToneChain(ctx, sourceNode, destNode, tone, now, stopTime, 
   }
 
   if (tone === 'acoustic') {
-    // 🎸 Akustyczna Steel: naturalne pudło dreadnought (155 Hz) + krystaliczny blask strun brązowych (3.1 kHz)
+    // Akustyczna Steel: naturalne pudło dreadnought (155 Hz) + krystaliczny blask strun brązowych (3.1 kHz)
     const bodyLow = ctx.createBiquadFilter();
     bodyLow.type = 'peaking';
     bodyLow.frequency.value = 155;
@@ -3884,7 +3979,7 @@ function connectGuitarToneChain(ctx, sourceNode, destNode, tone, now, stopTime, 
   }
 
   if (tone === 'clean') {
-    // ⚡ Elektryczna Clean (Fender Twin Reverb: ciepły dół 240 Hz + dzwonkowy środek 2.4 kHz + kolumna 2x12)
+    // Elektryczna Clean (Fender Twin Reverb: ciepły dół 240 Hz + dzwonkowy środek 2.4 kHz + kolumna 2x12)
     const warmBody = ctx.createBiquadFilter();
     warmBody.type = 'peaking';
     warmBody.frequency.value = 240;
@@ -3910,7 +4005,7 @@ function connectGuitarToneChain(ctx, sourceNode, destNode, tone, now, stopTime, 
   }
 
   if (tone === 'chorus') {
-    // 🌊 Ambient Chorus (czysta gitara elektryczna + przestrzenny dwugłosowy chorus LFO)
+    // Ambient Chorus (czysta gitara elektryczna + przestrzenny dwugłosowy chorus LFO)
     const cab = ctx.createBiquadFilter();
     cab.type = 'lowpass';
     cab.frequency.value = 4400;
@@ -3944,7 +4039,7 @@ function connectGuitarToneChain(ctx, sourceNode, destNode, tone, now, stopTime, 
   }
 
   if (tone === 'crunch') {
-    // 🔥 Blues Overdrive (Tube Screamer + wzmacniacz lampowy Fender/Marshall: ciepły śpiewny środek, ZERO szumu!)
+    // Blues Overdrive (Tube Screamer + wzmacniacz lampowy Fender/Marshall: ciepły śpiewny środek, ZERO szumu!)
     const hp = ctx.createBiquadFilter();
     hp.type = 'highpass';
     hp.frequency.value = 115;
@@ -3988,7 +4083,7 @@ function connectGuitarToneChain(ctx, sourceNode, destNode, tone, now, stopTime, 
     return;
   }
 
-  // 🤘 Rock / Metal Lead (śpiewny, gęsty lead studyjny z podwójnym filtrem kolumny 4x12 i subtelnym echem slapback)
+  // Rock / Metal Lead (śpiewny, gęsty lead studyjny z podwójnym filtrem kolumny 4x12 i subtelnym echem slapback)
   const hp = ctx.createBiquadFilter();
   hp.type = 'highpass';
   hp.frequency.value = 140;
@@ -4075,12 +4170,12 @@ function updateTopPreviewButtonUI() {
   const btn = document.getElementById('topPreviewBtn');
   if (btn) {
     btn.classList.toggle('active', !!previewIsPlaying);
-    btn.textContent = previewIsPlaying ? '⏹ Zatrzymaj' : '▶ Posłuchaj';
+    btn.innerHTML = previewIsPlaying ? `${uiIcon('stop')} Zatrzymaj` : `${uiIcon('play')} Posłuchaj`;
   }
   const spBtn = document.getElementById('scalePracticePreviewBtn');
   if (spBtn) {
     spBtn.classList.toggle('active', !!previewIsPlaying);
-    spBtn.textContent = previewIsPlaying ? '⏹ Zatrzymaj' : '▶ Posłuchaj skali';
+    spBtn.innerHTML = previewIsPlaying ? `${uiIcon('stop')} Zatrzymaj` : `${uiIcon('play')} Posłuchaj skali`;
   }
 }
 
@@ -4524,7 +4619,7 @@ function startKeyboardSustainedVoice(voiceKey, midi, maxHoldSec = 20.0) {
   const nodesToStop = [];
 
   if (preset === 'piano') {
-    // 🎹 Fortepian z podniesionym tłumikiem podczas trzymania klawisza (długi śpiewny sustain 9s, wygaszany po puszczeniu!)
+    // Fortepian z podniesionym tłumikiem podczas trzymania klawisza (długi śpiewny sustain 9s, wygaszany po puszczeniu!)
     const harmonics = [
       { mult: 1.0, amp: 0.42, decay: 9.5 },
       { mult: 2.0, amp: 0.20, decay: 6.5 },
@@ -4550,7 +4645,7 @@ function startKeyboardSustainedVoice(voiceKey, midi, maxHoldSec = 20.0) {
       nodesToStop.push(osc);
     });
   } else if (preset === 'hammond') {
-    // 🎛️ Organy Hammonda B3 (pełny ciągły sustain dopóki trzymasz klawisz!)
+    // Organy Hammonda B3 (pełny ciągły sustain dopóki trzymasz klawisz!)
     const drawbars = [
       { mult: 0.5, amp: 0.16 },
       { mult: 1.0, amp: 0.28 },
@@ -4597,7 +4692,7 @@ function startKeyboardSustainedVoice(voiceKey, midi, maxHoldSec = 20.0) {
     perc.stop(now + 0.09);
     nodesToStop.push(perc);
   } else if (preset === 'organ') {
-    // ⛪ Organy klasyczne (pełny ciągły sustain piszczałek przez cały czas trzymania klawisza!)
+    // Organy klasyczne (pełny ciągły sustain piszczałek przez cały czas trzymania klawisza!)
     const pipes = [
       { mult: 0.5, type: 'triangle', amp: 0.16 },
       { mult: 1.0, type: 'triangle', amp: 0.24 },
@@ -4622,7 +4717,7 @@ function startKeyboardSustainedVoice(voiceKey, midi, maxHoldSec = 20.0) {
       nodesToStop.push(osc);
     });
   } else if (preset === 'rhodes') {
-    // ✨ Fender Rhodes z podtrzymaniem (ciepły dzwonek + długi śpiewny sustain z tremolo podczas trzymania)
+    // Fender Rhodes z podtrzymaniem (ciepły dzwonek + długi śpiewny sustain z tremolo podczas trzymania)
     master.gain.setValueAtTime(0.001, now);
     master.gain.linearRampToValueAtTime(0.48, now + 0.008);
     master.gain.exponentialRampToValueAtTime(0.12, now + 8.0);
@@ -4646,7 +4741,7 @@ function startKeyboardSustainedVoice(voiceKey, midi, maxHoldSec = 20.0) {
     carrier.stop(now + maxHoldSec);
     nodesToStop.push(mod, carrier);
   } else if (preset === 'synth') {
-    // 🚀 Syntezator Lead (ciągły sustain z filtrem rezonansowym przez cały czas trzymania klawisza!)
+    // Syntezator Lead (ciągły sustain z filtrem rezonansowym przez cały czas trzymania klawisza!)
     const filter = ctx.createBiquadFilter();
     filter.type = 'lowpass';
     filter.Q.value = 4.5;
@@ -5517,34 +5612,41 @@ function setBass4Mode(enable) {
 function applyUiLanguage() {
   const en = (state.uiLang === 'en');
   document.documentElement.lang = en ? 'en' : 'pl';
-  const setTxt = (id, plTxt, enTxt) => {
+  const setHtml = (id, plTxt, enTxt) => {
     const el = document.getElementById(id);
-    if (el) el.textContent = en ? enTxt : plTxt;
+    if (el) el.innerHTML = en ? enTxt : plTxt;
   };
-  setTxt('brandTitle', '🎸 Apka Gitarowa', '🎸 Guitar Studio');
-  setTxt('navPracticeBtn', '🎵 Praktyka', '🎵 Practice');
-  setTxt('navStudioBtn', '🎼 Studio TAB', '🎼 TAB Studio');
-  setTxt('navEarBtn', '👂 Kształcenie słuchu', '👂 Ear Training');
-  setTxt('navChangesBtn', '🔄 Zmiany', '🔄 Changes');
-  setTxt('navWorkshopBtn', '🛠️ Warsztat', '🛠️ Workshop');
-  setTxt('navTunerBtn', '🎛️ Stroik (Tuner)', '🎛️ Tuner');
-  setTxt('navSettingsBtn', '⚙️ Ustawienia', '⚙️ Settings');
-  setTxt('micTitleLabel', 'Mikrofon', 'Microphone');
+  setHtml('brandTitle', `${uiIcon('guitar')} Apka Gitarowa`, `${uiIcon('guitar')} Guitar Studio`);
+  setHtml('navTheoryBtn', `${uiIcon('compass')} Gryf i Teoria`, `${uiIcon('compass')} Fretboard & Theory`);
+  setHtml('navTrainingBtn', `${uiIcon('dumbbell')} Trening`, `${uiIcon('dumbbell')} Training`);
+  setHtml('navStudioBtn', `${uiIcon('score')} Studio TAB`, `${uiIcon('score')} TAB Studio`);
+  setHtml('navTunerBtn', `${uiIcon('sliders')} Stroik`, `${uiIcon('sliders')} Tuner`);
+  setHtml('navSettingsBtn', `${uiIcon('settings')} Ustawienia`, `${uiIcon('settings')} Settings`);
+  setHtml('micTitleLabel', 'Mikrofon', 'Microphone');
 
-  const subtabMap = {
-    scale:     ['Skala', 'Scale'],
-    chord:     ['Akord · Odkrywanie', 'Chords · Explore'],
-    harmonics: ['Flażolety', 'Harmonics'],
-    search:    ['Szukaj', 'Search'],
-    arpeggio:  ['Arpeggio', 'Arpeggio'],
-    sweep:     ['⚡ Sweep Picking', '⚡ Sweep Picking'],
-    scale_practice: ['🎯 Praktyka skal', '🎯 Scale Practice'],
-    exercise:  ['✏️ Ćwiczenie (TAB)', '✏️ Practice (TAB)']
+  const theorySubtabMap = {
+    scale:     [`${uiIcon('music')} Skale`, `${uiIcon('music')} Scales`],
+    chord:     [`${uiIcon('guitar')} Akordy`, `${uiIcon('guitar')} Chords`],
+    arpeggio:  [`${uiIcon('layers')} Arpeggio`, `${uiIcon('layers')} Arpeggio`],
+    harmonics: [`${uiIcon('sparkle')} Flażolety`, `${uiIcon('sparkle')} Harmonics`]
   };
-  document.querySelectorAll('#practiceSubtabs .subtab-btn').forEach(btn => {
+  document.querySelectorAll('#theorySubtabs .subtab-btn').forEach(btn => {
     const key = btn.getAttribute('data-subtab');
-    if (subtabMap[key]) btn.textContent = en ? subtabMap[key][1] : subtabMap[key][0];
+    if (theorySubtabMap[key]) btn.innerHTML = en ? theorySubtabMap[key][1] : theorySubtabMap[key][0];
   });
+  const trainingSubtabMap = {
+    scale_practice: [`${uiIcon('target')} Praktyka skal`, `${uiIcon('target')} Scale Practice`],
+    exercise:       [`${uiIcon('edit')} Ćwiczenie TAB`, `${uiIcon('edit')} Practice TAB`],
+    sweep:          [`${uiIcon('bolt')} Sweep Picking`, `${uiIcon('bolt')} Sweep Picking`],
+    ear:            [`${uiIcon('ear')} Kształcenie słuchu`, `${uiIcon('ear')} Ear Training`],
+    changes:        [`${uiIcon('refresh')} Zmiany akordów`, `${uiIcon('refresh')} Chord Changes`],
+    workshop:       [`${uiIcon('wrench')} Warsztat`, `${uiIcon('wrench')} Workshop`]
+  };
+  document.querySelectorAll('#trainingSubtabs .subtab-btn').forEach(btn => {
+    const key = btn.getAttribute('data-training');
+    if (trainingSubtabMap[key]) btn.innerHTML = en ? trainingSubtabMap[key][1] : trainingSubtabMap[key][0];
+  });
+  if (typeof syncNavigationChrome === 'function') syncNavigationChrome();
   syncMicButtonsUi(!!micStream);
 }
 
@@ -5596,21 +5698,22 @@ function resetAppSettings() {
 function getViewDisplayName(mainView, subtab) {
   if (mainView === 'practice') {
     const map = {
-      scale: t('Skala', 'Scale'),
-      chord: t('Akord · Odkrywanie', 'Chords'),
+      scale: t('Skale', 'Scales'),
+      chord: t('Akordy', 'Chords'),
       harmonics: t('Flażolety', 'Harmonics'),
-      search: t('Szukaj', 'Search'),
       arpeggio: 'Arpeggio',
       sweep: 'Sweep Picking',
-      exercise: t('Ćwiczenie (TAB)', 'Exercise (TAB)')
+      scale_practice: t('Praktyka skal', 'Scale Practice'),
+      exercise: t('Ćwiczenie TAB', 'Practice TAB')
     };
-    return map[subtab] || t('Praktyka', 'Practice');
+    return map[subtab] || t('Gryf i Teoria', 'Fretboard & Theory');
   }
   const mainMap = {
     ear: t('Kształcenie słuchu', 'Ear Training'),
-    changes: t('Zmiany', 'Changes'),
+    changes: t('Zmiany akordów', 'Chord Changes'),
     workshop: t('Warsztat', 'Workshop'),
-    tuner: t('Stroik (Tuner)', 'Tuner')
+    studio: t('Studio TAB', 'TAB Studio'),
+    tuner: t('Stroik', 'Tuner')
   };
   return mainMap[mainView] || t('Poprzedni widok', 'Previous view');
 }
@@ -5627,19 +5730,11 @@ function returnFromSettings() {
   const ret = state.settingsReturnView || { mainView: 'practice', subtab: state.subtab || 'scale' };
   state.settingsReturnView = null;
   const viewKey = ret.mainView || 'practice';
-  const navBtn = Array.from(document.querySelectorAll('.nav-btn')).find(b => {
-    const oc = b.getAttribute('onclick') || '';
-    return oc.includes(`'${viewKey}'`);
-  });
   if (viewKey === 'practice' && ret.subtab) {
-    const resolvedSub = (ret.subtab === 'scale_practice') ? 'exercise' : ret.subtab;
-    if (ret.subtab === 'scale_practice') state.exerciseSubView = 'scale_practice';
+    const resolvedSub = (ret.subtab === 'search') ? 'scale' : ret.subtab;
     state.subtab = resolvedSub;
-    document.querySelectorAll('#practiceSubtabs .subtab-btn').forEach(b => {
-      b.classList.toggle('active', b.getAttribute('data-subtab') === resolvedSub);
-    });
   }
-  switchMainView(viewKey, navBtn);
+  switchMainView(viewKey);
 }
 
 function syncMicButtonsUi(isOn) {
@@ -5650,12 +5745,12 @@ function syncMicButtonsUi(isOn) {
   if (dot) dot.classList.toggle('on', !!isOn);
   if (txt) txt.textContent = isOn ? t('Nasłuch aktywny', 'Listening') : t('Wejście wył.', 'Input off');
   if (sideBtn) {
-    sideBtn.textContent = isOn ? t('🔇 Wyłącz', '🔇 Turn off') : t('🎤 Włącz', '🎤 Turn on');
+    sideBtn.innerHTML = isOn ? `${uiIcon('mic-off')} ${t('Wyłącz', 'Turn off')}` : `${uiIcon('mic')} ${t('Włącz', 'Turn on')}`;
     sideBtn.style.background = isOn ? 'var(--red)' : 'var(--accent)';
     sideBtn.style.color = isOn ? '#ffffff' : '#120e0a';
   }
   if (setBtn) {
-    setBtn.textContent = isOn ? t('🔇 Wyłącz mikrofon', '🔇 Turn off microphone') : t('🎤 Włącz mikrofon', '🎤 Turn on microphone');
+    setBtn.innerHTML = isOn ? `${uiIcon('mic-off')} ${t('Wyłącz mikrofon', 'Turn off microphone')}` : `${uiIcon('mic')} ${t('Włącz mikrofon', 'Turn on microphone')}`;
     setBtn.style.background = isOn ? 'var(--red)' : 'var(--accent)';
     setBtn.style.color = isOn ? '#ffffff' : '#120e0a';
   }
@@ -6801,6 +6896,11 @@ async function initApp() {
     state.maxDisplayedFret, state.maxDisplayedFret, state.maxDisplayedFret,
     state.maxDisplayedFret, state.maxDisplayedFret, state.maxDisplayedFret
   ];
+  state.chordMaskLeft = [0, 0, 0, 0, 0, 0];
+  state.chordMaskRight = [
+    state.maxDisplayedFret, state.maxDisplayedFret, state.maxDisplayedFret,
+    state.maxDisplayedFret, state.maxDisplayedFret, state.maxDisplayedFret
+  ];
   buildMidiKeyboardUI();
   refreshAudioDevices(false);
   setupFretboardDragScroll();
@@ -6810,6 +6910,7 @@ async function initApp() {
       applyUiScale(true);
     }, 60);
   });
+  syncNavigationChrome();
   await renderAll();
   updateUiScaleControls();
 }
@@ -6960,6 +7061,7 @@ function setMaxFrets(n) {
   const oldMax = state.maxDisplayedFret || 22;
   state.maxDisplayedFret = n;
   state.maskRight = state.maskRight.map(v => (v >= oldMax) ? n : Math.min(n, v));
+  state.chordMaskRight = (state.chordMaskRight || [24,24,24,24,24,24]).map(v => (v >= oldMax) ? n : Math.min(n, v));
   saveSettings();
   renderTuningModalControls();
   drawFretboard();
@@ -6982,7 +7084,7 @@ function buildFretboardZoomControlsHtml() {
               onclick="toggleFretboardFitWidth()" title="Rozciągnij gryf na pełną szerokość dużego ekranu (Full Screen)">↔ Pełna szer.</button>
       <button class="chip-btn ${state.lockUnmarkedNotes?'active':''}" style="padding:2px 8px;font-size:11px;"
               onclick="setLockUnmarkedNotes(!state.lockUnmarkedNotes)" title="Zablokuj klikanie niezaznaczonych dźwięków na gryfie">
-        🔒 Blokuj niezaznaczone: ${state.lockUnmarkedNotes ? 'Wł.' : 'Wył.'}
+        ${uiIcon('lock')} Blokuj niezaznaczone: ${state.lockUnmarkedNotes ? 'Wł.' : 'Wył.'}
       </button>
     </div>`;
 }
@@ -7197,57 +7299,102 @@ function renderFretboardToolbarForActiveTab() {
   const octCtrl = buildOctaveHighlightControlsHtml(false);
 
   if (state.subtab === 'scale') {
-    const isRec = !!state.scaleRecognitionOn;
-    bar.innerHTML = `
-      <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
-        <strong style="color:var(--text);font-size:14px;">🎵 Skala: ${state.fretboardData.scaleFullName}</strong>
-        <button class="chip-btn ${isRec?'active':''}" style="padding:5px 12px;font-size:12px;"
-                onclick="state.scaleRecognitionOn=!state.scaleRecognitionOn;renderFretboardToolbarForActiveTab();drawFretboard()">
-          🎯 Tryb rozpoznawania na gryfie
-        </button>
-        ${octCtrl}
-        ${isRec ? `
-          <button class="chip-btn" style="padding:3px 8px;font-size:11px;" onclick="simulateDetectedNote(64)">Symuluj E 4</button>
-          <button class="chip-btn" style="padding:3px 8px;font-size:11px;" onclick="simulateDetectedNote(57)">Symuluj A 3</button>
-        ` : ''}
-      </div>
-      <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
-        ${zoomCtrl}
-        <span>Aktywne progi:</span>
-        <input type="number" id="maskMinFret" value="${(state.maskLeft && state.maskLeft[0] !== undefined) ? state.maskLeft[0] : 0}" min="0" max="24" style="width:48px;padding:3px 5px;" onchange="applyFretRangeMask()">
-        <span>–</span>
-        <input type="number" id="maskMaxFret" value="${(state.maskRight && state.maskRight[0] !== undefined) ? state.maskRight[0] : state.maxDisplayedFret}" min="0" max="24" style="width:48px;padding:3px 5px;" onchange="applyFretRangeMask()">
-        <button class="chip-btn" style="padding:3px 8px;font-size:11px;" onclick="resetFretMask()">Odmaskuj wszystko</button>
-      </div>`;
+    const scMode = state.scaleViewMode || 'explore';
+    if (scMode === 'from_chord') {
+      const chSym = (state.searchData && state.searchData.chordSymbol) ? state.searchData.chordSymbol : state.chordId;
+      bar.innerHTML = `
+        <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+          <strong style="color:var(--text);font-size:14px;">${uiIcon('search')} Skale pasujące do akordu: <span style="color:var(--accent);">${chSym}</span></strong>
+          ${octCtrl}
+        </div>
+        <div style="display:flex;gap:12px;align-items:center;font-size:12px;flex-wrap:wrap;">
+          ${zoomCtrl}
+          <span><b style="color:#4ade80">●</b> Składnik akordu</span>
+          <span><b style="color:#eab308">●</b> Napięcie</span>
+          <span><b style="color:#ef4444">●</b> Do unikania</span>
+        </div>`;
+    } else if (scMode === 'detect') {
+      bar.innerHTML = `
+        <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+          <strong style="color:var(--text);font-size:14px;">${uiIcon('mic')} Wykrywanie skali na żywo</strong>
+          ${octCtrl}
+        </div>
+        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+          ${zoomCtrl}
+        </div>`;
+    } else {
+      const isRec = !!state.scaleRecognitionOn;
+      bar.innerHTML = `
+        <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+          <strong style="color:var(--text);font-size:14px;">${uiIcon('music')} Skala: ${state.fretboardData.scaleFullName}</strong>
+          <button class="chip-btn ${isRec?'active':''}" style="padding:5px 12px;font-size:12px;"
+                  onclick="state.scaleRecognitionOn=!state.scaleRecognitionOn;renderFretboardToolbarForActiveTab();drawFretboard()">
+            ${uiIcon('target')} Tryb rozpoznawania na gryfie
+          </button>
+          ${octCtrl}
+          ${isRec ? `
+            <button class="chip-btn" style="padding:3px 8px;font-size:11px;" onclick="simulateDetectedNote(64)">Symuluj E 4</button>
+            <button class="chip-btn" style="padding:3px 8px;font-size:11px;" onclick="simulateDetectedNote(57)">Symuluj A 3</button>
+          ` : ''}
+        </div>
+        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+          ${zoomCtrl}
+          <span>Aktywne progi:</span>
+          <input type="number" id="maskMinFret" value="${(state.maskLeft && state.maskLeft[0] !== undefined) ? state.maskLeft[0] : 0}" min="0" max="24" style="width:48px;padding:3px 5px;" onchange="applyFretRangeMask()">
+          <span>–</span>
+          <input type="number" id="maskMaxFret" value="${(state.maskRight && state.maskRight[0] !== undefined) ? state.maskRight[0] : state.maxDisplayedFret}" min="0" max="24" style="width:48px;padding:3px 5px;" onchange="applyFretRangeMask()">
+          <button class="chip-btn" style="padding:3px 8px;font-size:11px;" onclick="resetFretMask()">Odmaskuj wszystko</button>
+        </div>`;
+    }
   } else if (state.subtab === 'chord') {
-    const activeV = (state.chordVoicingsList && state.chordVoicingsList[state.selectedChordVoicingIdx]) || null;
-    const vTitle = activeV ? `${activeV.symbol} (${activeV.info})` : state.chordId;
-    const capoFret = Math.max(0, Math.min(12, parseInt(state.chordCapoFret || 0, 10) || 0));
-    bar.innerHTML = `
-      <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
-        <strong style="color:var(--text);font-size:14px;">🎸 Wybrany chwyt na gryfie: <span style="color:var(--accent);">${vTitle}</span></strong>
-        ${capoFret > 0 ? `
-          <span style="display:inline-flex;align-items:center;gap:6px;background:rgba(243,146,55,0.16);border:1px solid var(--accent);color:var(--accent);border-radius:7px;padding:3px 9px;font-size:12px;font-weight:700;">
-            🔒 Kapodaster: próg ${capoFret}
-            <button type="button" style="background:none;border:none;color:var(--accent);cursor:pointer;font-weight:800;padding:0 2px;"
-                    title="Zdejmij kapodaster" onclick="setChordCapoFret(0)">✕</button>
-          </span>` : ''}
-        <button class="chip-btn ${state.chordShowScaleOnFretboard?'active':''}" style="padding:5px 12px;font-size:12px;"
-                onclick="state.chordShowScaleOnFretboard=!state.chordShowScaleOnFretboard;renderFretboardToolbarForActiveTab();drawFretboard()">
-          🎵 Pokaż skalę w tle (${state.fretboardData.scaleFullName})
-        </button>
-        ${octCtrl}
-      </div>
-      <div style="display:flex;gap:10px;align-items:center;font-size:12px;flex-wrap:wrap;">
-        ${zoomCtrl}
-        <button class="chip-btn ${state.labelType==='notes'?'active':''}" style="padding:3px 8px;font-size:11px;"
-                onclick="setFretboardLabelType('notes')">Nuty</button>
-        <button class="chip-btn ${state.labelType==='intervals'?'active':''}" style="padding:3px 8px;font-size:11px;"
-                onclick="setFretboardLabelType('intervals')">Interwały</button>
-        <span><b style="color:#b85014">●</b> Pryma akordu</span>
-        <span><b style="color:#4ade80">●</b> Składnik chwytu</span>
-        <span><b style="color:#38bdf8">●</b> Tapping (T)</span>
-      </div>`;
+    if (state.chordViewMode === 'from_scale') {
+      const scName = (state.searchData && state.searchData.scaleFullName) ? state.searchData.scaleFullName : state.fretboardData.scaleFullName;
+      bar.innerHTML = `
+        <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+          <strong style="color:var(--text);font-size:14px;">${uiIcon('search')} Akordy w skali: <span style="color:var(--accent);">${scName}</span></strong>
+          ${octCtrl}
+        </div>
+        <div style="display:flex;gap:12px;align-items:center;font-size:12px;flex-wrap:wrap;">
+          ${zoomCtrl}
+          <span><b style="color:#4ade80">●</b> Składnik wybranego akordu</span>
+        </div>`;
+    } else {
+      const activeV = (state.chordVoicingsList && state.chordVoicingsList[state.selectedChordVoicingIdx]) || null;
+      const vTitle = activeV ? `${activeV.symbol} (${activeV.info})` : state.chordId;
+      const capoFret = Math.max(0, Math.min(12, parseInt(state.chordCapoFret || 0, 10) || 0));
+      const cmMin = (state.chordMaskLeft && state.chordMaskLeft[0] !== undefined) ? state.chordMaskLeft[0] : 0;
+      const cmMax = (state.chordMaskRight && state.chordMaskRight[0] !== undefined) ? state.chordMaskRight[0] : state.maxDisplayedFret;
+      bar.innerHTML = `
+        <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+          <strong style="color:var(--text);font-size:14px;">${uiIcon('guitar')} Wybrany chwyt na gryfie: <span style="color:var(--accent);">${vTitle}</span></strong>
+          ${capoFret > 0 ? `
+            <span style="display:inline-flex;align-items:center;gap:6px;background:rgba(243,146,55,0.16);border:1px solid var(--accent);color:var(--accent);border-radius:7px;padding:3px 9px;font-size:12px;font-weight:700;">
+              ${uiIcon('lock')} Kapodaster: próg ${capoFret}
+              <button type="button" style="background:none;border:none;color:var(--accent);cursor:pointer;font-weight:800;padding:0 2px;"
+                      title="Zdejmij kapodaster" onclick="setChordCapoFret(0)">✕</button>
+            </span>` : ''}
+          <button class="chip-btn ${state.chordShowScaleOnFretboard?'active':''}" style="padding:5px 12px;font-size:12px;"
+                  onclick="state.chordShowScaleOnFretboard=!state.chordShowScaleOnFretboard;renderFretboardToolbarForActiveTab();drawFretboard()">
+            ${uiIcon('music')} Pokaż skalę w tle (${state.fretboardData.scaleFullName})
+          </button>
+          ${octCtrl}
+        </div>
+        <div style="display:flex;gap:8px;align-items:center;font-size:12px;flex-wrap:wrap;">
+          ${zoomCtrl}
+          <span>Obszar gryfu:</span>
+          <input type="number" id="maskMinFret" value="${cmMin}" min="0" max="24" style="width:46px;padding:3px 5px;" onchange="applyFretRangeMask()">
+          <span>–</span>
+          <input type="number" id="maskMaxFret" value="${cmMax}" min="0" max="24" style="width:46px;padding:3px 5px;" onchange="applyFretRangeMask()">
+          <button class="chip-btn" style="padding:3px 8px;font-size:11px;" onclick="resetFretMask()">Cały gryf</button>
+          <button class="chip-btn ${state.labelType==='notes'?'active':''}" style="padding:3px 8px;font-size:11px;"
+                  onclick="setFretboardLabelType('notes')">Nuty</button>
+          <button class="chip-btn ${state.labelType==='intervals'?'active':''}" style="padding:3px 8px;font-size:11px;"
+                  onclick="setFretboardLabelType('intervals')">Interwały</button>
+          <span><b style="color:#b85014">●</b> Pryma akordu</span>
+          <span><b style="color:#4ade80">●</b> Składnik chwytu</span>
+          <span><b style="color:#38bdf8">●</b> Tapping (T)</span>
+        </div>`;
+    }
   } else if (state.subtab === 'harmonics') {
     bar.innerHTML = `
       <div>
@@ -7255,18 +7402,6 @@ function renderFretboardToolbarForActiveTab() {
         <span style="margin-left:10px;">Wszystkie flażolety naturalne na Twoich strunach. Dotknij rombu lub wiersza poniżej, aby usłyszeć.</span>
       </div>
       ${zoomCtrl}`;
-  } else if (state.subtab === 'search') {
-    bar.innerHTML = `
-      <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
-        <strong style="color:var(--text);font-size:14px;">Gryf Ról Harmonicznych (Szukaj: Akord ↔ Skale)</strong>
-        ${octCtrl}
-      </div>
-      <div style="display:flex;gap:14px;align-items:center;font-size:12px;flex-wrap:wrap;">
-        ${zoomCtrl}
-        <span><b style="color:#4ade80">●</b> Składnik akordu</span>
-        <span><b style="color:#eab308">●</b> Napięcie</span>
-        <span><b style="color:#ef4444">●</b> Do unikania</span>
-      </div>`;
   } else if (state.subtab === 'arpeggio' || state.subtab === 'sweep') {
     const isSweepTab = (state.subtab === 'sweep');
     const isSweepTrans = isSweepTab && (state.sweepViewMode === 'transition');
@@ -7284,8 +7419,8 @@ function renderFretboardToolbarForActiveTab() {
       `Od prymy (${state.arpOctaves} okt.)`
     ];
     const arpTitle = isSweepTrans
-      ? '⚡ Sweep Picking'
-      : (isSweepTab ? `⚡ Sweep (${state.arpSweepStrings} str.): ${arpSym}` : `Arpeggio: ${arpSym}`);
+      ? '' + uiIcon('bolt') + ' Sweep Picking'
+      : (isSweepTab ? `${uiIcon('bolt')} Sweep (${state.arpSweepStrings} str.): ${arpSym}` : `Arpeggio: ${arpSym}`);
     const subBadge = curSeg
       ? `<span style="background:rgba(243,146,55,0.14);border:1px solid rgba(243,146,55,0.42);color:var(--accent);border-radius:6px;padding:1px 7px;font-size:11.5px;font-weight:700;">${curSeg.symbol} (${curSeg.roman})</span>`
       : (isSweepTab ? '' : `<span style="color:var(--text-muted);font-size:12px;">${patNames[state.arpPattern] || 'Arpeggio'}</span>`);
@@ -7298,7 +7433,7 @@ function renderFretboardToolbarForActiveTab() {
         ${subBadge}
         <button class="chip-btn ${state.arpShowScaleOnFretboard?'active':''}" style="padding:4px 10px;font-size:11.5px;"
                 onclick="state.arpShowScaleOnFretboard=!state.arpShowScaleOnFretboard;saveSettings();renderFretboardToolbarForActiveTab();drawFretboard()">
-          🎵 Pokaż skalę w tle (${arpScaleName})
+          ${uiIcon('music')} Pokaż skalę w tle (${arpScaleName})
         </button>
         ${octCtrl}
       </div>
@@ -7348,16 +7483,43 @@ function simulateDetectedNote(midi) {
   updateGuitarToKeyboardSync();
 }
 
+function getActiveMaskArrays() {
+  if (state.mainView === 'practice' && state.subtab === 'chord') {
+    return { left: state.chordMaskLeft, right: state.chordMaskRight, isChord: true };
+  }
+  return { left: state.maskLeft, right: state.maskRight, isChord: false };
+}
+
+function isChordFretMaskActive() {
+  const nStr = getActiveStringCount();
+  const maxF = state.maxDisplayedFret || 24;
+  for (let s = 0; s < nStr; s++) {
+    const l = (state.chordMaskLeft && state.chordMaskLeft[s] !== undefined) ? state.chordMaskLeft[s] : 0;
+    const r = (state.chordMaskRight && state.chordMaskRight[s] !== undefined) ? state.chordMaskRight[s] : maxF;
+    if (l > 0 || r < maxF) return true;
+  }
+  return false;
+}
+
 function isCellMasked(s, f) {
-  const minF = (state.maskLeft && state.maskLeft[s] !== undefined) ? state.maskLeft[s] : 0;
-  const maxF = (state.maskRight && state.maskRight[s] !== undefined) ? state.maskRight[s] : state.maxDisplayedFret;
-  return f < minF || f > maxF || state.maskedCells.has(`${s}:${f}`);
+  const { left, right, isChord } = getActiveMaskArrays();
+  const minF = (left && left[s] !== undefined) ? left[s] : 0;
+  const maxF = (right && right[s] !== undefined) ? right[s] : state.maxDisplayedFret;
+  return f < minF || f > maxF || (!isChord && state.maskedCells.has(`${s}:${f}`));
 }
 
 function applyFretRangeMask() {
   const minF = Math.max(0, Math.min(24, parseInt(document.getElementById('maskMinFret').value || '0', 10)));
   const maxF = Math.max(minF, Math.min(24, parseInt(document.getElementById('maskMaxFret').value || String(state.maxDisplayedFret || 24), 10)));
   const nMask = Math.max(6, getActiveStringCount());
+  if (state.mainView === 'practice' && state.subtab === 'chord') {
+    state.chordMaskLeft = new Array(nMask).fill(minF);
+    state.chordMaskRight = new Array(nMask).fill(maxF);
+    state.selectedChordVoicingIdx = 0;
+    drawFretboard();
+    renderStageAndInspector();
+    return;
+  }
   state.maskLeft = new Array(nMask).fill(minF);
   state.maskRight = new Array(nMask).fill(maxF);
   state.maskedCells.clear();
@@ -7371,6 +7533,14 @@ function resetFretMask() {
   if (minIn) minIn.value = 0;
   if (maxIn) maxIn.value = maxF;
   const nMask = Math.max(6, getActiveStringCount());
+  if (state.mainView === 'practice' && state.subtab === 'chord') {
+    state.chordMaskLeft = new Array(nMask).fill(0);
+    state.chordMaskRight = new Array(nMask).fill(maxF);
+    state.selectedChordVoicingIdx = 0;
+    drawFretboard();
+    renderStageAndInspector();
+    return;
+  }
   state.maskLeft = new Array(nMask).fill(0);
   state.maskRight = new Array(nMask).fill(maxF);
   state.maskedCells.clear();
@@ -7412,11 +7582,14 @@ function drawFretboard(skipStudioRefresh = false) {
   if (!host || !state.fretboardData) return;
 
   const isHarmonicsTab = (state.mainView === 'practice' && state.subtab === 'harmonics');
-  const isSearchTab = (state.mainView === 'practice' && state.subtab === 'search');
-  const isChordTab = (state.mainView === 'practice' && state.subtab === 'chord');
+  const isDetectScaleView = (state.mainView === 'practice' && state.subtab === 'scale' && state.scaleViewMode === 'detect');
+  const isChordToScaleView = (state.mainView === 'practice' && state.subtab === 'scale' && state.scaleViewMode === 'from_chord');
+  const isScaleToChordView = (state.mainView === 'practice' && state.subtab === 'chord' && state.chordViewMode === 'from_scale');
+  const isSearchTab = (isChordToScaleView || isScaleToChordView);
+  const isChordTab = (state.mainView === 'practice' && state.subtab === 'chord' && state.chordViewMode !== 'from_scale');
   const isSweepTab = (state.mainView === 'practice' && state.subtab === 'sweep');
   const isArpeggioTab = (state.mainView === 'practice' && (state.subtab === 'arpeggio' || state.subtab === 'sweep'));
-  const showOctavesOnFb = !!state.scaleOctaveHighlight && !isHarmonicsTab;
+  const showOctavesOnFb = !!state.scaleOctaveHighlight && !isHarmonicsTab && !isDetectScaleView;
   const activeChordVoicing = isChordTab && state.chordVoicingsList && state.chordVoicingsList.length > 0
     ? (state.chordVoicingsList[state.selectedChordVoicingIdx] || state.chordVoicingsList[0])
     : null;
@@ -7430,7 +7603,7 @@ function drawFretboard(skipStudioRefresh = false) {
   const availW = (wrap && wrap.clientWidth > 100) ? (wrap.clientWidth - 6) : 1280;
   const zoomFactor = 1.0 + (state.fretboardZoom || 0) * 0.09;
   const isFhdMode = (state.resolvedUiProfile === 'fhd');
-  const hasMaskRail = (state.subtab === 'scale' || state.subtab === 'exercise');
+  const hasMaskRail = ((state.subtab === 'scale' && (state.scaleViewMode || 'explore') === 'explore') || state.subtab === 'exercise' || isChordTab);
   const minBaseW = isHarmonicsTab ? 1080 : (isFhdMode ? 1160 : 1260);
   const minBaseH = isHarmonicsTab ? (isFhdMode ? 300 : 316) : (isArpeggioTab ? (isFhdMode ? 286 : 308) : (isFhdMode ? 332 : 356));
   const baseW = state.fretboardFitWidth ? Math.max(minBaseW, availW) : minBaseW;
@@ -7788,8 +7961,8 @@ function drawFretboard(skipStudioRefresh = false) {
     }
   }
   if (isSearchTab && state.searchData) {
-    if (state.searchDir === 'chord_to_scale') {
-      if (state.selectedSearchScaleIdx >= 0 && state.searchData.matches[state.selectedSearchScaleIdx]) {
+    if (isChordToScaleView) {
+      if (state.selectedSearchScaleIdx >= 0 && state.searchData.matches && state.searchData.matches[state.selectedSearchScaleIdx]) {
         const m = state.searchData.matches[state.selectedSearchScaleIdx];
         searchChordSet = new Set(m.chordPcs);
         searchTensionSet = new Set(m.tensionPcs);
@@ -7799,7 +7972,7 @@ function drawFretboard(skipStudioRefresh = false) {
         searchTensionSet = new Set();
         searchAvoidSet = new Set();
       }
-    } else if (state.searchDir === 'scale_to_chord') {
+    } else if (isScaleToChordView) {
       if (state.selectedSearchChordIdx >= 0 && state.searchData.chords && state.searchData.chords[state.selectedSearchChordIdx]) {
         searchChordSet = new Set(state.searchData.chords[state.selectedSearchChordIdx].chordPcs);
         searchTensionSet = new Set();
@@ -7812,17 +7985,20 @@ function drawFretboard(skipStudioRefresh = false) {
   const activeMidisSet = (recMidisForFret.length > 0)
     ? new Set(recMidisForFret.map(m => Math.round(m)))
     : null;
+  const detectPcsSet = isDetectScaleView
+    ? new Set(Array.isArray(state.detectScalePcs) ? state.detectScalePcs : [])
+    : null;
 
-  // Zestaw 7 dźwięków wybranej (lub aktualnie przeciąganej szablonem!) tonacji z Koła Kwintowego dla zakładki Akordy
-  let cofFretKeyRootPc = state.chordScaleRootPc;
+  // Zestaw 7 dźwięków wybranej (lub aktualnie przeciąganej szablonem!) tonacji z Koła Kwintowego dla zakładki Akordy lub podglądu w Skali
+  const cofCtx = getCofContext();
+  let cofFretKeyRootPc = cofCtx.rootPc;
   let cofFretKeySet = null;
   let cofFretTriadSet = null;
-  if (isChordTab && (state.chordShowScaleOnFretboard || (typeof cofDrag !== 'undefined' && cofDrag.isTemplateDrag) || state.cofHighlightPc !== null)) {
-    const dragging = (typeof cofDrag !== 'undefined' && cofDrag.isTemplateDrag);
-    const isMinKey = dragging
-      ? !!cofDrag.previewIsMinor
-      : (state.chordScaleId === 'natural_minor' || state.chordScaleId === 'minor');
-    cofFretKeyRootPc = dragging ? cofDrag.previewRootPc : state.chordScaleRootPc;
+  const cofDraggingNow = (typeof cofDrag !== 'undefined' && cofDrag.isTemplateDrag);
+  if ((isChordTab && (state.chordShowScaleOnFretboard || cofDraggingNow || state.cofHighlightPc !== null)) ||
+      (state.subtab === 'scale' && (cofDraggingNow || state.cofHighlightPc !== null))) {
+    const isMinKey = cofDraggingNow ? !!cofDrag.previewIsMinor : cofCtx.isMinor;
+    cofFretKeyRootPc = cofDraggingNow ? cofDrag.previewRootPc : cofCtx.rootPc;
     const scaleOffsets = isMinKey ? [0, 2, 3, 5, 7, 8, 10] : [0, 2, 4, 5, 7, 9, 11];
     const triadOffsets = isMinKey ? [0, 3, 7] : [0, 4, 7];
     cofFretKeySet = new Set(scaleOffsets.map(o => (cofFretKeyRootPc + o) % 12));
@@ -7879,7 +8055,7 @@ function drawFretboard(skipStudioRefresh = false) {
       const vRootPc = (activeChordVoicing && activeChordVoicing.rootPc !== undefined) ? activeChordVoicing.rootPc : state.rootPc;
 
       if (f === activeChordCapo && vFret === -1) {
-        // Wyciszona struna (✕) w wybranym chwycie akordu (przy siodełku lub tuż przed kapodastrem)
+        // Wyciszona struna () w wybranym chwycie akordu (przy siodełku lub tuż przed kapodastrem)
         const muteX = (activeChordCapo > 0)
           ? (leftNutX + (activeChordCapo - 0.84) * fretW)
           : (cx * 0.55);
@@ -7999,7 +8175,7 @@ function drawFretboard(skipStudioRefresh = false) {
       const inTension = searchTensionSet && searchTensionSet.has(pc);
       const inAvoid = searchAvoidSet && searchAvoidSet.has(pc);
 
-      if (state.selectedSearchScaleIdx >= 0) {
+      if (isChordToScaleView && state.selectedSearchScaleIdx >= 0) {
         if (inChord) {
           shouldDrawCircle = true;
           fillAttr = 'url(#chordRoleGrad)';
@@ -8018,15 +8194,59 @@ function drawFretboard(skipStudioRefresh = false) {
         }
       } else if (inChord) {
         shouldDrawCircle = true;
-        if (pc === state.rootPc) {
+        if (isScaleToChordView) {
+          fillAttr = 'url(#chordRoleGrad)';
+          strokeAttr = '#4ade80';
+          textColor = '#08170e';
+        } else if (pc === state.rootPc) {
           fillAttr = 'url(#rootGrad)';
           strokeAttr = '#d97724';
           textColor = '#fff5eb';
         }
       }
+    } else if (isDetectScaleView) {
+      const micHit = (typeof micStream !== 'undefined' && micStream && activeMidisSet && activeMidisSet.has(cell.midi));
+      const clickHit = (detectPcsSet && detectPcsSet.has(pc));
+      if (micHit || clickHit) {
+        shouldDrawCircle = true;
+        fillAttr = 'url(#chordRoleGrad)';
+        strokeAttr = '#4ade80';
+        textColor = '#08170e';
+      }
     } else {
-      shouldDrawCircle = (cell.inPosition && degHighlightAllowed) || isDetected || (isSameNoteDegree && (cell.inPosition || state.detectedMidi !== null));
-      if (isPrimaryDetected || (isDetected && cell.inPosition && degHighlightAllowed)) {
+      const cofOverrideHighlight = (state.subtab === 'scale' && state.cofHighlightPc !== null && pc === state.cofHighlightPc);
+      const cofTriadPreviewHit = (state.subtab === 'scale' && state.cofPreviewTriadPcs && state.cofPreviewTriadPcs.has(pc));
+      const cofPreviewActive = (state.subtab === 'scale' && cofDraggingNow && cofFretKeySet);
+      if (cofPreviewActive) {
+        shouldDrawCircle = cofFretKeySet.has(pc);
+        if (pc === cofFretKeyRootPc) {
+          fillAttr = 'url(#rootGrad)';
+          strokeAttr = '#d97724';
+          textColor = '#fff5eb';
+        } else if (cofFretTriadSet && cofFretTriadSet.has(pc)) {
+          fillAttr = 'url(#scaleNoteGrad)';
+          strokeAttr = '#f39237';
+          textColor = '#f8f5f0';
+        } else {
+          customNodeOpacity = '0.55';
+        }
+      } else {
+        shouldDrawCircle = cofOverrideHighlight || cofTriadPreviewHit || (cell.inPosition && degHighlightAllowed) || isDetected || (isSameNoteDegree && (cell.inPosition || state.detectedMidi !== null));
+        if (cofOverrideHighlight) {
+          fillAttr = '#0284c7';
+          strokeAttr = '#7dd3fc';
+          textColor = '#ffffff';
+        } else if (cofTriadPreviewHit) {
+          if (pc === state.cofPreviewTriadRootPc) {
+            fillAttr = '#0369a1';
+            strokeAttr = '#fbbf24';
+            textColor = '#ffffff';
+          } else {
+            fillAttr = '#0284c7';
+            strokeAttr = '#7dd3fc';
+            textColor = '#ffffff';
+          }
+        } else if (isPrimaryDetected || (isDetected && cell.inPosition && degHighlightAllowed)) {
         fillAttr = 'url(#chordRoleGrad)';
         strokeAttr = '#bbf7d0';
         textColor = '#05140b';
@@ -8055,13 +8275,15 @@ function drawFretboard(skipStudioRefresh = false) {
         strokeAttr = '#d97724';
         textColor = '#fff5eb';
       }
+      }
     }
 
     if (!shouldDrawCircle) {
       if (f === 0) {
         // Pusta struna poza aktywną skalą: elegancki ciemny okrąg z obwódką po lewej stronie siodełka
-        svg += `<g class="fb-node" opacity="${nodeOpacity}" style="cursor:${state.lockUnmarkedNotes ? 'default' : 'pointer'}"
-                   ${state.lockUnmarkedNotes ? '' : `onmousedown="onFretCellMouseDown(event, ${s}, ${f})"`}>`;
+        const lockZero = state.lockUnmarkedNotes && !isDetectScaleView;
+        svg += `<g class="fb-node" opacity="${nodeOpacity}" style="cursor:${lockZero ? 'default' : 'pointer'}"
+                   ${lockZero ? '' : `onmousedown="onFretCellMouseDown(event, ${s}, ${f})"`}>`;
         svg += `<circle cx="${cx}" cy="${cy}" r="${radius * 0.92}" fill="#14100d" stroke="#52463b" stroke-width="1.4"/>`;
         svg += `<text x="${cx}" y="${cy + 4}" fill="#d6cec2" font-family="Segoe UI, system-ui, sans-serif" font-size="11.5" font-weight="700" text-anchor="middle">${cell.note}</text>`;
         svg += `</g>`;
@@ -8069,7 +8291,7 @@ function drawFretboard(skipStudioRefresh = false) {
         // Subtelny „duch” nazwy dźwięku chromatycznego na strunie w tle
         svg += `<g opacity="${masked ? '0.18' : '1.0'}" pointer-events="none">`;
         svg += `<rect x="${cx - 10}" y="${cy - 6}" width="20" height="12" rx="6" fill="#14100d"/>`;
-        svg += `<text x="${cx}" y="${cy + 3.5}" fill="#3d342c" font-family="Segoe UI, system-ui, sans-serif" font-size="9.5" font-weight="600" text-anchor="middle">${cell.note}</text>`;
+        svg += `<text x="${cx}" y="${cy + 3.5}" fill="${isDetectScaleView ? '#6e5f52' : '#3d342c'}" font-family="Segoe UI, system-ui, sans-serif" font-size="9.5" font-weight="600" text-anchor="middle">${cell.note}</text>`;
         svg += `</g>`;
       }
       continue;
@@ -8145,9 +8367,11 @@ function drawFretboard(skipStudioRefresh = false) {
   }
 
   // =========================================================================
-  // MASKOWNICA ZE SCHODKAMI (6 strun w obie strony + uchwyt ponad gryfem!)
+  // MASKOWNICA ZE SCHODKAMI (6 strun w obie strony + uchwyt ponad/pod gryfem!)
   // =========================================================================
-  if (state.subtab === 'scale' || state.subtab === 'exercise') {
+  if (hasMaskRail) {
+    const { left: curMaskLeft, right: curMaskRight } = getActiveMaskArrays();
+    const railLabel = isChordTab ? '◄ Obszar akordu ►' : '◄ Maskowanie ►';
     const leftEdgeX = (fretVal) => (fretVal <= 0) ? 6 : (leftNutX + (fretVal - 1) * fretW);
     const rightEdgeX = (fretVal) => (fretVal >= maxFret) ? (leftNutX + boardW) : (leftNutX + fretVal * fretW);
 
@@ -8160,7 +8384,7 @@ function drawFretboard(skipStudioRefresh = false) {
     let leftLinePts = '';
     for (let row = 0; row < nStrings; row++) {
       const s = maskLastRow - row;
-      const lx = leftEdgeX(state.maskLeft[s]);
+      const lx = leftEdgeX(curMaskLeft[s]);
       const y1 = bandTop(row);
       const y2 = bandBot(row);
       leftPoly += `${lx},${y1} ${lx},${y2} `;
@@ -8176,7 +8400,7 @@ function drawFretboard(skipStudioRefresh = false) {
     let rightLinePts = '';
     for (let row = 0; row < nStrings; row++) {
       const s = maskLastRow - row;
-      const rx = rightEdgeX(state.maskRight[s]);
+      const rx = rightEdgeX(curMaskRight[s]);
       const y1 = bandTop(row);
       const y2 = bandBot(row);
       rightPoly += `${rx},${y1} ${rx},${y2} `;
@@ -8187,8 +8411,8 @@ function drawFretboard(skipStudioRefresh = false) {
     svg += `<polyline points="${rightLinePts}" fill="none" stroke="#f39237" stroke-width="2.6" pointer-events="none"/>`;
 
     // 3. Szyna suwaka pod gryfem
-    const botLeftX = leftEdgeX(state.maskLeft[0]);
-    const botRightX = rightEdgeX(state.maskRight[0]);
+    const botLeftX = leftEdgeX(curMaskLeft[0]);
+    const botRightX = rightEdgeX(curMaskRight[0]);
     const botLeftThumbX = Math.max(42, Math.min(W - 42, botLeftX));
     const botRightThumbX = Math.max(42, Math.min(W - 42, botRightX));
     const railLeft = 6;
@@ -8204,19 +8428,19 @@ function drawFretboard(skipStudioRefresh = false) {
       <line x1="${botLeftX}" y1="${bandBot(maskLastRow)}" x2="${botLeftX}" y2="${botRailY}" stroke="#f39237" stroke-width="2" stroke-dasharray="2,2" pointer-events="none"/>
       <line x1="${botRightX}" y1="${bandBot(maskLastRow)}" x2="${botRightX}" y2="${botRailY}" stroke="#f39237" stroke-width="2" stroke-dasharray="2,2" pointer-events="none"/>
       <g style="cursor:ew-resize" onmousedown="startMaskCurtainDrag(event, 'left', 'shift', -1)">
-        <rect x="${botLeftThumbX - 40}" y="${botRailY - 9}" width="80" height="18" rx="5" fill="#f39237" stroke="#14100d" stroke-width="1.5"/>
-        <text x="${botLeftThumbX}" y="${botRailY + 3.5}" fill="#14100d" font-size="9.5" font-weight="800" text-anchor="middle">◄ Maskowanie ►</text>
+        <rect x="${botLeftThumbX - 42}" y="${botRailY - 9}" width="84" height="18" rx="5" fill="#f39237" stroke="#14100d" stroke-width="1.5"/>
+        <text x="${botLeftThumbX}" y="${botRailY + 3.5}" fill="#14100d" font-size="9" font-weight="800" text-anchor="middle">${railLabel}</text>
       </g>
       <g style="cursor:ew-resize" onmousedown="startMaskCurtainDrag(event, 'right', 'shift', -1)">
-        <rect x="${botRightThumbX - 40}" y="${botRailY - 9}" width="80" height="18" rx="5" fill="#f39237" stroke="#14100d" stroke-width="1.5"/>
-        <text x="${botRightThumbX}" y="${botRailY + 3.5}" fill="#14100d" font-size="9.5" font-weight="800" text-anchor="middle">◄ Maskowanie ►</text>
+        <rect x="${botRightThumbX - 42}" y="${botRailY - 9}" width="84" height="18" rx="5" fill="#f39237" stroke="#14100d" stroke-width="1.5"/>
+        <text x="${botRightThumbX}" y="${botRailY + 3.5}" fill="#14100d" font-size="9" font-weight="800" text-anchor="middle">${railLabel}</text>
       </g>`;
 
     for (let row = 0; row < nStrings; row++) {
       const s = maskLastRow - row;
       const cy = topPad + row * stringH;
-      const lx = leftEdgeX(state.maskLeft[s]);
-      const rx = rightEdgeX(state.maskRight[s]);
+      const lx = leftEdgeX(curMaskLeft[s]);
+      const rx = rightEdgeX(curMaskRight[s]);
       svg += `
         <g style="cursor:ew-resize" onmousedown="startMaskCurtainDrag(event, 'left', 'string', ${s})">
           <rect x="${lx - 9}" y="${cy - stringH*0.48}" width="18" height="${stringH*0.96}" fill="transparent"/>
@@ -8247,31 +8471,33 @@ function computeMaskFretFromEvent(e) {
 function startMaskCurtainDrag(e, side, mode, sIdx) {
   e.preventDefault();
   e.stopPropagation();
+  const { left, right } = getActiveMaskArrays();
   const startFret = computeMaskFretFromEvent(e);
   state.activeMaskDrag = {
     side,
     mode,
     sIdx,
     startFret,
-    initialLeft: state.maskLeft.slice(),
-    initialRight: state.maskRight.slice()
+    initialLeft: left.slice(),
+    initialRight: right.slice()
   };
 }
 
 function onMaskRailTrackMouseDown(e, mode) {
   e.preventDefault();
   e.stopPropagation();
+  const { left, right } = getActiveMaskArrays();
   const clickedFret = computeMaskFretFromEvent(e);
-  const avgLeft = state.maskLeft.reduce((a, b) => a + b, 0) / 6;
-  const avgRight = state.maskRight.reduce((a, b) => a + b, 0) / 6;
+  const avgLeft = left.reduce((a, b) => a + b, 0) / 6;
+  const avgRight = right.reduce((a, b) => a + b, 0) / 6;
   const side = (Math.abs(clickedFret - avgLeft) <= Math.abs(clickedFret - avgRight)) ? 'left' : 'right';
   state.activeMaskDrag = {
     side,
     mode,
     sIdx: -1,
     startFret: clickedFret,
-    initialLeft: state.maskLeft.slice(),
-    initialRight: state.maskRight.slice()
+    initialLeft: left.slice(),
+    initialRight: right.slice()
   };
   applyMaskDragAtCell(0, clickedFret);
 }
@@ -8351,8 +8577,9 @@ function onFretCellMouseDown(e, s, f) {
   if (e.button === 2 || e.shiftKey) {
     e.preventDefault();
     // Prawy przycisk myszy ustawia schodek na danej strunie (z bliższej strony: lewej lub prawej)
-    const distLeft = Math.abs(f - state.maskLeft[s]);
-    const distRight = Math.abs(f - state.maskRight[s]);
+    const { left, right } = getActiveMaskArrays();
+    const distLeft = Math.abs(f - left[s]);
+    const distRight = Math.abs(f - right[s]);
     const side = (distLeft <= distRight) ? 'left' : 'right';
     state.activeMaskDrag = { side, mode: 'string', sIdx: s };
     applyMaskDragAtCell(s, f);
@@ -8362,13 +8589,34 @@ function onFretCellMouseDown(e, s, f) {
   if (state.mainView === 'practice' && state.subtab === 'chord' && (state.chordCapoFret || 0) > 0 && f < state.chordCapoFret) {
     return;
   }
-  if (state.lockUnmarkedNotes && (!state.markedFretCells || !state.markedFretCells.has(`${s}:${f}`))) {
+  const isDetectScaleView = (state.mainView === 'practice' && state.subtab === 'scale' && state.scaleViewMode === 'detect');
+  if (!isDetectScaleView && state.lockUnmarkedNotes && (!state.markedFretCells || !state.markedFretCells.has(`${s}:${f}`))) {
     return;
   }
 
   const found = state.fretboardData.cells.find(c => c.s === s && c.f === f);
   if (found) {
     if (previewIsPlaying) stopCurrentScalePreview(false);
+    if (isDetectScaleView) {
+      const pc = ((found.midi % 12) + 12) % 12;
+      const cur = new Set(Array.isArray(state.detectScalePcs) ? state.detectScalePcs : []);
+      if (cur.has(pc)) {
+        cur.delete(pc);
+        if (state.detectedMidi !== null && (((Math.round(state.detectedMidi) % 12) + 12) % 12) === pc) {
+          state.detectedMidi = null;
+        }
+        if (Array.isArray(state.detectedMidis)) {
+          state.detectedMidis = state.detectedMidis.filter(m => (((Math.round(m) % 12) + 12) % 12) !== pc);
+        }
+      } else {
+        cur.add(pc);
+        pluckGuitarFrequency(found.freq, 0.9);
+      }
+      state.detectScalePcs = [...cur].sort((a, b) => a - b);
+      drawFretboard();
+      refreshDetectScale();
+      return;
+    }
     state.isHoldingFretNote = true;
     state.lastHandPos = { s, f };
     state.detectedMidi = found.midi;
@@ -8394,14 +8642,15 @@ function onFretCellMouseDown(e, s, f) {
 function applyMaskDragAtCell(s, f) {
   if (!state.activeMaskDrag) return;
   const { side, mode, startFret, initialLeft, initialRight } = state.activeMaskDrag;
+  const { left, right } = getActiveMaskArrays();
   const maxF = state.maxDisplayedFret;
   if (mode === 'all') {
     // Górny suwak PONAD gryfem -> ustawia i przesuwa wszystkie 6 strun RÓWNO!
     for (let i = 0; i < 6; i++) {
       if (side === 'left') {
-        state.maskLeft[i] = Math.max(0, Math.min(state.maskRight[i], f));
+        left[i] = Math.max(0, Math.min(right[i], f));
       } else {
-        state.maskRight[i] = Math.max(state.maskLeft[i], Math.min(maxF, f));
+        right[i] = Math.max(left[i], Math.min(maxF, f));
       }
     }
   } else if (mode === 'shift' && initialLeft && initialRight) {
@@ -8409,23 +8658,23 @@ function applyMaskDragAtCell(s, f) {
     const delta = f - (startFret !== undefined ? startFret : f);
     for (let i = 0; i < 6; i++) {
       if (side === 'left') {
-        state.maskLeft[i] = Math.max(0, Math.min(state.maskRight[i], initialLeft[i] + delta));
+        left[i] = Math.max(0, Math.min(right[i], initialLeft[i] + delta));
       } else {
-        state.maskRight[i] = Math.max(state.maskLeft[i], Math.min(maxF, initialRight[i] + delta));
+        right[i] = Math.max(left[i], Math.min(maxF, initialRight[i] + delta));
       }
     }
   } else {
     // Przeciąganie NA STRUNIE / między strunami -> robi indywidualny schodek na strunie s!
     if (side === 'left') {
-      state.maskLeft[s] = Math.max(0, Math.min(state.maskRight[s], f));
+      left[s] = Math.max(0, Math.min(right[s], f));
     } else {
-      state.maskRight[s] = Math.max(state.maskLeft[s], Math.min(maxF, f));
+      right[s] = Math.max(left[s], Math.min(maxF, f));
     }
   }
   const minIn = document.getElementById('maskMinFret');
   const maxIn = document.getElementById('maskMaxFret');
-  if (minIn) minIn.value = Math.min(...state.maskLeft);
-  if (maxIn) maxIn.value = Math.max(...state.maskRight);
+  if (minIn) minIn.value = Math.min(...left);
+  if (maxIn) maxIn.value = Math.max(...right);
   drawFretboard();
 }
 
@@ -8454,8 +8703,13 @@ function onFretCellMouseEnter(e, s, f) {
 document.addEventListener('DOMContentLoaded', () => {
   window.addEventListener('mousemove', onGlobalMaskDragMove);
   window.addEventListener('mouseup', () => {
+    const wasMaskDragging = !!state.activeMaskDrag;
     state.activeMaskDrag = null;
     state.isDraggingMask = false;
+    if (wasMaskDragging && state.mainView === 'practice' && state.subtab === 'chord') {
+      state.selectedChordVoicingIdx = 0;
+      renderStageAndInspector();
+    }
     if (state.isHoldingFretNote) {
       state.isHoldingFretNote = false;
       stopSustainedVoice('fret_mouse');
@@ -8578,6 +8832,88 @@ function playCurrentScalePreview() {
   previewTimers.push(endTid);
 }
 
+const THEORY_SUBTABS = ['scale', 'chord', 'arpeggio', 'harmonics'];
+const TRAINING_SUBTABS = ['scale_practice', 'exercise', 'sweep'];
+const TRAINING_MAIN_VIEWS = ['ear', 'changes', 'workshop'];
+
+function syncNavigationChrome() {
+  const isTheory = (state.mainView === 'practice' && THEORY_SUBTABS.includes(state.subtab));
+  const isTraining = TRAINING_MAIN_VIEWS.includes(state.mainView) ||
+    (state.mainView === 'practice' && TRAINING_SUBTABS.includes(state.subtab));
+
+  if (isTheory) state.lastTheorySubtab = state.subtab;
+  if (isTraining) {
+    state.lastTrainingTab = (state.mainView === 'practice') ? state.subtab : state.mainView;
+  }
+
+  document.querySelectorAll('.nav-btn').forEach(b => b.classList.remove('active'));
+  if (isTheory) {
+    const el = document.getElementById('navTheoryBtn');
+    if (el) el.classList.add('active');
+  } else if (isTraining) {
+    const el = document.getElementById('navTrainingBtn');
+    if (el) el.classList.add('active');
+  } else {
+    const mapId = { studio: 'navStudioBtn', tuner: 'navTunerBtn', settings: 'navSettingsBtn' };
+    const el = document.getElementById(mapId[state.mainView] || '');
+    if (el) el.classList.add('active');
+  }
+
+  const theoryBar = document.getElementById('theorySubtabs');
+  const trainingBar = document.getElementById('trainingSubtabs');
+  const title = document.getElementById('viewHeaderTitle');
+  if (theoryBar) theoryBar.style.display = isTheory ? 'flex' : 'none';
+  if (trainingBar) trainingBar.style.display = isTraining ? 'flex' : 'none';
+
+  document.querySelectorAll('#theorySubtabs .subtab-btn').forEach(b => {
+    b.classList.toggle('active', isTheory && b.getAttribute('data-subtab') === state.subtab);
+  });
+  const activeTrainingKey = (state.mainView === 'practice') ? state.subtab : state.mainView;
+  document.querySelectorAll('#trainingSubtabs .subtab-btn').forEach(b => {
+    b.classList.toggle('active', isTraining && b.getAttribute('data-training') === activeTrainingKey);
+  });
+
+  if (title) {
+    if (isTheory || isTraining) {
+      title.style.display = 'none';
+    } else {
+      title.style.display = 'block';
+      const titles = {
+        studio: t('Studio TAB', 'TAB Studio'),
+        tuner: t('← Stroik (Tuner)', '← Tuner'),
+        settings: t('Ustawienia', 'Settings')
+      };
+      title.textContent = titles[state.mainView] || '';
+    }
+  }
+}
+
+function switchMainSection(section) {
+  if (section === 'theory') {
+    const targetSub = THEORY_SUBTABS.includes(state.lastTheorySubtab) ? state.lastTheorySubtab : 'scale';
+    state.mainView = 'practice';
+    state.subtab = targetSub;
+    switchMainView('practice');
+    return;
+  }
+  if (section === 'training') {
+    const target = state.lastTrainingTab || 'scale_practice';
+    switchTrainingTab(target);
+    return;
+  }
+}
+
+function switchTrainingTab(tabKey) {
+  state.lastTrainingTab = tabKey;
+  if (TRAINING_SUBTABS.includes(tabKey)) {
+    state.mainView = 'practice';
+    state.subtab = tabKey;
+    switchMainView('practice');
+  } else {
+    switchMainView(tabKey);
+  }
+}
+
 function switchMainView(view, btn) {
   stopCurrentScalePreview(false);
   stopDetectScalePolling();
@@ -8602,31 +8938,11 @@ function switchMainView(view, btn) {
     state.settingsReturnView = null;
   }
   state.mainView = view;
-  document.querySelectorAll('.nav-btn').forEach(b => b.classList.remove('active'));
-  const activeNavBtn = btn || Array.from(document.querySelectorAll('.nav-btn')).find(b => {
-    const oc = b.getAttribute('onclick') || '';
-    return oc.includes(`'${view}'`);
-  });
-  if (activeNavBtn) activeNavBtn.classList.add('active');
-
-  const subtabs = document.getElementById('practiceSubtabs');
-  const title = document.getElementById('viewHeaderTitle');
-  if (view === 'practice') {
-    subtabs.style.display = 'flex';
-    title.style.display = 'none';
-  } else {
-    subtabs.style.display = 'none';
-    title.style.display = 'block';
-    const titles = {
-      studio: t('🎼 Studio TAB', '🎼 TAB Studio'),
-      tuner: t('← Stroik (Tuner)', '← Tuner'),
-      ear: t('Kształcenie słuchu', 'Ear Training'),
-      changes: t('Zmiany i Progresje', 'Changes & Progressions'),
-      workshop: t('Warsztat – Sesje', 'Workshop – Sessions'),
-      settings: t('Ustawienia', 'Settings')
-    };
-    title.textContent = titles[view] || '';
+  if (view === 'practice' && state.subtab === 'search') {
+    state.subtab = 'scale';
+    state.scaleViewMode = 'from_chord';
   }
+  syncNavigationChrome();
   renderAll();
 }
 
@@ -8639,21 +8955,24 @@ function switchPracticeSubtab(sub, btn) {
   if (typeof stopArpeggioPlayback === 'function') {
     stopArpeggioPlayback(false);
   }
-  state.subtab = sub;
-  document.querySelectorAll('.subtab-btn').forEach(b => {
-    const isMatch = btn ? (b === btn) : (b.getAttribute('data-subtab') === state.subtab);
-    b.classList.toggle('active', isMatch);
-  });
+  if (sub === 'search') {
+    state.subtab = 'scale';
+    state.scaleViewMode = 'from_chord';
+  } else {
+    state.subtab = sub;
+  }
+  state.mainView = 'practice';
+  syncNavigationChrome();
   renderAll();
 }
 
 function buildExerciseSubViewBarHtml(activeKey) {
   const tabs = [
-    { id: 'composer', icon: '✏️', pl: 'Edytor TAB', en: 'TAB Editor' },
-    { id: 'harmonics', icon: '✨', pl: 'Flażolety', en: 'Harmonics' }
+    { id: 'composer', icon: 'edit', pl: 'Edytor TAB', en: 'TAB Editor' },
+    { id: 'harmonics', icon: 'sparkle', pl: 'Flażolety', en: 'Harmonics' }
   ];
   return `<div class="ear-seg-row" style="width:auto;flex-wrap:wrap;">${tabs.map(tb =>
-    `<button class="ear-seg-btn ${activeKey === tb.id ? 'active' : ''}" style="padding:7px 14px;white-space:nowrap;" onclick="setExerciseSubView('${tb.id}')">${tb.icon} ${t(tb.pl, tb.en)}</button>`
+    `<button class="ear-seg-btn ${activeKey === tb.id ? 'active' : ''}" style="padding:7px 14px;white-space:nowrap;" onclick="setExerciseSubView('${tb.id}')">${uiIcon(tb.icon)} ${t(tb.pl, tb.en)}</button>`
   ).join('')}</div>`;
 }
 
@@ -8663,9 +8982,7 @@ function setExerciseSubView(viewName) {
   state.exerciseTabAppendNotice = '';
   state.mainView = 'practice';
   state.subtab = 'exercise';
-  document.querySelectorAll('#practiceSubtabs .subtab-btn').forEach(b => {
-    b.classList.toggle('active', b.getAttribute('data-subtab') === 'exercise');
-  });
+  syncNavigationChrome();
   renderAll();
 }
 
@@ -8795,9 +9112,46 @@ function playCircleKeyTriad(rootPc, isMinor) {
   } catch (e) {}
 }
 
-function playCircleScaleNotes() {
+function isScaleIdMinorFamily(scaleId) {
+  return ['natural_minor', 'minor', 'harmonic_minor', 'melodic_minor', 'dorian', 'phrygian', 'locrian', 'minor_pentatonic', 'blues'].includes(scaleId);
+}
+
+function getCofContext() {
+  const isScaleTab = (state.mainView === 'practice' && state.subtab === 'scale');
+  if (isScaleTab) {
+    const isMinor = isScaleIdMinorFamily(state.scaleId);
+    return {
+      isScaleTab: true,
+      isOpen: !!state.scaleShowCircle,
+      rootPc: state.rootPc,
+      scaleId: isMinor ? 'natural_minor' : 'major',
+      isMinor
+    };
+  }
   const isMinor = (state.chordScaleId === 'natural_minor' || state.chordScaleId === 'minor');
-  const activeMajorPc = isMinor ? ((state.chordScaleRootPc + 3) % 12) : state.chordScaleRootPc;
+  return {
+    isScaleTab: false,
+    isOpen: state.chordShowCircle !== false,
+    rootPc: state.chordScaleRootPc,
+    scaleId: state.chordScaleId,
+    isMinor
+  };
+}
+
+function toggleCircleOfFifthsPanel() {
+  if (state.mainView === 'practice' && state.subtab === 'scale') {
+    state.scaleShowCircle = !state.scaleShowCircle;
+  } else {
+    state.chordShowCircle = !state.chordShowCircle;
+  }
+  saveSettings();
+  renderStageAndInspector();
+}
+
+function playCircleScaleNotes() {
+  const ctx = getCofContext();
+  const isMinor = ctx.isMinor;
+  const activeMajorPc = isMinor ? ((ctx.rootPc + 3) % 12) : ctx.rootPc;
   const activeIdx = Math.max(0, COF_RING_ITEMS.findIndex(it => it.pc === activeMajorPc));
   const info = getCofKeyNotesInfo(activeIdx, isMinor);
   const baseMidi = 48 + info.rootPc + (info.rootPc < 4 ? 12 : 0);
@@ -8835,10 +9189,27 @@ function onCofNoteChipUp(pc) {
   }
 }
 
+let cofPreviewTriadTimer = null;
+
 function selectCircleKey(majorPc, isMinor, playAudio = true) {
+  if (cofPreviewTriadTimer) { clearTimeout(cofPreviewTriadTimer); cofPreviewTriadTimer = null; }
+  state.cofPreviewTriadPcs = null;
+  state.cofPreviewTriadRootPc = null;
+  const newRoot = isMinor ? ((majorPc + 9) % 12) : majorPc;
+  if (state.mainView === 'practice' && state.subtab === 'scale') {
+    state.rootPc = newRoot;
+    state.scaleId = isMinor ? 'natural_minor' : 'major';
+    state.disabledScaleDegrees = [];
+    state.selectedScaleNotePc = newRoot;
+    state.cofHighlightPc = null;
+    if (playAudio) playCircleKeyTriad(newRoot, isMinor);
+    saveSettings();
+    renderAll();
+    return;
+  }
   state.chordFilterByScale = true;
   state.chordScaleId = isMinor ? 'natural_minor' : 'major';
-  state.chordScaleRootPc = isMinor ? ((majorPc + 9) % 12) : majorPc;
+  state.chordScaleRootPc = newRoot;
   state.rootPc = state.chordScaleRootPc;
   state.chordId = isMinor ? 'minor' : 'major';
   state.chordGroupFilter = 'all';
@@ -8852,12 +9223,30 @@ function selectCircleKey(majorPc, isMinor, playAudio = true) {
   renderAll();
 }
 
-// Krótkie kliknięcie na Kole Kwintowym (w tym obok toniki i na wewnętrznym pierścieniu):
-// NIE zmienia zakresu 6 dźwięków ani tonacji na wewnętrzny mol — ładuje i gra kliknięty akord oraz pokazuje dźwięki!
+// Krótkie kliknięcie na Kole Kwintowym (zarówno w Akordach, jak i w Skalach):
+// NIE zmienia aktualnie wybranej skali ani zakresu 6 dźwięków — podgląda i odtwarza kliknięty trójdźwięk!
+// Zmianę wybranej skali/tonacji powoduje wyłącznie przytrzymanie i przeciągnięcie szablonu na kole.
 function selectCircleChordInCurrentKey(ringIdx, isMinorNode, playAudio = true) {
   const safeIdx = ((ringIdx % 12) + 12) % 12;
   const item = COF_RING_ITEMS[safeIdx];
   const chordRootPc = isMinorNode ? item.minPc : item.pc;
+
+  if (state.mainView === 'practice' && state.subtab === 'scale') {
+    const offs = isMinorNode ? [0, 3, 7] : [0, 4, 7];
+    state.cofHighlightPc = null;
+    state.cofPreviewTriadPcs = new Set(offs.map(o => (chordRootPc + o) % 12));
+    state.cofPreviewTriadRootPc = chordRootPc;
+    if (cofPreviewTriadTimer) clearTimeout(cofPreviewTriadTimer);
+    cofPreviewTriadTimer = setTimeout(() => {
+      cofPreviewTriadTimer = null;
+      state.cofPreviewTriadPcs = null;
+      state.cofPreviewTriadRootPc = null;
+      drawFretboard();
+    }, 900);
+    if (playAudio) playCircleKeyTriad(chordRootPc, isMinorNode);
+    drawFretboard();
+    return;
+  }
 
   // Dopasuj rodzaj akordu z bieżącej rodziny diatonicznej (np. G7 przy włączonych septymowych), albo czysty dur/mol
   let chordId = isMinorNode ? 'minor' : 'major';
@@ -8888,14 +9277,20 @@ function selectDiatonicChord(rootPc, chordId) {
   state.allChordTypes = false;
   state.chordFilterByScale = false;
   state.selectedChordVoicingIdx = 0;
+  if (state.mainView === 'practice' && state.subtab === 'scale') {
+    state.chordViewMode = 'voicings';
+    switchPracticeSubtab('chord');
+    return;
+  }
   renderAll();
 }
 
 function sendProgressionToChanges(degrees) {
   const chords = (state.diatonicData && state.diatonicData.chords) || [];
   if (chords.length < 7) return;
-  const keyRoot = state.chordScaleRootPc;
-  const isMinorKey = (state.chordScaleId === 'natural_minor' || state.chordScaleId === 'minor');
+  const ctx = getCofContext();
+  const keyRoot = ctx.rootPc;
+  const isMinorKey = ctx.isMinor;
   // Przesunięcia w Zmianach liczone są zawsze bezpośrednio od toniki wybranej tonacji (zarówno w dur, jak i w moll)
   state.changesMeasures = degrees.map(dIdx => {
     const c = chords[dIdx % chords.length];
@@ -8910,8 +9305,7 @@ function sendProgressionToChanges(degrees) {
   state.changesFeel = 'Prosto';
   state.changesEditingSlot = null;
   state.changesScreen = 'editor';
-  const nav = document.getElementById('navChangesBtn');
-  switchMainView('changes', nav);
+  switchMainView('changes');
 }
 
 function buildCofSvgMarkup(activeIdx, isMinorScale, templateMode, wedgeAngleOverrideDeg = null) {
@@ -9077,11 +9471,11 @@ function buildCofNotesStripMarkup(ringIdx, isMinorScale, templateMode) {
             : t('DŹWIĘKI KOŁA (SKALA I TRÓJDŹWIĘK ★) — kliknij, aby zagrać i zobaczyć na gryfie', 'CIRCLE NOTES (SCALE & TRIAD ★) — click to play & highlight')}
         </div>
         <div style="display:flex;gap:6px;flex-wrap:wrap;">
-          <button class="chip-btn" style="padding:4px 9px;font-size:11px;" onclick="playCircleScaleNotes()">🔊 ${t('Zagraj dźwięki', 'Play notes')}</button>
-          <button class="chip-btn ${state.chordShowScaleOnFretboard ? 'active' : ''}" style="padding:4px 9px;font-size:11px;"
+          <button class="chip-btn" style="padding:4px 9px;font-size:11px;" onclick="playCircleScaleNotes()">${uiIcon('volume')} ${t('Zagraj dźwięki', 'Play notes')}</button>
+          ${!getCofContext().isScaleTab ? `<button class="chip-btn ${state.chordShowScaleOnFretboard ? 'active' : ''}" style="padding:4px 9px;font-size:11px;"
                   onclick="state.chordShowScaleOnFretboard=!state.chordShowScaleOnFretboard;saveSettings();renderFretboardToolbarForActiveTab();drawFretboard();renderCofSvgOnly()">
-            🎸 ${t('Gryf', 'Fretboard')}: ${state.chordShowScaleOnFretboard ? t('Wł.', 'On') : t('Wył.', 'Off')}
-          </button>
+            ${uiIcon('guitar')} ${t('Gryf', 'Fretboard')}: ${state.chordShowScaleOnFretboard ? t('Wł.', 'On') : t('Wył.', 'Off')}
+          </button>` : ''}
         </div>
       </div>
       ${templateMode ? `<div style="font-size:11.5px;color:var(--accent);font-weight:700;margin-bottom:8px;">${sixSummary}</div>` : ''}
@@ -9093,15 +9487,14 @@ function renderCofSvgOnly() {
   const svgWrap = document.getElementById('cofSvgWrap');
   const notesWrap = document.getElementById('cofNotesStripWrap');
   if (!svgWrap) return;
+  const ctx = getCofContext();
   const dragging = cofDrag.isTemplateDrag;
-  const isMinor = dragging
-    ? cofDrag.previewIsMinor
-    : (state.chordScaleId === 'natural_minor' || state.chordScaleId === 'minor');
+  const isMinor = dragging ? cofDrag.previewIsMinor : ctx.isMinor;
   let activeIdx = 0;
   if (dragging) {
     activeIdx = cofDrag.hoverIdx;
   } else {
-    const activeMajorPc = isMinor ? ((state.chordScaleRootPc + 3) % 12) : state.chordScaleRootPc;
+    const activeMajorPc = isMinor ? ((ctx.rootPc + 3) % 12) : ctx.rootPc;
     activeIdx = Math.max(0, COF_RING_ITEMS.findIndex(it => it.pc === activeMajorPc));
   }
   const tplMode = dragging || !!state.cofTemplateMode;
@@ -9122,8 +9515,9 @@ function onCofPointerDown(ev, majorPc, isMinorNode, ringIdx, fromWedge = false) 
 
   // Zawsze kotwiczymy początkową pozycję szablonu 6 dźwięków na AKTUALNIE WYBRANEJ tonacji
   // (kliknięcie obok toniki lub na wewnętrznym pierścieniu NIE przesuwa zakresu ani nie zmienia trybu Dur/Mol!)
-  const curIsMinor = (state.chordScaleId === 'natural_minor' || state.chordScaleId === 'minor');
-  const curMajorPc = curIsMinor ? ((state.chordScaleRootPc + 3) % 12) : state.chordScaleRootPc;
+  const ctx = getCofContext();
+  const curIsMinor = ctx.isMinor;
+  const curMajorPc = curIsMinor ? ((ctx.rootPc + 3) % 12) : ctx.rootPc;
   const curActiveIdx = Math.max(0, COF_RING_ITEMS.findIndex(it => it.pc === curMajorPc));
 
   const svgEl = document.getElementById('cofInteractiveSvg');
@@ -9254,8 +9648,10 @@ window.addEventListener('pointercancel', onCofGlobalPointerUp);
 
 function buildCircleOfFifthsPanel() {
   if (!state.diatonicData || !state.diatonicData.chords) return '';
-  const isMinorScale = (state.chordScaleId === 'natural_minor' || state.chordScaleId === 'minor');
-  const activeMajorPc = isMinorScale ? ((state.chordScaleRootPc + 3) % 12) : state.chordScaleRootPc;
+  const ctx = getCofContext();
+  const isMinorScale = ctx.isMinor;
+  const isOpen = ctx.isOpen;
+  const activeMajorPc = isMinorScale ? ((ctx.rootPc + 3) % 12) : ctx.rootPc;
   const activeIdx = Math.max(0, COF_RING_ITEMS.findIndex(it => it.pc === activeMajorPc));
   const activeItem = COF_RING_ITEMS[activeIdx];
   const centerName = isMinorScale ? activeItem.min : activeItem.maj;
@@ -9265,17 +9661,17 @@ function buildCircleOfFifthsPanel() {
   const toggleHeader = `
     <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;">
       <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-        <button class="chip-btn ${state.chordShowCircle ? 'active' : ''}"
+        <button class="chip-btn ${isOpen ? 'active' : ''}"
                 style="padding:6px 13px;font-size:12px;font-weight:700;display:inline-flex;align-items:center;gap:6px;"
-                onclick="state.chordShowCircle=!state.chordShowCircle;saveSettings();renderStageAndInspector()">
-          <span>${state.chordShowCircle ? '▾' : '▸'}</span>
-          <span>${state.chordShowCircle ? t('Zwiń Koło Kwintowe', 'Hide Circle of Fifths') : t('Rozwiń Koło Kwintowe', 'Show Circle of Fifths')}</span>
+                onclick="toggleCircleOfFifthsPanel()">
+          <span>${isOpen ? '▾' : '▸'}</span>
+          <span>${isOpen ? t('Zwiń Koło Kwintowe', 'Hide Circle of Fifths') : t('Rozwiń Koło Kwintowe', 'Show Circle of Fifths')}</span>
         </button>
         <span style="font-size:12px;color:var(--text-muted);">
           ${t('Tonacja', 'Key')}: <strong style="color:var(--accent);">${centerName}</strong> (${scaleFullLbl})
         </span>
       </div>
-      ${state.chordShowCircle ? `
+      ${isOpen ? `
         <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
           <div class="ear-seg-row" style="width:auto;">
             <button id="cofModeNotesBtn" class="ear-seg-btn ${!state.cofTemplateMode ? 'active' : ''}" style="padding:4px 10px;font-size:11.5px;"
@@ -9293,7 +9689,7 @@ function buildCircleOfFifthsPanel() {
       ` : ''}
     </div>`;
 
-  if (!state.chordShowCircle) {
+  if (!isOpen) {
     return toggleHeader;
   }
 
@@ -9341,7 +9737,9 @@ function buildCircleOfFifthsPanel() {
       <div style="display:flex;flex-direction:column;align-items:center;gap:6px;flex-shrink:0;">
         <div id="cofSvgWrap">${buildCofSvgMarkup(activeIdx, isMinorScale, !!state.cofTemplateMode, null)}</div>
         <div style="font-size:10.5px;color:var(--text-muted);text-align:center;max-width:316px;line-height:1.4;">
-          ${t('Kliknij: załaduj i zagraj akord (bez zmiany zakresu) · Przytrzymaj i przeciągnij: przesuń szablon 6 dźwięków (zewn. Dur / wewn. Mol)', 'Click: load & play chord (keeps 6-note range) · Hold & drag: move 6-note template (outer Maj / inner Min)')}
+          ${ctx.isScaleTab
+            ? t('Kliknij: odsłuchaj akord na gryfie (bez zmiany skali) · Przytrzymaj i przeciągnij: zmień wybraną skalę (zewn. Dur / wewn. Mol)', 'Click: preview chord on fretboard (keeps scale) · Hold & drag: change selected scale (outer Maj / inner Min)')
+            : t('Kliknij: załaduj i zagraj akord (bez zmiany zakresu) · Przytrzymaj i przeciągnij: przesuń szablon 6 dźwięków (zewn. Dur / wewn. Mol)', 'Click: load & play chord (keeps 6-note range) · Hold & drag: move 6-note template (outer Maj / inner Min)')}
         </div>
       </div>
       <div style="flex:1;min-width:290px;display:flex;flex-direction:column;gap:14px;justify-content:center;">
@@ -9409,7 +9807,7 @@ async function renderStageAndInspector() {
     if (window.StudioTab && typeof window.StudioTab.render === 'function') {
       window.StudioTab.render(stage, insp);
     } else {
-      stage.innerHTML = '<div style="padding:24px;color:var(--text-muted);">Ładowanie modułu 🎼 Studio TAB...</div>';
+      stage.innerHTML = '<div style="padding:24px;color:var(--text-muted);">Ładowanie modułu ' + uiIcon('score') + ' Studio TAB...</div>';
     }
     return;
   }
@@ -9718,8 +10116,8 @@ async function renderStageAndInspector() {
             </div>
           </div>
           <div style="display:flex;gap:8px;flex-wrap:wrap;">
-            <button class="chip-btn" style="padding:8px 12px;" onclick="importAnyLibraryPackOrFile()" title="Wczytaj pojedynczy plik (.json) lub paczkę (.gitara-pack.json) na stałe">📂 Wczytaj plik / paczkę</button>
-            <button class="chip-btn" style="padding:8px 12px;" onclick="exportAllUserLibraryPack()" title="Eksportuj wszystkie własne Sweepy, Progresje, TAB-y i projekty Studia TAB w jednym pliku">📦 Eksportuj paczkę</button>
+            <button class="chip-btn" style="padding:8px 12px;" onclick="importAnyLibraryPackOrFile()" title="Wczytaj pojedynczy plik (.json) lub paczkę (.gitara-pack.json) na stałe">${uiIcon('folder')} Wczytaj plik / paczkę</button>
+            <button class="chip-btn" style="padding:8px 12px;" onclick="exportAllUserLibraryPack()" title="Eksportuj wszystkie własne Sweepy, Progresje, TAB-y i projekty Studia TAB w jednym pliku">${uiIcon('layers')} Eksportuj paczkę</button>
             <button class="chip-btn" style="padding:8px 14px;" onclick="state.workshopSubView='add_exercise';renderStageAndInspector()">+ Dodaj ćwiczenie (Skala)</button>
             <button class="action-btn" onclick="state.newSessionName='';state.newSessionItems=[];state.workshopSubView='new_session';renderStageAndInspector()">+ Nowa sesja</button>
           </div>
@@ -9735,7 +10133,7 @@ async function renderStageAndInspector() {
               </div>
               <div style="display:flex;gap:8px;">
                 <button class="action-btn" onclick="launchWorkshopSession(${idx})">▶ Graj</button>
-                <button class="chip-btn" style="padding:6px 10px;" onclick="deleteWorkshopSession(${idx})">🗑️</button>
+                <button class="chip-btn" style="padding:6px 10px;" onclick="deleteWorkshopSession(${idx})">${uiIcon('trash')}</button>
               </div>
             </div>
           `).join('')}
@@ -9820,7 +10218,7 @@ async function renderStageAndInspector() {
                 <button class="chip-btn ${(state.uiStyle||'classic')==='classic'?'active':''}" style="padding:8px 6px;font-size:12px;" onclick="setUiStyle('classic')">${t('Klasyczny Studio', 'Classic Studio')}</button>
                 <button class="chip-btn ${state.uiStyle==='modern'?'active':''}" style="padding:8px 6px;font-size:12px;" onclick="setUiStyle('modern')">Neo-Glass Studio</button>
                 <button class="chip-btn ${state.uiStyle==='rack'?'active':''}" style="padding:8px 6px;font-size:12px;" onclick="setUiStyle('rack')">Hardware Amp Rack</button>
-                <button class="chip-btn ${state.uiStyle==='bento'?'active':''}" style="padding:8px 6px;font-size:12px;" onclick="setUiStyle('bento')">✨ Pro Bento Studio</button>
+                <button class="chip-btn ${state.uiStyle==='bento'?'active':''}" style="padding:8px 6px;font-size:12px;" onclick="setUiStyle('bento')">${uiIcon('sparkle')} Pro Bento Studio</button>
               </div>
               <div style="font-size:11px;color:var(--text-muted);margin-top:4px;">${t('Pro Bento Studio (UI/UX Pro Max) przebudowuje paletę OLED Indigo + Emerald oraz automatycznie włącza szeroki układ Górny Deck.', 'Pro Bento Studio redesigns cards, OLED Indigo + Emerald palette, and enables Widescreen Top-Deck layout.')}</div>
             </div>
@@ -9877,9 +10275,9 @@ async function renderStageAndInspector() {
               <div class="section-label">${t('Tryb instrumentu (Liczba widocznych strun)', 'Instrument Mode (Visible Strings)')}</div>
               <div class="ear-seg-row">
                 <button class="ear-seg-btn ${!state.bass4Mode?'active':''}"
-                        onclick="setBass4Mode(false)">🎸 ${t('Gitara (6 strun)', 'Guitar (6 strings)')}</button>
+                        onclick="setBass4Mode(false)">${uiIcon('guitar')} ${t('Gitara (6 strun)', 'Guitar (6 strings)')}</button>
                 <button class="ear-seg-btn ${state.bass4Mode?'active':''}"
-                        onclick="setBass4Mode(true)">🎸 ${t('Bas 4-str. (ukryj B i e)', '4-String Bass (hide B & e)')}</button>
+                        onclick="setBass4Mode(true)">${uiIcon('guitar')} ${t('Bas 4-str. (ukryj B i e)', '4-String Bass (hide B & e)')}</button>
               </div>
               <div style="font-size:11px;color:var(--text-muted);margin-top:4px;">${t('Zachowuje pełną teorię, ukrywając 2 wysokie struny na gryfie i w TAB oraz przełączając zestawy na E–A–D–G.', 'Keeps full theory while hiding the 2 thin strings on fretboard & TAB and targeting E–A–D–G.')}</div>
             </div>
@@ -9942,7 +10340,7 @@ async function renderStageAndInspector() {
                 <option value="default">${t('Domyślne urządzenie odtwarzania', 'System default output')}</option>
               </select>
             </div>
-            <button class="chip-btn" style="width:fit-content;padding:6px 14px;" onclick="refreshAudioDevices(true)">🔄 ${t('Wykryj urządzenia', 'Refresh devices')}</button>
+            <button class="chip-btn" style="width:fit-content;padding:6px 14px;" onclick="refreshAudioDevices(true)">${uiIcon('refresh')} ${t('Wykryj urządzenia', 'Refresh devices')}</button>
             <div style="margin-top:4px;padding:12px;border-radius:10px;background:var(--bg-card);border:1px solid var(--border);display:flex;flex-direction:column;gap:10px;">
               <div class="section-label" style="margin:0;">${t('Detekcja polifoniczna (PitchPlease WASM)', 'Polyphonic detection (PitchPlease WASM)')}</div>
               <div class="btn-grid-3">
@@ -9952,8 +10350,8 @@ async function renderStageAndInspector() {
               </div>
               <button class="chip-btn ${(state.dspAmpPreEq !== false)?'active':''}" style="width:100%;padding:6px 10px;font-size:11.5px;text-align:left;" onclick="toggleDspAmpPreEq()">
                 ${(state.dspAmpPreEq !== false)
-                  ? t('🔊 Filtr wzmacniacza/mikrofonu (EQ + wzmocnienie cienkich strun): WŁ', '🔊 Amp/Mic EQ + thin-string boost: ON')
-                  : t('🔇 Filtr wzmacniacza/mikrofonu (surowy sygnał): WYŁ', '🔇 Amp/Mic EQ (raw input): OFF')}
+                  ? t('' + uiIcon('volume') + ' Filtr wzmacniacza/mikrofonu (EQ + wzmocnienie cienkich strun): WŁ', '' + uiIcon('volume') + ' Amp/Mic EQ + thin-string boost: ON')
+                  : t('' + uiIcon('mic-off') + ' Filtr wzmacniacza/mikrofonu (surowy sygnał): WYŁ', '' + uiIcon('mic-off') + ' Amp/Mic EQ (raw input): OFF')}
               </button>
               ${(() => {
                 const sensOff = dspThresholdToSensOffset(state.dspThresholdOn);
@@ -9995,7 +10393,7 @@ async function renderStageAndInspector() {
               })()}
               <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
                 <button class="chip-btn" style="padding:6px 12px;font-weight:700;" ${state.dspCalibrating ? 'disabled' : ''} onclick="startGuitarMicCalibration()">
-                  🎸 ${state.dspCalibrating ? t('Kalibracja w toku...', 'Calibrating...') : t('Kalibruj z gitary (5s)', 'Calibrate from guitar (5s)')}
+                  ${uiIcon('guitar')} ${state.dspCalibrating ? t('Kalibracja w toku...', 'Calibrating...') : t('Kalibruj z gitary (5s)', 'Calibrate from guitar (5s)')}
                 </button>
                 <span id="dspCalibStatusLabel" style="font-size:11.5px;color:${state.dspCalibrated ? '#4ade80' : 'var(--text-muted)'};">
                   ${state.dspCalibStatus || (state.dspCalibrated ? t('Skalibrowano pod Twoją gitarę', 'Calibrated for your guitar') : t('Samoadaptacja Zero-Calibration aktywna (opcjonalna kalibracja 5s)', 'Zero-Calibration auto-adapt active (optional 5s calibration)'))}
@@ -10023,7 +10421,7 @@ async function renderStageAndInspector() {
                      onchange="state.metronomeVolume=parseInt(this.value,10)/100;saveSettings();">
             </div>
             <button id="settingsToggleMicBtn" class="action-btn" style="width:100%;padding:10px;font-size:13px;background:${micStream ? 'var(--red)' : 'var(--accent)'};color:${micStream ? '#ffffff' : '#120e0a'};" onclick="toggleLiveAudio()">
-              ${micStream ? t('🔇 Wyłącz mikrofon', '🔇 Turn off microphone') : t('🎤 Włącz mikrofon', '🎤 Turn on microphone')}
+              ${micStream ? t('' + uiIcon('mic-off') + ' Wyłącz mikrofon', '' + uiIcon('mic-off') + ' Turn off microphone') : t('' + uiIcon('mic') + ' Włącz mikrofon', '' + uiIcon('mic') + ' Turn on microphone')}
             </button>
           </div>
         </div>
@@ -10138,316 +10536,501 @@ async function renderStageAndInspector() {
   // ZAKŁADKI WIDOKU „PRAKTYKA”
   // =========================================================================
   if (state.subtab === 'scale') {
-    const degList = state.fretboardData.scaleDegrees || state.fretboardData.scaleNotes.map((n, idx) => ({
-      note: n,
-      pc: noteStringToPc(n, state.rootPc),
-      deg: idx + 1,
-      interval: String(idx + 1),
-      intervalName: '',
-      functionName: `Stopień ${idx + 1}.`,
-      triad: '',
-      roman: ''
-    }));
+    const scMode = state.scaleViewMode || 'explore';
+    const scaleModeHeader = `
+      <div>
+        <div class="section-label">${t('TRYB SKAL', 'SCALE MODE')}</div>
+        <div class="btn-grid-3">
+          <button class="chip-btn ${scMode==='explore'?'active':''}" onclick="state.scaleViewMode='explore';renderAll()">${uiIcon('music')} Przegląd</button>
+          <button class="chip-btn ${scMode==='from_chord'?'active':''}" onclick="state.scaleViewMode='from_chord';state.selectedSearchScaleIdx=-1;renderAll()">${uiIcon('search')} Z akordu</button>
+          <button class="chip-btn ${scMode==='detect'?'active':''}" onclick="state.scaleViewMode='detect';state.detectedMidi=null;state.detectedMidis=[];state.detectScalePcs=[];state.detectScaleData=null;renderAll()">${uiIcon('mic')} Wykryj</button>
+        </div>
+      </div>`;
 
-    stage.innerHTML = `
-      <div class="fretboard-card">
-        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:4px;">
-          <div>
-            <div class="section-label" style="margin:0;">
-              Dźwięki i funkcje stopni skali (${state.fretboardData.scaleFullName}) — kliknij i przytrzymaj (lub przeciągnij), aby usłyszeć
-            </div>
-            <div id="activePlayedFunctionBadge" style="font-size:12px;color:var(--text);margin-top:4px;"></div>
-          </div>
-          <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
-            <span style="font-size:11px;color:var(--text-muted);font-weight:700;">Podświetlaj podczas gry:</span>
-            <button class="chip-btn ${state.highlightPlayedOnGuitar?'active':''}" style="padding:3px 9px;font-size:11px;"
-                    onclick="toggleHighlightPlayedOnGuitar()"
-                    title="Włącz lub wyłącz podświetlanie wszystkich pozycji granego dźwięku na gryfie gitary">
-              🎸 Na gitarze: ${state.highlightPlayedOnGuitar ? 'Wł.' : 'Wył.'}
-            </button>
-            <button class="chip-btn ${state.syncGuitarToKeyboard?'active':''}" style="padding:3px 9px;font-size:11px;"
-                    onclick="toggleSyncGuitarToKeyboard()"
-                    title="Włącz lub wyłącz podświetlanie skali i granego dźwięku na klawiszach pianina">
-              🎹 Na klawiszach: ${state.syncGuitarToKeyboard ? 'Wł.' : 'Wył.'}
-            </button>
-            <button class="chip-btn ${state.highlightScaleCardsOnPlay?'active':''}" style="padding:3px 9px;font-size:11px;"
-                    onclick="toggleHighlightScaleCardsOnPlay()"
-                    title="Włącz lub wyłącz podświetlanie kafelków stopni i funkcji skali podczas gry">
-              🎯 Kafelki funkcji: ${state.highlightScaleCardsOnPlay ? 'Wł.' : 'Wył.'}
-            </button>
-            <button class="chip-btn" style="padding:3px 8px;font-size:11px;"
-                    onclick="setAllScaleDegreesHighlight(true)" title="Włącz podświetlanie wszystkich stopni skali">Wszystkie Wł.</button>
-            <button class="chip-btn" style="padding:3px 8px;font-size:11px;"
-                    onclick="setAllScaleDegreesHighlight(false)" title="Wyłącz podświetlanie wszystkich stopni skali">Wszystkie Wył.</button>
+    if (scMode === 'detect') {
+      ensureDetectScalePolling();
+      stage.innerHTML = `
+        <div style="display:flex;justify-content:space-between;align-items:center;padding:8px 4px;font-size:13px;">
+          <div style="color:var(--text-muted);">
+            ${uiIcon('mic')} <b style="color:var(--accent)">Wykrywanie skali</b> — kliknij dźwięki na gryfie lub zagraj przez mikrofon, a lista pokaże pasujące skale
           </div>
         </div>
-        <div style="display:grid;grid-template-columns:repeat(auto-fit, minmax(162px, 1fr));gap:10px;">
-          ${degList.map((d, idx) => {
-            const degPc = (d.pc !== undefined) ? (((d.pc % 12) + 12) % 12) : noteStringToPc(d.note, state.rootPc);
-            const degOn = isScaleDegreeHighlightEnabled(degPc);
+        <div style="background:var(--bg-card);border:1px solid var(--border);border-radius:10px;padding:14px;display:flex;flex-direction:column;gap:10px;">
+          <div style="font-size:12px;">
+            <span style="color:var(--text-muted);">Wykryte dźwięki:</span>
+            <strong id="detectScalePcsLabel" style="color:var(--accent);font-size:15px;">—</strong>
+          </div>
+          <div id="detectScaleList" style="display:flex;flex-direction:column;gap:4px;max-height:52vh;overflow-y:auto;"></div>
+        </div>`;
+      insp.innerHTML = `
+        ${scaleModeHeader}
+        <div>
+          <div class="section-label">TYP SKALI</div>
+          <div class="btn-grid-3">
+            <button class="chip-btn ${state.detectScaleMode==='all'?'active':''}" onclick="state.detectScaleMode='all';refreshDetectScale()">Wszystkie</button>
+            <button class="chip-btn ${state.detectScaleMode==='major'?'active':''}" onclick="state.detectScaleMode='major';refreshDetectScale()">Dur</button>
+            <button class="chip-btn ${state.detectScaleMode==='minor'?'active':''}" onclick="state.detectScaleMode='minor';refreshDetectScale()">Moll</button>
+          </div>
+        </div>
+        <div>
+          <button class="chip-btn" style="width:100%;" onclick="clearDetectScalePcs()">${uiIcon('eraser')} Wyczyść wykryte dźwięki</button>
+        </div>
+        <div style="font-size:11.5px;color:var(--text-muted);line-height:1.5;">
+          ${t('Włącz mikrofon (lewy pasek) i zagraj akord lub kilka dźwięków. Kliknij znalezioną skalę, aby otworzyć ją w Przeglądzie.', 'Turn the microphone on (left bar) and play a chord or a few notes. Click any detected scale to open it in Explore.')}
+        </div>`;
+      refreshDetectScale();
+      drawFretboard();
+    } else if (scMode === 'from_chord') {
+      stopDetectScalePolling();
+      const data = await fetchJson(`/api/search?dir=chord_to_scale&rootPc=${state.rootPc}&chordId=${state.chordId}&scaleId=${state.scaleId}&accMode=${state.accMode}`);
+      state.searchData = data;
+      const selMatch = (state.selectedSearchScaleIdx >= 0 && data.matches && data.matches[state.selectedSearchScaleIdx])
+        ? data.matches[state.selectedSearchScaleIdx]
+        : null;
+
+      stage.innerHTML = `
+        <div style="display:flex;justify-content:space-between;align-items:center;padding:8px 4px;font-size:13px;flex-wrap:wrap;gap:8px;">
+          <div style="color:var(--text-muted);">
+            ${selMatch
+              ? `Wybrana skala: <b style="color:var(--text)">${selMatch.scaleName}</b> na tle akordu <b style="color:var(--accent)">${data.chordSymbol}</b>`
+              : `Akord <b style="color:var(--accent)">${data.chordSymbol}</b> — wybierz skalę z listy po prawej, aby pokolorować gryf wg roli harmonicznej`}
+          </div>
+          <div style="display:flex;gap:12px;align-items:center;font-size:12px;flex-wrap:wrap;">
+            <span><b style="color:#4ade80">●</b> Składnik akordu</span>
+            <span><b style="color:#eab308">●</b> Napięcie</span>
+            <span><b style="color:#ef4444">●</b> Do unikania</span>
+            ${selMatch ? `<button class="chip-btn" style="padding:3px 9px;font-size:11px;border-color:var(--accent);color:var(--accent);" onclick="openScaleFromSearch('${selMatch.scaleId}', ${state.rootPc})">Otwórz w Przeglądzie →</button>` : ''}
+          </div>
+        </div>`;
+      insp.innerHTML = `
+        ${scaleModeHeader}
+        <div>
+          <div class="section-label">PRYMA AKORDU</div>
+          ${buildRootButtonsHtml('setSearchRootPc')}
+        </div>
+        <div>
+          <div class="section-label">RODZAJ</div>
+          <select onchange="state.chordId=this.value;state.selectedSearchScaleIdx=-1;renderAll();">
+            ${state.initData.chords.map(c => `<option value="${c.id}" ${c.id===state.chordId?'selected':''}>${c.id}</option>`).join('')}
+          </select>
+        </div>
+        <div style="flex:1;min-height:180px;overflow-y:auto;">
+          <div class="section-label">PASUJĄCE SKALE (${(data.matches||[]).length})</div>
+          ${(data.matches||[]).map((m, idx) => {
+            const isPrefAlt = state.alteredDominantScale && state.alteredDominantScale !== 'auto' &&
+              ((m.scaleId && m.scaleId === state.alteredDominantScale) ||
+               (state.alteredDominantScale === 'altered' && /alter/i.test(m.scaleName || '')) ||
+               (state.alteredDominantScale === 'whole_tone' && /całoton|whole/i.test(m.scaleName || '')) ||
+               (state.alteredDominantScale === 'mixolydian_b6' && /miksolidyjska.*6|mixolydian.*6/i.test(m.scaleName || '')) ||
+               (state.alteredDominantScale === 'messiaen_3' && /messiaen/i.test(m.scaleName || '')));
             return `
-            <div class="chord-box-card scale-func-card"
-                 data-pc="${degPc}" data-deg="${d.deg}" data-octave="0"
-                 style="align-items:flex-start;padding:10px 12px;gap:4px;cursor:pointer;user-select:none;opacity:${degOn ? '1' : '0.45'};"
-                 onmousedown="startHoldScaleNoteChip(event, ${degPc}, false)"
-                 onmouseenter="onScaleNoteChipMouseEnter(event, ${degPc}, false)">
-              <div style="display:flex;justify-content:space-between;align-items:baseline;width:100%;">
-                <span style="font-size:20px;font-weight:800;color:${idx === 0 ? 'var(--accent)' : 'var(--text)'};">${d.note}</span>
-                <span style="font-size:11.5px;font-weight:700;color:var(--accent);background:rgba(243,146,55,0.14);padding:2px 7px;border-radius:5px;">
-                  Stopień ${d.deg} · ${d.interval}
-                </span>
+            <div class="list-row ${state.selectedSearchScaleIdx===idx?'selected':''}"
+                 style="margin-bottom:5px;flex-direction:column;align-items:flex-start;gap:3px;${isPrefAlt ? 'border-color:var(--accent);' : ''}"
+                 onclick="selectSearchScale(${idx})">
+              <div style="display:flex;align-items:center;justify-content:space-between;width:100%;gap:6px;flex-wrap:wrap;">
+                <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+                  <strong>${m.scaleName}</strong>
+                  ${isPrefAlt ? `<span style="font-size:10px;font-weight:800;color:var(--accent);background:var(--accent-glow);padding:1px 6px;border-radius:5px;">★ Preferowana</span>` : ''}
+                  <span style="color:var(--text-muted);">Napięcia: ${m.tensions || 'brak'}</span>
+                </div>
+                <button class="chip-btn" style="padding:1px 7px;font-size:10px;" onclick="event.stopPropagation();openScaleFromSearch('${m.scaleId}', ${state.rootPc})">Otwórz →</button>
               </div>
-              <div style="font-size:12.5px;font-weight:700;color:#f5f2eb;margin-top:2px;">${d.functionName}</div>
-              <div style="display:flex;justify-content:space-between;align-items:center;width:100%;gap:6px;margin-top:2px;">
-                <span style="font-size:11px;color:var(--text-muted);">${d.intervalName}${d.triad ? ` · Akord: <b style="color:#cbd5e1">${d.triad}</b>` : ''}</span>
-                <button class="chip-btn ${degOn?'active':''}" style="padding:2px 7px;font-size:10px;flex-shrink:0;"
-                        onmousedown="event.stopPropagation()"
-                        onclick="event.stopPropagation();toggleScaleDegreeHighlight(${d.deg})"
-                        title="Włącz lub wyłącz podświetlanie tego stopnia i funkcji na gitarze i klawiszach">
-                  ${degOn ? '💡 Wł.' : '🚫 Wył.'}
-                </button>
-              </div>
+              ${m.avoid ? `<div style="font-size:11px;color:var(--red);">Do unikania: ${m.avoid}</div>` : ''}
             </div>`;
           }).join('')}
         </div>
-      </div>`;
-    updateScaleFunctionCardsHighlight();
-    insp.innerHTML = `
-      <div>
-        <div class="section-label">TONACJA</div>
-        ${buildRootButtonsHtml('setRootPc')}
-      </div>
-      <div>
-        <div class="section-label">SKALA</div>
-        <select onchange="state.scaleId=this.value;state.disabledScaleDegrees=[];state.selectedScaleNotePc=state.rootPc;renderAll();">
-          ${state.initData.scales.map(s => `<option value="${s.id}" ${s.id===state.scaleId?'selected':''}>${s.name}</option>`).join('')}
-        </select>
-      </div>
-      <div>
-        <div class="section-label">POZYCJA</div>
-        <div class="btn-grid-2">
-          <button class="chip-btn ${state.posSystem===0?'active':''}" onclick="state.posSystem=0;renderAll()">Brak (Cały gryf)</button>
-          <button class="chip-btn ${state.posSystem===1?'active':''}" onclick="state.posSystem=1;renderAll()">3NPS</button>
-          <button class="chip-btn ${state.posSystem===2?'active':''}" onclick="state.posSystem=2;renderAll()">4NPS</button>
-          <button class="chip-btn ${state.posSystem===3?'active':''}" onclick="state.posSystem=3;renderAll()">CAGED</button>
+        <div>
+          <div class="section-label">ETYKIETY</div>
+          <div class="btn-grid-3">
+            <button class="chip-btn ${state.searchLabelType==='notes'?'active':''}" onclick="state.searchLabelType='notes';drawFretboard();renderStageAndInspector()">Nuty</button>
+            <button class="chip-btn ${state.searchLabelType==='intervals'?'active':''}" onclick="state.searchLabelType='intervals';drawFretboard();renderStageAndInspector()">Interwały</button>
+            <button class="chip-btn ${state.searchLabelType==='tensions'?'active':''}" onclick="state.searchLabelType='tensions';drawFretboard();renderStageAndInspector()">Napięcia</button>
+          </div>
+        </div>`;
+      drawFretboard();
+    } else {
+      stopDetectScalePolling();
+      const cofScaleId = isScaleIdMinorFamily(state.scaleId) ? 'natural_minor' : 'major';
+      state.diatonicData = await fetchJson(`/api/diatonic?rootPc=${state.rootPc}&scaleId=${cofScaleId}&sevenths=${state.chordDiatonicSevenths ? 1 : 0}&accMode=${state.accMode}`);
+      const degList = state.fretboardData.scaleDegrees || state.fretboardData.scaleNotes.map((n, idx) => ({
+        note: n,
+        pc: noteStringToPc(n, state.rootPc),
+        deg: idx + 1,
+        interval: String(idx + 1),
+        intervalName: '',
+        functionName: `Stopień ${idx + 1}.`,
+        triad: '',
+        roman: ''
+      }));
+
+      stage.innerHTML = `
+        ${buildCircleOfFifthsPanel()}
+        <div class="fretboard-card">
+          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:4px;">
+            <div>
+              <div class="section-label" style="margin:0;">
+                Dźwięki i funkcje stopni skali (${state.fretboardData.scaleFullName}) — kliknij i przytrzymaj (lub przeciągnij), aby usłyszeć
+              </div>
+              <div id="activePlayedFunctionBadge" style="font-size:12px;color:var(--text);margin-top:4px;"></div>
+            </div>
+            <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
+              <span style="font-size:11px;color:var(--text-muted);font-weight:700;">Podświetlaj podczas gry:</span>
+              <button class="chip-btn ${state.highlightPlayedOnGuitar?'active':''}" style="padding:3px 9px;font-size:11px;"
+                      onclick="toggleHighlightPlayedOnGuitar()"
+                      title="Włącz lub wyłącz podświetlanie wszystkich pozycji granego dźwięku na gryfie gitary">
+                ${uiIcon('guitar')} Na gitarze: ${state.highlightPlayedOnGuitar ? 'Wł.' : 'Wył.'}
+              </button>
+              <button class="chip-btn ${state.syncGuitarToKeyboard?'active':''}" style="padding:3px 9px;font-size:11px;"
+                      onclick="toggleSyncGuitarToKeyboard()"
+                      title="Włącz lub wyłącz podświetlanie skali i granego dźwięku na klawiszach pianina">
+                ${uiIcon('keys')} Na klawiszach: ${state.syncGuitarToKeyboard ? 'Wł.' : 'Wył.'}
+              </button>
+              <button class="chip-btn ${state.highlightScaleCardsOnPlay?'active':''}" style="padding:3px 9px;font-size:11px;"
+                      onclick="toggleHighlightScaleCardsOnPlay()"
+                      title="Włącz lub wyłącz podświetlanie kafelków stopni i funkcji skali podczas gry">
+                ${uiIcon('target')} Kafelki funkcji: ${state.highlightScaleCardsOnPlay ? 'Wł.' : 'Wył.'}
+              </button>
+              <button class="chip-btn" style="padding:3px 8px;font-size:11px;"
+                      onclick="setAllScaleDegreesHighlight(true)" title="Włącz podświetlanie wszystkich stopni skali">Wszystkie Wł.</button>
+              <button class="chip-btn" style="padding:3px 8px;font-size:11px;"
+                      onclick="setAllScaleDegreesHighlight(false)" title="Wyłącz podświetlanie wszystkich stopni skali">Wszystkie Wył.</button>
+            </div>
+          </div>
+          <div style="display:grid;grid-template-columns:repeat(auto-fit, minmax(162px, 1fr));gap:10px;">
+            ${degList.map((d, idx) => {
+              const degPc = (d.pc !== undefined) ? (((d.pc % 12) + 12) % 12) : noteStringToPc(d.note, state.rootPc);
+              const degOn = isScaleDegreeHighlightEnabled(degPc);
+              return `
+              <div class="chord-box-card scale-func-card"
+                   data-pc="${degPc}" data-deg="${d.deg}" data-octave="0"
+                   style="align-items:flex-start;padding:10px 12px;gap:4px;cursor:pointer;user-select:none;opacity:${degOn ? '1' : '0.45'};"
+                   onmousedown="startHoldScaleNoteChip(event, ${degPc}, false)"
+                   onmouseenter="onScaleNoteChipMouseEnter(event, ${degPc}, false)">
+                <div style="display:flex;justify-content:space-between;align-items:baseline;width:100%;">
+                  <span style="font-size:20px;font-weight:800;color:${idx === 0 ? 'var(--accent)' : 'var(--text)'};">${d.note}</span>
+                  <span style="font-size:11.5px;font-weight:700;color:var(--accent);background:rgba(243,146,55,0.14);padding:2px 7px;border-radius:5px;">
+                    Stopień ${d.deg} · ${d.interval}
+                  </span>
+                </div>
+                <div style="font-size:12.5px;font-weight:700;color:#f5f2eb;margin-top:2px;">${d.functionName}</div>
+                <div style="display:flex;justify-content:space-between;align-items:center;width:100%;gap:6px;margin-top:2px;">
+                  <span style="font-size:11px;color:var(--text-muted);">${d.intervalName}${d.triad ? ` · Akord: <b style="color:#cbd5e1">${d.triad}</b>` : ''}</span>
+                  <button class="chip-btn ${degOn?'active':''}" style="padding:2px 7px;font-size:10px;flex-shrink:0;"
+                          onmousedown="event.stopPropagation()"
+                          onclick="event.stopPropagation();toggleScaleDegreeHighlight(${d.deg})"
+                          title="Włącz lub wyłącz podświetlanie tego stopnia i funkcji na gitarze i klawiszach">
+                    ${degOn ? '' + uiIcon('bulb') + ' Wł.' : '' + uiIcon('ban') + ' Wył.'}
+                  </button>
+                </div>
+              </div>`;
+            }).join('')}
+          </div>
+        </div>`;
+      updateScaleFunctionCardsHighlight();
+      insp.innerHTML = `
+        ${scaleModeHeader}
+        <div>
+          <div class="section-label">TONACJA</div>
+          ${buildRootButtonsHtml('setRootPc')}
         </div>
-      </div>
-      ${state.posSystem > 0 ? `
-      <div>
-        <div class="section-label">NUMER POZYCJI</div>
-        <div class="btn-grid-6">
-          ${[0,1,2,3,4,5].map(idx => `<button class="chip-btn ${state.posIdx===idx?'active':''}" onclick="state.posIdx=${idx};renderAll()">#${idx+1}</button>`).join('')}
+        <div>
+          <div class="section-label">SKALA</div>
+          <select onchange="state.scaleId=this.value;state.disabledScaleDegrees=[];state.selectedScaleNotePc=state.rootPc;renderAll();">
+            ${state.initData.scales.map(s => `<option value="${s.id}" ${s.id===state.scaleId?'selected':''}>${s.name}</option>`).join('')}
+          </select>
         </div>
-      </div>` : ''}
-      <div>
-        <div class="section-label">ETYKIETY</div>
-        <div class="btn-grid-2">
-          <button class="chip-btn ${state.labelType==='notes'?'active':''}" onclick="setFretboardLabelType('notes')">Nuty</button>
-          <button class="chip-btn ${state.labelType==='intervals'?'active':''}" onclick="setFretboardLabelType('intervals')">Interwały</button>
+        <div>
+          <div class="section-label">POZYCJA</div>
+          <div class="btn-grid-2">
+            <button class="chip-btn ${state.posSystem===0?'active':''}" onclick="state.posSystem=0;renderAll()">Brak (Cały gryf)</button>
+            <button class="chip-btn ${state.posSystem===1?'active':''}" onclick="state.posSystem=1;renderAll()">3NPS</button>
+            <button class="chip-btn ${state.posSystem===2?'active':''}" onclick="state.posSystem=2;renderAll()">4NPS</button>
+            <button class="chip-btn ${state.posSystem===3?'active':''}" onclick="state.posSystem=3;renderAll()">CAGED</button>
+          </div>
         </div>
-      </div>
-      <div>
-        <div class="section-label">STRÓJ GITARY</div>
-        <select onchange="selectPresetTuning(this.value)">
-          ${state.initData.tunings.map(t => `<option value="${t.id}" ${t.id===state.tuningId?'selected':''}>${t.name}</option>`).join('')}
-          <option value="custom" ${state.tuningId==='custom'?'selected':''}>Własny strój (niestandardowy)</option>
-        </select>
-      </div>`;
+        ${state.posSystem > 0 ? `
+        <div>
+          <div class="section-label">NUMER POZYCJI</div>
+          <div class="btn-grid-6">
+            ${[0,1,2,3,4,5].map(idx => `<button class="chip-btn ${state.posIdx===idx?'active':''}" onclick="state.posIdx=${idx};renderAll()">#${idx+1}</button>`).join('')}
+          </div>
+        </div>` : ''}
+        <div>
+          <div class="section-label">ETYKIETY</div>
+          <div class="btn-grid-2">
+            <button class="chip-btn ${state.labelType==='notes'?'active':''}" onclick="setFretboardLabelType('notes')">Nuty</button>
+            <button class="chip-btn ${state.labelType==='intervals'?'active':''}" onclick="setFretboardLabelType('intervals')">Interwały</button>
+          </div>
+        </div>
+        <div>
+          <div class="section-label">STRÓJ GITARY</div>
+          <select onchange="selectPresetTuning(this.value)">
+            ${state.initData.tunings.map(t => `<option value="${t.id}" ${t.id===state.tuningId?'selected':''}>${t.name}</option>`).join('')}
+            <option value="custom" ${state.tuningId==='custom'?'selected':''}>Własny strój (niestandardowy)</option>
+          </select>
+        </div>`;
+    }
 
   } else if (state.subtab === 'chord') {
-    // =======================================================================
-    // ZAKŁADKA: AKORD · ODKRYWANIE (Ostrość Łagodne/Ostre, kapodaster, filtry grup, trójdźwięki 3-strunowe, filtr skali!)
-    // =======================================================================
-    const customParam = state.customStringMidis.join(',');
-    const reqGroup = state.chordGroupFilter || (state.chordFilterByScale ? 'all' : 'basic');
-    const effAllTypes = state.chordFilterByScale
-      ? !state.chordScaleExtraTypeFilter
-      : !!state.allChordTypes;
-    const effSharpness = state.chordSharpness || 'mild';
-    const capoFret = Math.max(0, Math.min(12, parseInt(state.chordCapoFret || 0, 10) || 0));
-    const url = `/api/voicings?tuning=${state.tuningId}&customMidis=${customParam}&rootPc=${state.rootPc}&chordId=${state.chordId}&group=${encodeURIComponent(reqGroup)}&sharpness=${encodeURIComponent(effSharpness)}&accMode=${state.accMode}&allTypes=${effAllTypes?1:0}&filterByScale=${state.chordFilterByScale?1:0}&scaleRootPc=${state.chordScaleRootPc}&scaleId=${state.chordScaleId}&capo=${capoFret}`;
-    const data = await fetchJson(url);
-
-    if (data.resolvedRootPc !== undefined) state.rootPc = data.resolvedRootPc;
-    if (data.resolvedChordId) state.chordId = data.resolvedChordId;
-    state.chordLastMatchingIds = data.matchingChordIds || [];
-    state.chordVoicingsList = data.voicings || [];
-    if (state.selectedChordVoicingIdx >= state.chordVoicingsList.length) {
-      state.selectedChordVoicingIdx = 0;
-    }
-
-    state.diatonicData = await fetchJson(`/api/diatonic?rootPc=${state.chordScaleRootPc}&scaleId=${state.chordScaleId}&sevenths=${state.chordDiatonicSevenths ? 1 : 0}&accMode=${state.accMode}`);
-
-    const matchingRootsSet = new Set(data.matchingRootPcs || [0,1,2,3,4,5,6,7,8,9,10,11]);
-    const matchingChordsSet = new Set(state.chordLastMatchingIds);
-    const rootLabels = getRootLabels();
-    const capoRelRootLbl = rootLabels[((state.rootPc - capoFret) % 12 + 12) % 12];
-
-    stage.innerHTML = `
-      ${buildCircleOfFifthsPanel()}
-      <div style="display:flex;justify-content:space-between;align-items:center;margin:${state.chordShowCircle ? '12px' : '0'} 0 4px;flex-wrap:wrap;gap:8px;">
-        <span class="section-label" style="margin:0;">CHWYTY (${state.chordVoicingsList.length})${capoFret > 0 ? ` · KAPODASTER PRÓG ${capoFret}` : ''}</span>
-        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-          ${capoFret > 0 ? `<span style="font-size:11.5px;color:var(--accent);font-weight:700;">Brzmi: ${rootLabels[state.rootPc]} · Kształt przy kapodastrze: ${capoRelRootLbl} (progi fizyczne ${capoFret}–24)</span>` : ''}
-          <button class="chip-btn" style="padding:4px 10px;font-size:11.5px;border-color:var(--accent);color:var(--accent);" onclick="sendSelectedChordToStudioTab()" title="Wyślij zaznaczony chwyt do Studio TAB">🎼 Do Studia TAB</button>
-        </div>
-      </div>
-      <div class="chord-cards-grid">
-        ${state.chordVoicingsList.map((v, idx) => {
-          const svg = buildChordSvgDiagram(v.frets, v.tapped, capoFret);
-          const subParts = [];
-          if (capoFret > 0 && v.shapeSymbol) subParts.push(`Kapo ${capoFret} · kształt ${v.shapeSymbol}`);
-          subParts.push(v.usesTapping
-            ? 'T = tapping ręką prawą'
-            : (v.isSharp ? 'Ostre · rozciągnięcie' : 'Łagodne · klasyczny'));
-          const subLine = subParts.join(' · ');
-          const titleLine = v.openNote ? `${v.symbol} · ${v.openNote}` : v.symbol;
-          return `
-            <div class="chord-box-card ${idx===state.selectedChordVoicingIdx?'selected':''}"
-                 onclick='selectAndPlayChordCard(this, ${idx}, ${JSON.stringify(v.freqs)})'>
-              ${svg}
-              <div class="chord-box-sub">${subLine}</div>
-              <div class="chord-box-title">${titleLine}</div>
-            </div>`;
-        }).join('')}
-      </div>
-      ${state.chordVoicingsList.length === 0 ? `<div style="padding:20px;text-align:center;color:var(--text-muted);border:1px dashed var(--border);border-radius:10px;">Brak pasujących chwytów dla wybranych filtrów.</div>` : ''}`;
-
-    const availableChordsAll = state.chordFilterByScale
-      ? state.initData.chords.filter(c => matchingChordsSet.has(c.id))
-      : state.initData.chords;
-    // Podział listy rodzajów akordów na spójne grupy
-    const chordGroupTabs = [
-      { id: 'basic', label: 'Podstawowe' },
-      { id: 'triad', label: 'Trójdźwięki' },
-      { id: 'seventh', label: 'Septymowe' },
-      { id: 'extended', label: 'Rozszerzone' },
-      { id: 'altered', label: 'Alterowane' },
-      { id: 'all', label: 'Wszystkie' }
-    ];
-    const chordsInGroup = (g) => availableChordsAll.filter(c => chordInGroup(c, g));
-    let activeChordGroup = reqGroup;
-    let availableChords = chordsInGroup(activeChordGroup);
-    if (availableChords.length === 0) {
-      activeChordGroup = 'all';
-      availableChords = availableChordsAll;
-    }
-    const showSingleChordSelect = state.chordFilterByScale
-      ? !!state.chordScaleExtraTypeFilter
-      : !state.allChordTypes;
-    const chordOptHtml = (c) => `<option value="${c.id}" ${c.id===state.chordId?'selected':''}>${c.id} (${c.name})</option>`;
-    const chordSelectHtml = (activeChordGroup === 'all')
-      ? ['Trójdźwięki', 'Dwudźwięki', 'Septymowe', 'Rozszerzone', 'Alterowane'].map(cat => {
-          const items = availableChords.filter(c => c.category === cat);
-          return items.length ? `<optgroup label="${cat}">${items.map(chordOptHtml).join('')}</optgroup>` : '';
-        }).join('')
-      : availableChords.map(chordOptHtml).join('');
-
-    insp.innerHTML = `
+    const chMode = state.chordViewMode || 'voicings';
+    const chordModeHeader = `
       <div>
-        <div class="section-label">OSTROŚĆ</div>
+        <div class="section-label">${t('TRYB AKORDÓW', 'CHORD MODE')}</div>
         <div class="btn-grid-2">
-          <button class="chip-btn ${effSharpness==='mild'?'active':''}"
-                  onclick="state.chordSharpness='mild';state.selectedChordVoicingIdx=0;renderStageAndInspector()">Łagodne</button>
-          <button class="chip-btn ${effSharpness==='sharp'?'active':''}"
-                  onclick="state.chordSharpness='sharp';state.selectedChordVoicingIdx=0;renderStageAndInspector()">Ostre</button>
+          <button class="chip-btn ${chMode==='voicings'?'active':''}" onclick="state.chordViewMode='voicings';renderAll()">${uiIcon('guitar')} Chwyty</button>
+          <button class="chip-btn ${chMode==='from_scale'?'active':''}" onclick="state.chordViewMode='from_scale';state.selectedSearchChordIdx=-1;renderAll()">${uiIcon('search')} Ze skali</button>
         </div>
-      </div>
-      <div>
-        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:5px;">
-          <div class="section-label" style="margin:0;">KAPODASTER (CAPO)</div>
-          ${capoFret > 0 ? `<button class="chip-btn" style="padding:2px 7px;font-size:10.5px;color:var(--accent);border-color:var(--accent);" onclick="setChordCapoFret(0)">✕ Zdejmij</button>` : ''}
-        </div>
-        <div style="display:flex;align-items:center;gap:5px;margin-bottom:6px;">
-          <button class="chip-btn" style="padding:5px 10px;" onclick="setChordCapoFret(${Math.max(0, capoFret - 1)})">−</button>
-          <div style="flex:1;text-align:center;font-size:12px;font-weight:700;background:var(--bg-card);border:1px solid ${capoFret>0?'var(--accent)':'var(--border)'};border-radius:7px;padding:5px 6px;color:${capoFret>0?'var(--accent)':'var(--text-muted)'};">
-            ${capoFret > 0 ? `Próg ${capoFret} (kształt ${capoRelRootLbl})` : 'Brak (puste struny)'}
-          </div>
-          <button class="chip-btn" style="padding:5px 10px;" onclick="setChordCapoFret(${Math.min(12, capoFret + 1)})">+</button>
-        </div>
-        <div style="display:grid;grid-template-columns:repeat(7,1fr);gap:4px;">
-          <button class="chip-btn ${capoFret===0?'active':''}" style="padding:4px 2px;font-size:10.5px;" onclick="setChordCapoFret(0)">0</button>
-          ${[1,2,3,4,5,6,7,8,9,10,11,12].map(f => `
-            <button class="chip-btn ${capoFret===f?'active':''}" style="padding:4px 2px;font-size:10.5px;" onclick="setChordCapoFret(${f})">${f}</button>
-          `).join('')}
-        </div>
-      </div>
-      <div>
-        <div class="section-label">SKALA (FILTRUJ AKORDY PASUJĄCE DO SKALI)</div>
-        <div class="btn-grid-2" style="margin-bottom:8px;">
-          <button class="chip-btn ${!state.chordFilterByScale?'active':''}"
-                  onclick="state.chordFilterByScale=false;state.chordShowScaleOnFretboard=false;state.selectedChordVoicingIdx=0;renderAll()">Brak (wszystkie)</button>
-          <button class="chip-btn ${state.chordFilterByScale?'active':''}"
-                  onclick="state.chordFilterByScale=true;state.chordScaleRootPc=state.rootPc;state.chordGroupFilter='all';state.chordScaleExtraTypeFilter=false;state.selectedChordVoicingIdx=0;renderAll()">Wg skali</button>
-        </div>
-        ${state.chordFilterByScale ? `
-          <div style="background:var(--bg-card);border:1px solid var(--border);border-radius:8px;padding:10px;display:flex;flex-direction:column;gap:8px;">
-            <div class="section-label" style="margin:0;">TONIKA SKALI</div>
-            <div class="btn-grid-6">
-              ${rootLabels.map((lbl, pc) => `
-                <button class="chip-btn ${state.chordScaleRootPc===pc?'active':''}" style="padding:5px 2px;font-size:11.5px;"
-                        onclick="state.chordScaleRootPc=${pc};state.selectedChordVoicingIdx=0;renderAll()">${lbl}</button>
-              `).join('')}
-            </div>
-            <div class="section-label" style="margin:0;">WYBIERZ SKALĘ</div>
-            <select onchange="state.chordScaleId=this.value;state.selectedChordVoicingIdx=0;renderAll()">
-              ${state.initData.scales.map(s => `<option value="${s.id}" ${s.id===state.chordScaleId?'selected':''}>${s.name}</option>`).join('')}
-            </select>
-            <button class="chip-btn ${state.chordShowScaleOnFretboard?'active':''}" style="width:100%;font-size:12px;"
-                    onclick="state.chordShowScaleOnFretboard=!state.chordShowScaleOnFretboard;renderFretboardToolbarForActiveTab();drawFretboard()">
-              🎵 Pokaż dźwięki skali w tle na gryfie: ${state.chordShowScaleOnFretboard ? 'WŁ.' : 'WYŁ.'}
-            </button>
-          </div>
-        ` : ''}
-      </div>
-      ${!state.chordFilterByScale ? `
-      <div>
-        <div class="section-label">WSZYSTKIE TYPY</div>
-        <div class="btn-grid-2">
-          <button class="chip-btn ${!state.allChordTypes?'active':''}" onclick="state.allChordTypes=false;state.selectedChordVoicingIdx=0;renderStageAndInspector()">Wybrany rodzaj</button>
-          <button class="chip-btn ${state.allChordTypes?'active':''}" onclick="state.allChordTypes=true;state.selectedChordVoicingIdx=0;renderStageAndInspector()">Wszystkie pasujące</button>
-        </div>
-      </div>` : ''}
-      <div>
-        <div class="section-label">${state.chordFilterByScale ? 'PRYMA AKORDU (TYLKO ZE SKALI)' : 'TONACJA (PRYMA AKORDU)'}</div>
-        <div class="btn-grid-6">
-          ${rootLabels.map((lbl, pc) => {
-            if (state.chordFilterByScale && !matchingRootsSet.has(pc)) return '';
-            return `<button class="chip-btn ${state.rootPc===pc?'active':''}" onclick="state.rootPc=${pc};state.selectedChordVoicingIdx=0;renderAll()">${lbl}</button>`;
-          }).join('')}
-        </div>
-      </div>
-      <div>
-        <div class="section-label">${state.chordFilterByScale ? `KATEGORIA AKORDU (PASUJĄCE: ${availableChordsAll.length})` : 'RODZAJ AKORDU'}</div>
-        <div style="display:flex;flex-wrap:wrap;gap:5px;margin-bottom:8px;">
-          ${chordGroupTabs.map(g => {
-            const n = chordsInGroup(g.id).length;
-            return `<button class="chip-btn ${activeChordGroup===g.id?'active':''}" style="padding:5px 9px;font-size:11.5px;${n===0?'opacity:0.35;':''}"
-                            ${n===0?'disabled':''} onclick="setChordGroupFilter('${g.id}')">${g.label} <span style="opacity:0.6;">${n}</span></button>`;
-          }).join('')}
-        </div>
-        ${state.chordFilterByScale ? `
-          <button class="chip-btn ${state.chordScaleExtraTypeFilter?'active':''}" style="width:100%;font-size:11.5px;margin-bottom:${showSingleChordSelect?'8px':'0'};"
-                  onclick="state.chordScaleExtraTypeFilter=!state.chordScaleExtraTypeFilter;state.selectedChordVoicingIdx=0;renderStageAndInspector()">
-            🎚 Dodatkowy filtr konkretnego akordu: ${state.chordScaleExtraTypeFilter ? 'WŁ.' : 'WYŁ.'}
-          </button>
-        ` : ''}
-        ${showSingleChordSelect ? `
-          <select onchange="state.chordId=this.value;state.selectedChordVoicingIdx=0;renderStageAndInspector();">
-            ${chordSelectHtml}
-          </select>
-        ` : ''}
       </div>`;
 
-    renderFretboardToolbarForActiveTab();
-    drawFretboard();
+    if (chMode === 'from_scale') {
+      const data = await fetchJson(`/api/search?dir=scale_to_chord&rootPc=${state.rootPc}&chordId=${state.chordId}&scaleId=${state.scaleId}&accMode=${state.accMode}`);
+      state.searchData = data;
+      const selCh = (state.selectedSearchChordIdx >= 0 && data.chords && data.chords[state.selectedSearchChordIdx])
+        ? data.chords[state.selectedSearchChordIdx]
+        : null;
+      stage.innerHTML = `
+        <div style="display:flex;justify-content:space-between;align-items:center;padding:8px 4px;font-size:13px;flex-wrap:wrap;gap:8px;">
+          <div style="color:var(--text-muted);">
+            Skala <b style="color:var(--accent)">${data.scaleFullName}</b>${selCh ? ` · Wybrany akord: <b style="color:var(--text)">${selCh.symbol}</b> (${selCh.notes})` : ' — wybierz akord z listy po prawej'}
+          </div>
+          <div style="display:flex;gap:10px;align-items:center;font-size:12px;">
+            <span><b style="color:#4ade80">●</b> Składnik akordu</span>
+            ${selCh && selCh.chordId ? `<button class="chip-btn" style="padding:3px 9px;font-size:11px;border-color:var(--accent);color:var(--accent);" onclick="openChordVoicingsFromScaleMatch(${selCh.rootPc ?? state.rootPc}, '${selCh.chordId}')">Pokaż chwyty →</button>` : ''}
+          </div>
+        </div>`;
+      insp.innerHTML = `
+        ${chordModeHeader}
+        <div>
+          <div class="section-label">TONIKA SKALI</div>
+          ${buildRootButtonsHtml('setSearchRootPc')}
+        </div>
+        <div>
+          <div class="section-label">SKALA</div>
+          <select onchange="state.scaleId=this.value;state.selectedSearchChordIdx=-1;renderAll();">
+            ${state.initData.scales.map(s => `<option value="${s.id}" ${s.id===state.scaleId?'selected':''}>${s.name}</option>`).join('')}
+          </select>
+        </div>
+        <div style="flex:1;min-height:180px;overflow-y:auto;">
+          <div class="section-label">PASUJĄCE AKORDY (${(data.chords||[]).length})</div>
+          ${(data.chords||[]).map((c, idx) => `
+            <div class="list-row ${state.selectedSearchChordIdx===idx?'selected':''}"
+                 style="margin-bottom:5px;"
+                 onclick="state.selectedSearchChordIdx=${idx};drawFretboard();renderStageAndInspector()">
+              <div>
+                <strong>${c.symbol}</strong>
+                <span style="color:var(--text-muted);margin-left:6px;font-size:11px;">${c.notes}</span>
+              </div>
+              ${c.chordId ? `<button class="chip-btn" style="padding:2px 7px;font-size:10px;" onclick="event.stopPropagation();openChordVoicingsFromScaleMatch(${c.rootPc ?? state.rootPc}, '${c.chordId}')">Chwyty →</button>` : ''}
+            </div>
+          `).join('')}
+        </div>`;
+      drawFretboard();
+    } else {
+      // =======================================================================
+      // ZAKŁADKA: AKORDY · CHWYTY (Ostrość Łagodne/Ostre, kapodaster, obszar gryfu, filtr skali!)
+      // =======================================================================
+      const customParam = state.customStringMidis.join(',');
+      const reqGroup = state.chordGroupFilter || (state.chordFilterByScale ? 'all' : 'basic');
+      const effAllTypes = state.chordFilterByScale
+        ? !state.chordScaleExtraTypeFilter
+        : !!state.allChordTypes;
+      const effSharpness = state.chordSharpness || 'mild';
+      const capoFret = Math.max(0, Math.min(12, parseInt(state.chordCapoFret || 0, 10) || 0));
+      const nStrMask = getActiveStringCount();
+      const maskActive = isChordFretMaskActive();
+      const maskQuery = maskActive
+        ? `&maskLeft=${state.chordMaskLeft.slice(0, nStrMask).join(',')}&maskRight=${state.chordMaskRight.slice(0, nStrMask).join(',')}`
+        : '';
+      const url = `/api/voicings?tuning=${state.tuningId}&customMidis=${customParam}&rootPc=${state.rootPc}&chordId=${state.chordId}&group=${encodeURIComponent(reqGroup)}&sharpness=${encodeURIComponent(effSharpness)}&accMode=${state.accMode}&allTypes=${effAllTypes?1:0}&filterByScale=${state.chordFilterByScale?1:0}&scaleRootPc=${state.chordScaleRootPc}&scaleId=${state.chordScaleId}&capo=${capoFret}${maskQuery}`;
+      const data = await fetchJson(url);
+
+      if (data.resolvedRootPc !== undefined) state.rootPc = data.resolvedRootPc;
+      if (data.resolvedChordId) state.chordId = data.resolvedChordId;
+      state.chordLastMatchingIds = data.matchingChordIds || [];
+      state.chordVoicingsList = data.voicings || [];
+      if (state.selectedChordVoicingIdx >= state.chordVoicingsList.length) {
+        state.selectedChordVoicingIdx = 0;
+      }
+
+      state.diatonicData = await fetchJson(`/api/diatonic?rootPc=${state.chordScaleRootPc}&scaleId=${state.chordScaleId}&sevenths=${state.chordDiatonicSevenths ? 1 : 0}&accMode=${state.accMode}`);
+
+      const matchingRootsSet = new Set(data.matchingRootPcs || [0,1,2,3,4,5,6,7,8,9,10,11]);
+      const matchingChordsSet = new Set(state.chordLastMatchingIds);
+      const rootLabels = getRootLabels();
+      const capoRelRootLbl = rootLabels[((state.rootPc - capoFret) % 12 + 12) % 12];
+
+      const maskSpanMin = Math.min(...state.chordMaskLeft.slice(0, nStrMask));
+      const maskSpanMax = Math.max(...state.chordMaskRight.slice(0, nStrMask));
+
+      stage.innerHTML = `
+        ${buildCircleOfFifthsPanel()}
+        <div style="display:flex;justify-content:space-between;align-items:center;margin:${state.chordShowCircle ? '12px' : '0'} 0 4px;flex-wrap:wrap;gap:8px;">
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+            <span class="section-label" style="margin:0;">CHWYTY (${state.chordVoicingsList.length})${capoFret > 0 ? ` · KAPODASTER PRÓG ${capoFret}` : ''}</span>
+            ${maskActive ? `<span style="display:inline-flex;align-items:center;gap:5px;font-size:11px;font-weight:700;padding:2px 8px;border-radius:6px;background:rgba(243,146,55,0.16);border:1px solid var(--accent);color:var(--accent);">Obszar: progi ${maskSpanMin}–${maskSpanMax} <button type="button" style="background:none;border:none;color:var(--accent);cursor:pointer;font-weight:800;padding:0 2px;" onclick="resetFretMask()" title="Wyczyść filtr obszaru gryfu">✕</button></span>` : ''}
+          </div>
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+            ${capoFret > 0 ? `<span style="font-size:11.5px;color:var(--accent);font-weight:700;">Brzmi: ${rootLabels[state.rootPc]} · Kształt przy kapodastrze: ${capoRelRootLbl} (progi fizyczne ${capoFret}–24)</span>` : ''}
+            <button class="chip-btn" style="padding:4px 10px;font-size:11.5px;border-color:var(--accent);color:var(--accent);" onclick="sendSelectedChordToStudioTab()" title="Wyślij zaznaczony chwyt do Studio TAB">${uiIcon('score')} Do Studia TAB</button>
+          </div>
+        </div>
+        <div class="chord-cards-grid">
+          ${state.chordVoicingsList.map((v, idx) => {
+            const svg = buildChordSvgDiagram(v.frets, v.tapped, capoFret);
+            const subParts = [];
+            if (capoFret > 0 && v.shapeSymbol) subParts.push(`Kapo ${capoFret} · kształt ${v.shapeSymbol}`);
+            subParts.push(v.usesTapping
+              ? 'T = tapping ręką prawą'
+              : (v.isSharp ? 'Ostre · rozciągnięcie' : 'Łagodne · klasyczny'));
+            const subLine = subParts.join(' · ');
+            const titleLine = v.openNote ? `${v.symbol} · ${v.openNote}` : v.symbol;
+            return `
+              <div class="chord-box-card ${idx===state.selectedChordVoicingIdx?'selected':''}"
+                   onclick='selectAndPlayChordCard(this, ${idx}, ${JSON.stringify(v.freqs)})'>
+                ${svg}
+                <div class="chord-box-sub">${subLine}</div>
+                <div class="chord-box-title">${titleLine}</div>
+              </div>`;
+          }).join('')}
+        </div>
+        ${state.chordVoicingsList.length === 0 ? `<div style="padding:20px;text-align:center;color:var(--text-muted);border:1px dashed var(--border);border-radius:10px;">Brak pasujących chwytów dla wybranych filtrów.</div>` : ''}`;
+
+      const availableChordsAll = state.chordFilterByScale
+        ? state.initData.chords.filter(c => matchingChordsSet.has(c.id))
+        : state.initData.chords;
+      const chordGroupTabs = [
+        { id: 'basic', label: 'Podstawowe' },
+        { id: 'triad', label: 'Trójdźwięki' },
+        { id: 'seventh', label: 'Septymowe' },
+        { id: 'extended', label: 'Rozszerzone' },
+        { id: 'altered', label: 'Alterowane' },
+        { id: 'all', label: 'Wszystkie' }
+      ];
+      const chordsInGroup = (g) => availableChordsAll.filter(c => chordInGroup(c, g));
+      let activeChordGroup = reqGroup;
+      let availableChords = chordsInGroup(activeChordGroup);
+      if (availableChords.length === 0) {
+        activeChordGroup = 'all';
+        availableChords = availableChordsAll;
+      }
+      const showSingleChordSelect = state.chordFilterByScale
+        ? !!state.chordScaleExtraTypeFilter
+        : !state.allChordTypes;
+      const chordOptHtml = (c) => `<option value="${c.id}" ${c.id===state.chordId?'selected':''}>${c.id} (${c.name})</option>`;
+      const chordSelectHtml = (activeChordGroup === 'all')
+        ? ['Trójdźwięki', 'Dwudźwięki', 'Septymowe', 'Rozszerzone', 'Alterowane'].map(cat => {
+            const items = availableChords.filter(c => c.category === cat);
+            return items.length ? `<optgroup label="${cat}">${items.map(chordOptHtml).join('')}</optgroup>` : '';
+          }).join('')
+        : availableChords.map(chordOptHtml).join('');
+
+      insp.innerHTML = `
+        ${chordModeHeader}
+        <div>
+          <div class="section-label">OSTROŚĆ</div>
+          <div class="btn-grid-2">
+            <button class="chip-btn ${effSharpness==='mild'?'active':''}"
+                    onclick="state.chordSharpness='mild';state.selectedChordVoicingIdx=0;renderStageAndInspector()">Łagodne</button>
+            <button class="chip-btn ${effSharpness==='sharp'?'active':''}"
+                    onclick="state.chordSharpness='sharp';state.selectedChordVoicingIdx=0;renderStageAndInspector()">Ostre</button>
+          </div>
+        </div>
+        <div>
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:5px;">
+            <div class="section-label" style="margin:0;">KAPODASTER (CAPO)</div>
+            ${capoFret > 0 ? `<button class="chip-btn" style="padding:2px 7px;font-size:10.5px;color:var(--accent);border-color:var(--accent);" onclick="setChordCapoFret(0)">✕ Zdejmij</button>` : ''}
+          </div>
+          <div style="display:flex;align-items:center;gap:5px;margin-bottom:6px;">
+            <button class="chip-btn" style="padding:5px 10px;" onclick="setChordCapoFret(${Math.max(0, capoFret - 1)})">−</button>
+            <div style="flex:1;text-align:center;font-size:12px;font-weight:700;background:var(--bg-card);border:1px solid ${capoFret>0?'var(--accent)':'var(--border)'};border-radius:7px;padding:5px 6px;color:${capoFret>0?'var(--accent)':'var(--text-muted)'};">
+              ${capoFret > 0 ? `Próg ${capoFret} (kształt ${capoRelRootLbl})` : 'Brak (puste struny)'}
+            </div>
+            <button class="chip-btn" style="padding:5px 10px;" onclick="setChordCapoFret(${Math.min(12, capoFret + 1)})">+</button>
+          </div>
+          <div style="display:grid;grid-template-columns:repeat(7,1fr);gap:4px;">
+            <button class="chip-btn ${capoFret===0?'active':''}" style="padding:4px 2px;font-size:10.5px;" onclick="setChordCapoFret(0)">0</button>
+            ${[1,2,3,4,5,6,7,8,9,10,11,12].map(f => `
+              <button class="chip-btn ${capoFret===f?'active':''}" style="padding:4px 2px;font-size:10.5px;" onclick="setChordCapoFret(${f})">${f}</button>
+            `).join('')}
+          </div>
+        </div>
+        <div>
+          <div class="section-label">SKALA (FILTRUJ AKORDY PASUJĄCE DO SKALI)</div>
+          <div class="btn-grid-2" style="margin-bottom:8px;">
+            <button class="chip-btn ${!state.chordFilterByScale?'active':''}"
+                    onclick="state.chordFilterByScale=false;state.chordShowScaleOnFretboard=false;state.selectedChordVoicingIdx=0;renderAll()">Brak (wszystkie)</button>
+            <button class="chip-btn ${state.chordFilterByScale?'active':''}"
+                    onclick="state.chordFilterByScale=true;state.chordScaleRootPc=state.rootPc;state.chordGroupFilter='all';state.chordScaleExtraTypeFilter=false;state.selectedChordVoicingIdx=0;renderAll()">Wg skali</button>
+          </div>
+          ${state.chordFilterByScale ? `
+            <div style="background:var(--bg-card);border:1px solid var(--border);border-radius:8px;padding:10px;display:flex;flex-direction:column;gap:8px;">
+              <div class="section-label" style="margin:0;">TONIKA SKALI</div>
+              <div class="btn-grid-6">
+                ${rootLabels.map((lbl, pc) => `
+                  <button class="chip-btn ${state.chordScaleRootPc===pc?'active':''}" style="padding:5px 2px;font-size:11.5px;"
+                          onclick="state.chordScaleRootPc=${pc};state.selectedChordVoicingIdx=0;renderAll()">${lbl}</button>
+                `).join('')}
+              </div>
+              <div class="section-label" style="margin:0;">WYBIERZ SKALĘ</div>
+              <select onchange="state.chordScaleId=this.value;state.selectedChordVoicingIdx=0;renderAll()">
+                ${state.initData.scales.map(s => `<option value="${s.id}" ${s.id===state.chordScaleId?'selected':''}>${s.name}</option>`).join('')}
+              </select>
+              <button class="chip-btn ${state.chordShowScaleOnFretboard?'active':''}" style="width:100%;font-size:12px;"
+                      onclick="state.chordShowScaleOnFretboard=!state.chordShowScaleOnFretboard;renderFretboardToolbarForActiveTab();drawFretboard()">
+                ${uiIcon('music')} Pokaż dźwięki skali w tle na gryfie: ${state.chordShowScaleOnFretboard ? 'WŁ.' : 'WYŁ.'}
+              </button>
+            </div>
+          ` : ''}
+        </div>
+        ${!state.chordFilterByScale ? `
+        <div>
+          <div class="section-label">WSZYSTKIE TYPY</div>
+          <div class="btn-grid-2">
+            <button class="chip-btn ${!state.allChordTypes?'active':''}" onclick="state.allChordTypes=false;state.selectedChordVoicingIdx=0;renderStageAndInspector()">Wybrany rodzaj</button>
+            <button class="chip-btn ${state.allChordTypes?'active':''}" onclick="state.allChordTypes=true;state.selectedChordVoicingIdx=0;renderStageAndInspector()">Wszystkie pasujące</button>
+          </div>
+        </div>` : ''}
+        <div>
+          <div class="section-label">${state.chordFilterByScale ? 'PRYMA AKORDU (TYLKO ZE SKALI)' : 'TONACJA (PRYMA AKORDU)'}</div>
+          <div class="btn-grid-6">
+            ${rootLabels.map((lbl, pc) => {
+              if (state.chordFilterByScale && !matchingRootsSet.has(pc)) return '';
+              return `<button class="chip-btn ${state.rootPc===pc?'active':''}" onclick="state.rootPc=${pc};state.selectedChordVoicingIdx=0;renderAll()">${lbl}</button>`;
+            }).join('')}
+          </div>
+        </div>
+        <div>
+          <div class="section-label">${state.chordFilterByScale ? `KATEGORIA AKORDU (PASUJĄCE: ${availableChordsAll.length})` : 'RODZAJ AKORDU'}</div>
+          <div style="display:flex;flex-wrap:wrap;gap:5px;margin-bottom:8px;">
+            ${chordGroupTabs.map(g => {
+              const n = chordsInGroup(g.id).length;
+              return `<button class="chip-btn ${activeChordGroup===g.id?'active':''}" style="padding:5px 9px;font-size:11.5px;${n===0?'opacity:0.35;':''}"
+                              ${n===0?'disabled':''} onclick="setChordGroupFilter('${g.id}')">${g.label} <span style="opacity:0.6;">${n}</span></button>`;
+            }).join('')}
+          </div>
+          ${state.chordFilterByScale ? `
+            <button class="chip-btn ${state.chordScaleExtraTypeFilter?'active':''}" style="width:100%;font-size:11.5px;margin-bottom:${showSingleChordSelect?'8px':'0'};"
+                    onclick="state.chordScaleExtraTypeFilter=!state.chordScaleExtraTypeFilter;state.selectedChordVoicingIdx=0;renderStageAndInspector()">
+              ${uiIcon('sliders')} Dodatkowy filtr konkretnego akordu: ${state.chordScaleExtraTypeFilter ? 'WŁ.' : 'WYŁ.'}
+            </button>
+          ` : ''}
+          ${showSingleChordSelect ? `
+            <select onchange="state.chordId=this.value;state.selectedChordVoicingIdx=0;renderStageAndInspector();">
+              ${chordSelectHtml}
+            </select>
+          ` : ''}
+        </div>`;
+
+      renderFretboardToolbarForActiveTab();
+      drawFretboard();
+    }
 
   } else if (state.subtab === 'harmonics') {
     // =======================================================================
     // ZAKŁADKA: FLAŻOLETY (Screenshot 2 – romby na gryfie + filtry trudności i interwałów!)
     // =======================================================================
     const customParam = state.customStringMidis.join(',');
-    const data = await fetchJson(`/api/harmonics?tuning=${state.tuningId}&customMidis=${customParam}&stringIdx=${state.harmonicString}&accMode=${state.accMode}`);
+    const data = await fetchJson(`/api/harmonics?tuning=${state.tuningId}&customMidis=${customParam}&stringIdx=${state.harmonicString}&maxFret=${state.harmonicMaxFret}&accMode=${state.accMode}`);
     state.harmonicsData = data.harmonics || [];
 
     let filtered = state.harmonicsData.filter(h =>
@@ -10539,161 +11122,11 @@ async function renderStageAndInspector() {
       </div>`;
     drawFretboard();
 
-  } else if (state.subtab === 'search') {
-    // =======================================================================
-    // ZAKŁADKA: SZUKAJ (Screenshots 3 & 4 – lista w prawym panelu, kliknięcie koloruje gryf wg roli!)
-    // =======================================================================
-    if (state.searchDir === 'detect') {
-      ensureDetectScalePolling();
-      stage.innerHTML = `
-        <div style="display:flex;justify-content:space-between;align-items:center;padding:8px 4px;font-size:13px;">
-          <div style="color:var(--text-muted);">
-            🎤 <b style="color:var(--accent)">Wykrywanie skali</b> — zagraj dźwięki / akord, a lista pokaże pasujące skale
-          </div>
-        </div>
-        <div style="background:var(--bg-card);border:1px solid var(--border);border-radius:10px;padding:14px;display:flex;flex-direction:column;gap:10px;">
-          <div style="font-size:12px;">
-            <span style="color:var(--text-muted);">Wykryte dźwięki:</span>
-            <strong id="detectScalePcsLabel" style="color:var(--accent);font-size:15px;">—</strong>
-          </div>
-          <div id="detectScaleList" style="display:flex;flex-direction:column;gap:4px;max-height:52vh;overflow-y:auto;"></div>
-        </div>`;
-      insp.innerHTML = `
-        <div>
-          <div class="section-label">SZUKAJ WG</div>
-          <div class="btn-grid-2">
-            <button class="chip-btn" onclick="state.searchDir='chord_to_scale';state.selectedSearchScaleIdx=-1;renderAll()">Akord → skale</button>
-            <button class="chip-btn" onclick="state.searchDir='scale_to_chord';state.selectedSearchChordIdx=-1;renderAll()">Skala → akordy</button>
-            <button class="chip-btn active" style="grid-column:1/-1;" onclick="state.searchDir='detect';renderAll()">🎤 Wykryj skalę</button>
-          </div>
-        </div>
-        <div>
-          <div class="section-label">TYP SKALI</div>
-          <div class="btn-grid-3">
-            <button class="chip-btn ${state.detectScaleMode==='all'?'active':''}" onclick="state.detectScaleMode='all';refreshDetectScale()">Wszystkie</button>
-            <button class="chip-btn ${state.detectScaleMode==='major'?'active':''}" onclick="state.detectScaleMode='major';refreshDetectScale()">Dur</button>
-            <button class="chip-btn ${state.detectScaleMode==='minor'?'active':''}" onclick="state.detectScaleMode='minor';refreshDetectScale()">Moll</button>
-          </div>
-        </div>
-        <div>
-          <button class="chip-btn" style="width:100%;" onclick="clearDetectScalePcs()">🧹 Wyczyść wykryte dźwięki</button>
-        </div>
-        <div style="font-size:11.5px;color:var(--text-muted);line-height:1.5;">
-          ${t('Włącz mikrofon (lewy pasek) i zagraj akord lub kilka dźwięków. Lista zbiera grane klasy wysokości i podaje pasujące skale (najpierw podstawowe i modalne, potem pentatoniki).', 'Turn the microphone on (left bar) and play a chord or a few notes. The list collects the played pitch classes and shows matching scales.')}
-        </div>`;
-      refreshDetectScale();
-      drawFretboard();
-    } else {
-      stopDetectScalePolling();
-      const data = await fetchJson(`/api/search?dir=${state.searchDir}&rootPc=${state.rootPc}&chordId=${state.chordId}&scaleId=${state.scaleId}&accMode=${state.accMode}`);
-      state.searchData = data;
-
-      stage.innerHTML = `
-        <div style="display:flex;justify-content:space-between;align-items:center;padding:8px 4px;font-size:13px;">
-          <div style="color:var(--text-muted);">
-            ${state.searchDir === 'chord_to_scale'
-              ? (state.selectedSearchScaleIdx >= 0 && data.matches[state.selectedSearchScaleIdx]
-                  ? `Wybrana skala: <b style="color:var(--text)">${data.matches[state.selectedSearchScaleIdx].scaleName}</b> na tle akordu <b style="color:var(--accent)">${data.chordSymbol}</b>`
-                  : `Akord <b style="color:var(--accent)">${data.chordSymbol}</b> — wybierz skalę z listy po prawej, aby pokolorować gryf wg roli!`)
-              : `Skala <b style="color:var(--accent)">${data.scaleFullName}</b> — wybierz akord z listy po prawej`}
-          </div>
-          <div style="display:flex;gap:16px;align-items:center;font-size:12px;">
-            <span><b style="color:#4ade80">●</b> Składnik akordu</span>
-            <span><b style="color:#eab308">●</b> Napięcie</span>
-            <span><b style="color:#ef4444">●</b> Do unikania</span>
-          </div>
-        </div>`;
-
-      if (state.searchDir === 'chord_to_scale') {
-        insp.innerHTML = `
-          <div>
-            <div class="section-label">SZUKAJ WG</div>
-            <div class="btn-grid-2">
-              <button class="chip-btn active" onclick="state.searchDir='chord_to_scale';state.selectedSearchScaleIdx=-1;renderAll()">Akord → skale</button>
-              <button class="chip-btn" onclick="state.searchDir='scale_to_chord';state.selectedSearchChordIdx=-1;renderAll()">Skala → akordy</button>
-              <button class="chip-btn" style="grid-column:1/-1;" onclick="state.searchDir='detect';renderAll()">🎤 Wykryj skalę</button>
-            </div>
-          </div>
-          <div>
-            <div class="section-label">PRYMA AKORDU</div>
-            ${buildRootButtonsHtml('setSearchRootPc')}
-          </div>
-          <div>
-            <div class="section-label">RODZAJ</div>
-            <select onchange="state.chordId=this.value;state.selectedSearchScaleIdx=-1;renderAll();">
-              ${state.initData.chords.map(c => `<option value="${c.id}" ${c.id===state.chordId?'selected':''}>${c.id}</option>`).join('')}
-            </select>
-          </div>
-          <div style="flex:1;min-height:180px;overflow-y:auto;">
-            <div class="section-label">PASUJĄCE SKALE (${data.matches.length})</div>
-            ${data.matches.map((m, idx) => {
-              const isPrefAlt = state.alteredDominantScale && state.alteredDominantScale !== 'auto' &&
-                ((m.scaleId && m.scaleId === state.alteredDominantScale) ||
-                 (state.alteredDominantScale === 'altered' && /alter/i.test(m.scaleName || '')) ||
-                 (state.alteredDominantScale === 'whole_tone' && /całoton|whole/i.test(m.scaleName || '')) ||
-                 (state.alteredDominantScale === 'mixolydian_b6' && /miksolidyjska.*6|mixolydian.*6/i.test(m.scaleName || '')) ||
-                 (state.alteredDominantScale === 'messiaen_3' && /messiaen/i.test(m.scaleName || '')));
-              return `
-              <div class="list-row ${state.selectedSearchScaleIdx===idx?'selected':''}"
-                   style="margin-bottom:5px;flex-direction:column;align-items:flex-start;gap:3px;${isPrefAlt ? 'border-color:var(--accent);' : ''}"
-                   onclick="selectSearchScale(${idx})">
-                <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
-                  <strong>${m.scaleName}</strong>
-                  ${isPrefAlt ? `<span style="font-size:10px;font-weight:800;color:var(--accent);background:var(--accent-glow);padding:1px 6px;border-radius:5px;">★ Preferowana</span>` : ''}
-                  <span style="color:var(--text-muted);">Napięcia: ${m.tensions || 'brak'}</span>
-                </div>
-                ${m.avoid ? `<div style="font-size:11px;color:var(--red);">Do unikania: ${m.avoid}</div>` : ''}
-              </div>`;
-            }).join('')}
-          </div>
-          <div>
-            <div class="section-label">ETYKIETY</div>
-            <div class="btn-grid-3">
-              <button class="chip-btn ${state.searchLabelType==='notes'?'active':''}" onclick="state.searchLabelType='notes';drawFretboard();renderStageAndInspector()">Nuty</button>
-              <button class="chip-btn ${state.searchLabelType==='intervals'?'active':''}" onclick="state.searchLabelType='intervals';drawFretboard();renderStageAndInspector()">Interwały</button>
-              <button class="chip-btn ${state.searchLabelType==='tensions'?'active':''}" onclick="state.searchLabelType='tensions';drawFretboard();renderStageAndInspector()">Napięcia</button>
-            </div>
-          </div>`;
-      } else {
-        insp.innerHTML = `
-          <div>
-            <div class="section-label">SZUKAJ WG</div>
-            <div class="btn-grid-2">
-              <button class="chip-btn" onclick="state.searchDir='chord_to_scale';state.selectedSearchScaleIdx=-1;renderAll()">Akord → skale</button>
-              <button class="chip-btn active" onclick="state.searchDir='scale_to_chord';state.selectedSearchChordIdx=-1;renderAll()">Skala → akordy</button>
-              <button class="chip-btn" style="grid-column:1/-1;" onclick="state.searchDir='detect';renderAll()">🎤 Wykryj skalę</button>
-            </div>
-          </div>
-          <div>
-            <div class="section-label">TONIKA SKALI</div>
-            ${buildRootButtonsHtml('setSearchRootPc')}
-          </div>
-          <div>
-            <div class="section-label">SKALA</div>
-            <select onchange="state.scaleId=this.value;state.selectedSearchChordIdx=-1;renderAll();">
-              ${state.initData.scales.map(s => `<option value="${s.id}" ${s.id===state.scaleId?'selected':''}>${s.name}</option>`).join('')}
-            </select>
-          </div>
-          <div style="flex:1;min-height:180px;overflow-y:auto;">
-            <div class="section-label">PASUJĄCE AKORDY (${(data.chords||[]).length})</div>
-            ${(data.chords||[]).map((c, idx) => `
-              <div class="list-row ${state.selectedSearchChordIdx===idx?'selected':''}"
-                   style="margin-bottom:5px;"
-                   onclick="state.selectedSearchChordIdx=${idx};drawFretboard();renderStageAndInspector()">
-                <strong>${c.symbol}</strong>
-                <span style="color:var(--text-muted);">${c.notes}</span>
-              </div>
-            `).join('')}
-          </div>`;
-      }
-      drawFretboard();
-    }
-
   } else if (state.subtab === 'arpeggio' || state.subtab === 'sweep') {
     // =======================================================================
     // ROZDZIELONE ZAKŁADKI:
     // 1) ARPEGGIO (czyste arpeggia: Od prymy, CAGED, Inwersje, 2NPS, 3NPS, Mapa gryfu)
-    // 2) ⚡ SWEEP PICKING (8 przejść Sweep + pojedyncze kształty Sweep 3/5/6 str., pętla domyślnie WYŁ.)
+    // 2) SWEEP PICKING (8 przejść Sweep + pojedyncze kształty Sweep 3/5/6 str., pętla domyślnie WYŁ.)
     // =======================================================================
     const isSweepTab = (state.subtab === 'sweep');
     const isTrans = isSweepTab && (state.sweepViewMode === 'transition');
@@ -10800,31 +11233,31 @@ async function renderStageAndInspector() {
       ? `<div style="display:flex;flex-direction:column;gap:6px;padding:8px 10px;background:rgba(255,255,255,0.02);border:1px solid var(--border);border-radius:9px;">
            ${state.sweepToastMsg ? `<div style="font-size:11.5px;font-weight:700;color:#86efac;background:rgba(34,197,94,0.12);border:1px solid rgba(34,197,94,0.4);border-radius:6px;padding:4px 9px;">${escapeHtmlText(state.sweepToastMsg)}</div>` : ''}
            <div style="display:flex;align-items:center;flex-wrap:wrap;gap:6px;">
-             <span style="font-size:10.5px;font-weight:800;color:var(--text-muted);text-transform:uppercase;letter-spacing:0.4px;">📚 Moje i wczytane układy Sweep (${savedPresets.length})</span>
+             <span style="font-size:10.5px;font-weight:800;color:var(--text-muted);text-transform:uppercase;letter-spacing:0.4px;">${uiIcon('book')} Moje i wczytane układy Sweep (${savedPresets.length})</span>
              <div style="display:flex;align-items:center;flex-wrap:wrap;gap:5px;margin-left:auto;">
                <input id="sweepSaveNameInput" type="text" placeholder="Nazwa układu Sweep..." style="width:165px;padding:4px 8px;font-size:11.5px;background:var(--bg-card);color:var(--text);border:1px solid var(--border);border-radius:6px;">
-               <button class="chip-btn" style="padding:4px 9px;font-size:11px;border-color:var(--accent);color:var(--accent);" onclick="saveCurrentSweepCompositionPreset()" title="Zapisz bieżący Sweep trwale w lokalnym folderze user_library/sweeps/">💾 Zapisz lokalnie</button>
-               <button class="chip-btn" style="padding:4px 9px;font-size:11px;" onclick="exportCurrentSweepFile()" title="Eksportuj plik .gitara-sweep.json do wysłania innym">📤 Eksportuj plik</button>
-               <button class="chip-btn" style="padding:4px 9px;font-size:11px;" onclick="importSweepFilePermanently()" title="Wczytaj plik Sweep z dysku i zapisz na stałe">📂 Wczytaj plik</button>
+               <button class="chip-btn" style="padding:4px 9px;font-size:11px;border-color:var(--accent);color:var(--accent);" onclick="saveCurrentSweepCompositionPreset()" title="Zapisz bieżący Sweep trwale w lokalnym folderze user_library/sweeps/">${uiIcon('save')} Zapisz lokalnie</button>
+               <button class="chip-btn" style="padding:4px 9px;font-size:11px;" onclick="exportCurrentSweepFile()" title="Eksportuj plik .gitara-sweep.json do wysłania innym">${uiIcon('upload')} Eksportuj plik</button>
+               <button class="chip-btn" style="padding:4px 9px;font-size:11px;" onclick="importSweepFilePermanently()" title="Wczytaj plik Sweep z dysku i zapisz na stałe">${uiIcon('folder')} Wczytaj plik</button>
              </div>
            </div>
            ${savedPresets.length > 0 ? `<div style="display:flex;align-items:center;flex-wrap:wrap;gap:6px;padding-top:4px;border-top:1px dashed var(--border);">
              ${savedPresets.map((pr, pIdx) => `
                <div style="display:inline-flex;align-items:center;gap:2px;background:var(--bg-card);border:1px solid var(--border);border-radius:7px;padding:2px 4px;">
                  <button class="chip-btn" style="border:none;background:transparent;padding:2px 6px;font-size:11px;"
-                         onclick="loadSweepCompositionPreset(${pIdx})" title="Wczytaj zapisany układ (${(pr.items||[]).length} ogniw)">${pr.source === 'imported' ? '📥 ' : ''}${escapeHtmlText(pr.name)}</button>
+                         onclick="loadSweepCompositionPreset(${pIdx})" title="Wczytaj zapisany układ (${(pr.items||[]).length} ogniw)">${pr.source === 'imported' ? '' + uiIcon('download') + ' ' : ''}${escapeHtmlText(pr.name)}</button>
                  <button class="chip-btn" style="border:none;background:transparent;padding:2px 4px;font-size:10px;color:var(--text-muted);"
-                         onclick="exportSavedSweepPreset(${pIdx})" title="Eksportuj do pliku .gitara-sweep.json">📤</button>
+                         onclick="exportSavedSweepPreset(${pIdx})" title="Eksportuj do pliku .gitara-sweep.json">${uiIcon('upload')}</button>
                  <button class="chip-btn" style="border:none;background:transparent;padding:2px 5px;font-size:10px;color:#f87171;"
                          onclick="deleteSweepCompositionPreset(${pIdx})" title="Usuń trwale z lokalnej biblioteki">✕</button>
                </div>
              `).join('')}
-           </div>` : `<div style="font-size:11px;color:var(--text-muted);">Brak zapisanych układów. Ułóż kilka sweepów (+ Dodaj) lub kliknij „💾 Zapisz lokalnie” albo „📂 Wczytaj plik”.</div>`}
+           </div>` : `<div style="font-size:11px;color:var(--text-muted);">Brak zapisanych układów. Ułóż kilka sweepów (+ Dodaj) lub kliknij „Zapisz lokalnie” albo „${uiIcon('folder')} Wczytaj plik”.</div>`}
          </div>`
       : '';
     const chordOptHtml = (c) => {
       const inSc = possibleIdSet.has(normalizeChordId(c.id));
-      return `<option value="${c.id}" ${normalizeChordId(c.id)===curChordId?'selected':''}>${inSc ? '✓ ' : ''}${c.id} (${c.name})${inSc ? ' · w skali' : ''}</option>`;
+      return `<option value="${c.id}" ${normalizeChordId(c.id)===curChordId?'selected':''}>${inSc ? '* ' : ''}${c.id} (${c.name})${inSc ? ' · w skali' : ''}</option>`;
     };
     const groupedChordsHtml = ['Trójdźwięki', 'Dwudźwięki', 'Septymowe', 'Rozszerzone', 'Alterowane'].map(cat => {
       const items = (state.initData.chords || []).filter(c => c.category === cat);
@@ -10849,9 +11282,9 @@ async function renderStageAndInspector() {
       : ['Struny G–B–e', 'Struny D–G–B', 'Struny A–D–G'];
 
     const stageHeading = isTrans
-      ? `⚡ ${tr.name}`
+      ? `${uiIcon('bolt')} ${tr.name}`
       : (isSweepTab
-          ? `⚡ Sweep Picking (${state.arpSweepStrings} str.): ${data.chordSymbol} <span style="color:var(--text-muted);font-weight:600;font-size:13px;">(${data.chordName})</span>`
+          ? `${uiIcon('bolt')} Sweep Picking (${state.arpSweepStrings} str.): ${data.chordSymbol} <span style="color:var(--text-muted);font-weight:600;font-size:13px;">(${data.chordName})</span>`
           : `Arpeggio: ${data.chordSymbol} <span style="color:var(--text-muted);font-weight:600;font-size:13px;">(${data.chordName})</span>`);
 
     const curTransSeg = (isTrans && tr.segments && tr.segments[state.arpActiveSegIdx]) ? tr.segments[state.arpActiveSegIdx] : null;
@@ -10863,21 +11296,21 @@ async function renderStageAndInspector() {
             ${formulaHtml || `<div style="font-size:11.5px;color:var(--text-muted);margin-top:2px;">${tr.description}</div>`}
           </div>
           <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-            ${!isTrans ? `<button class="chip-btn" style="padding:6px 10px;font-size:12px;" onclick="playArpeggioChordPreview()" title="Posłuchaj akordu bazowego">🎸 Akord</button>` : ''}
+            ${!isTrans ? `<button class="chip-btn" style="padding:6px 10px;font-size:12px;" onclick="playArpeggioChordPreview()" title="Posłuchaj akordu bazowego">${uiIcon('guitar')} Akord</button>` : ''}
             <button id="arpPlayBtn" class="chip-btn ${isMainPlayActive?'active':''}" style="padding:6px 13px;font-weight:700;"
                     onclick="toggleArpeggioPlayback()">
-              ${isMainPlayActive ? '⏹ Stop' : '▶ Odsłuchaj'}
+              ${isMainPlayActive ? '' + uiIcon('stop') + ' Stop' : '▶ Odsłuchaj'}
             </button>
             ${isSweepTab ? `
               <button class="chip-btn ${curSeqOn?'active':''}" style="padding:6px 10px;font-size:12px;"
                       onclick="toggleArpOrSweepLoop()"
-                      title="Wł.: odtwarza wszystkie sweepy po kolei od początku. Wył.: odtwarza tylko aktualnie wybrany sweep.">⏭️ Po kolei: ${curSeqOn ? 'Wł.' : 'Wył.'}</button>
+                      title="Wł.: odtwarza wszystkie sweepy po kolei od początku. Wył.: odtwarza tylko aktualnie wybrany sweep.">${uiIcon('skip')} Po kolei: ${curSeqOn ? 'Wł.' : 'Wył.'}</button>
               <button class="chip-btn ${state.sweepLoop?'active':''}" style="padding:6px 10px;font-size:12px;"
                       onclick="toggleSweepLoopOnly()"
-                      title="Zapętlaj odtwarzanie wybranego kształtu lub progresji Sweep">🔁 Pętla: ${state.sweepLoop ? 'Wł.' : 'Wył.'}</button>
+                      title="Zapętlaj odtwarzanie wybranego kształtu lub progresji Sweep">${uiIcon('repeat')} Pętla: ${state.sweepLoop ? 'Wł.' : 'Wył.'}</button>
             ` : `
               <button class="chip-btn ${curLoopOn?'active':''}" style="padding:6px 10px;font-size:12px;"
-                      onclick="toggleArpOrSweepLoop()">🔁 Pętla: ${curLoopOn ? 'Wł.' : 'Wył.'}</button>
+                      onclick="toggleArpOrSweepLoop()">${uiIcon('repeat')} Pętla: ${curLoopOn ? 'Wł.' : 'Wył.'}</button>
             `}
             <div style="display:flex;align-items:center;gap:5px;background:var(--bg-card);border:1px solid var(--border);border-radius:8px;padding:3px 7px;font-size:12px;">
               <button class="chip-btn" style="padding:2px 6px;" onclick="setArpeggioBpm(state.arpBpm - 10)">−10</button>
@@ -10886,18 +11319,18 @@ async function renderStageAndInspector() {
             </div>
             <button id="arpAutoTempoBtn" class="chip-btn ${state.arpAutoTempo?'active':''}" style="padding:6px 10px;font-size:12px;"
                     onclick="toggleArpAutoTempo()"
-                    title="Po każdym pełnym odegraniu podnosi tempo o +4 BPM">🚀 Auto-Tempo: ${state.arpAutoTempo ? '+4 BPM' : 'Wył.'}</button>
+                    title="Po każdym pełnym odegraniu podnosi tempo o +4 BPM">${uiIcon('bolt')} Auto-Tempo: ${state.arpAutoTempo ? '+4 BPM' : 'Wył.'}</button>
             <button class="chip-btn" style="padding:6px 11px;font-size:12px;border-color:var(--accent);color:var(--accent);"
                     onclick="sendArpeggioToExerciseTab()" title="Przenieś sekwencję do Edytora Ćwiczeń (ćwiczenie z mikrofonem i eksport GP5/MIDI)">
-              ✏️ Ćwicz w TAB / GP5
+              ${uiIcon('edit')} Ćwicz w TAB / GP5
             </button>
             <button class="chip-btn" style="padding:6px 11px;font-size:12px;"
                     onclick="copyArpeggioToStudioTab(this)" title="Skopiuj to Arpeggio / Sweep do schowka Studia TAB (wklej Ctrl+V w wybranym takcie)">
-              📋 Kopiuj do Studia
+              ${uiIcon('copy')} Kopiuj do Studia
             </button>
             <button class="chip-btn" style="padding:6px 11px;font-size:12px;border-color:var(--accent);color:var(--accent);"
                     onclick="sendArpeggioToStudioTab()" title="Wyślij arpeggio / sweep jako nowy projekt w Studio TAB">
-              🎼 Do Studia TAB
+              ${uiIcon('score')} Do Studia TAB
             </button>
           </div>
         </div>
@@ -10917,7 +11350,7 @@ async function renderStageAndInspector() {
               <button class="chip-btn ${state.sweepCompactTabs?'active':''}" style="padding:4px 8px;font-size:10.5px;white-space:nowrap;"
                       onclick="toggleSweepCompactTabs()"
                       title="Zmniejsz lub przywróć rozmiar obu tabulatur (żeby zmieściły się jednocześnie)">
-                🔍 ${state.sweepCompactTabs ? '100%' : 'Zmniejsz'}
+                ${uiIcon('search')} ${state.sweepCompactTabs ? '100%' : 'Zmniejsz'}
               </button>
             </div>
           </div>
@@ -10935,9 +11368,9 @@ async function renderStageAndInspector() {
                 <span style="width:1px;height:16px;background:#3a2f26;margin:0 4px;"></span>
                 <span style="font-size:10.5px;font-weight:700;color:var(--text-muted);text-transform:uppercase;letter-spacing:0.4px;margin-right:2px;">Rytm:</span>
                 <button class="chip-btn ${state.sweepMetricFit==='sixteenths'?'active':''}" style="padding:3px 9px;font-size:11px;"
-                        onclick="setSweepMetricFit('sixteenths')" title="Podział szesnastkowy (4 nuty na ćwierćnutę)">🎵 Szesnastki</button>
+                        onclick="setSweepMetricFit('sixteenths')" title="Podział szesnastkowy (4 nuty na ćwierćnutę)">${uiIcon('music')} Szesnastki</button>
                 <button class="chip-btn ${state.sweepMetricFit!=='sixteenths'?'active':''}" style="padding:3px 9px;font-size:11px;"
-                        onclick="setSweepMetricFit('sextuplets')" title="Podział sekstolowy / triolowy (6 nut na ćwierćnutę)">🎶 Sekstole</button>
+                        onclick="setSweepMetricFit('sextuplets')" title="Podział sekstolowy / triolowy (6 nut na ćwierćnutę)">${uiIcon('music')} Sekstole</button>
               </div>
               <div style="font-size:11px;font-weight:700;color:#d6cec2;background:rgba(255,255,255,0.04);border:1px solid #352a20;border-radius:6px;padding:3px 8px;white-space:nowrap;">
                 ${formatSweepMetricSummary(activeSteps, state.sweepMetricFit)}
@@ -10970,35 +11403,35 @@ async function renderStageAndInspector() {
         ${(isSweepSingle && compList.length > 0) ? `
           <div style="background:rgba(255,255,255,0.02);border:1px solid #352a20;border-radius:10px;padding:10px 12px;display:flex;flex-direction:column;gap:8px;">
             <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
-              <div class="section-label" style="margin:0;">🧩 UKŁADANIE SWEEPÓW — TWOJA KOMPOZYCJA (${compList.length} ogniw · ${compSteps.length} nut${getSweepBarFillText(compList, compSteps.length)})</div>
+              <div class="section-label" style="margin:0;">${uiIcon('layers')} UKŁADANIE SWEEPÓW — TWOJA KOMPOZYCJA (${compList.length} ogniw · ${compSteps.length} nut${getSweepBarFillText(compList, compSteps.length)})</div>
               <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
                 <button id="sweepCompPlayBtn" class="chip-btn ${isCompPlayActive?'active':''}" style="padding:5px 11px;font-size:11.5px;font-weight:700;"
                         onclick="toggleSweepCompositionPlayback()">
-                  ${isCompPlayActive ? '⏹ Stop' : '▶ Odsłuchaj kompozycję'}
+                  ${isCompPlayActive ? '' + uiIcon('stop') + ' Stop' : '▶ Odsłuchaj kompozycję'}
                 </button>
                 <button class="chip-btn" style="padding:5px 10px;font-size:11.5px;"
                         onclick="saveCurrentSweepCompositionPreset()" title="Zapisz bieżący układ sweepów lokalnie na dysku">
-                  💾 Zapisz układ
+                  ${uiIcon('save')} Zapisz układ
                 </button>
                 <button class="chip-btn" style="padding:5px 10px;font-size:11.5px;"
                         onclick="exportCurrentSweepFile()" title="Eksportuj ten układ Sweep do pliku">
-                  📤 Eksportuj
+                  ${uiIcon('upload')} Eksportuj
                 </button>
                 <button class="chip-btn" style="padding:5px 10px;font-size:11.5px;border-color:var(--accent);color:var(--accent);"
                         onclick="sendSweepCompositionToExerciseTab()">
-                  ✏️ Ćwicz kompozycję w TAB / GP5
+                  ${uiIcon('edit')} Ćwicz kompozycję w TAB / GP5
                 </button>
                 <button class="chip-btn" style="padding:5px 10px;font-size:11.5px;"
                         onclick="copySweepCompositionToStudioTab(this)" title="Skopiuj całą kompozycję Sweep do schowka Studia TAB (Ctrl+V w Studio)">
-                  📋 Kopiuj do Studia
+                  ${uiIcon('copy')} Kopiuj do Studia
                 </button>
                 <button class="chip-btn" style="padding:5px 10px;font-size:11.5px;border-color:var(--accent);color:var(--accent);"
                         onclick="sendSweepCompositionToStudioTab()">
-                  🎼 Do Studia TAB
+                  ${uiIcon('score')} Do Studia TAB
                 </button>
                 <button class="chip-btn" style="padding:5px 9px;font-size:11px;color:#f87171;border-color:#7f1d1d;"
                         onclick="clearSweepComposition()">
-                  🗑️ Wyczyść
+                  ${uiIcon('trash')} Wyczyść
                 </button>
               </div>
             </div>
@@ -11053,7 +11486,7 @@ async function renderStageAndInspector() {
                   <button class="chip-btn" style="padding:3px 10px;font-size:11px;border-color:var(--accent);color:var(--accent);"
                           onclick="openSweepSingleForSegment(${state.arpActiveSegIdx})"
                           title="Przejdź do widoku pojedynczego kształtu i zobacz wszystkie pozycje tego akordu na całym gryfie">
-                    🔍 Wszystkie pozycje: ${curTransSeg.symbol}
+                    ${uiIcon('search')} Wszystkie pozycje: ${curTransSeg.symbol}
                   </button>
                 ` : ''}
               </div>
@@ -11095,9 +11528,9 @@ async function renderStageAndInspector() {
           <div class="section-label">TRYB SWEEP PICKING</div>
           <div class="btn-grid-2">
             <button class="chip-btn ${isTrans?'active':''}"
-                    onclick="stopArpeggioPlayback(false);state.sweepViewMode='transition';state.arpActiveSegIdx=0;saveSettings();renderStageAndInspector()">⚡ Przejścia Sweep</button>
+                    onclick="stopArpeggioPlayback(false);state.sweepViewMode='transition';state.arpActiveSegIdx=0;saveSettings();renderStageAndInspector()">${uiIcon('bolt')} Przejścia Sweep</button>
             <button class="chip-btn ${!isTrans?'active':''}"
-                    onclick="stopArpeggioPlayback(false);state.sweepViewMode='single';saveSettings();renderStageAndInspector()">🎸 Pojedynczy kształt</button>
+                    onclick="stopArpeggioPlayback(false);state.sweepViewMode='single';saveSettings();renderStageAndInspector()">${uiIcon('guitar')} Pojedynczy kształt</button>
           </div>
         </div>
 
@@ -11141,8 +11574,8 @@ async function renderStageAndInspector() {
               <button class="chip-btn ${(state.sweepDirection ?? 0)===2?'active':''}" style="font-size:10.5px;padding:5px 3px;" onclick="setSweepDirectionAndFit(2)">↑ W górę</button>
             </div>
             <div class="btn-grid-2" style="margin-bottom:5px;">
-              <button class="chip-btn ${state.sweepMetricFit==='sixteenths'?'active':''}" style="font-size:11px;padding:5px 4px;" onclick="setSweepMetricFit('sixteenths')">🎵 Szesnastki</button>
-              <button class="chip-btn ${state.sweepMetricFit!=='sixteenths'?'active':''}" style="font-size:11px;padding:5px 4px;" onclick="setSweepMetricFit('sextuplets')">🎶 Sekstole</button>
+              <button class="chip-btn ${state.sweepMetricFit==='sixteenths'?'active':''}" style="font-size:11px;padding:5px 4px;" onclick="setSweepMetricFit('sixteenths')">${uiIcon('music')} Szesnastki</button>
+              <button class="chip-btn ${state.sweepMetricFit!=='sixteenths'?'active':''}" style="font-size:11px;padding:5px 4px;" onclick="setSweepMetricFit('sextuplets')">${uiIcon('music')} Sekstole</button>
             </div>
             <div class="btn-grid-3">
               <button class="chip-btn ${state.arpSeqStyle===0?'active':''}" style="font-size:11px;" onclick="stopArpeggioPlayback(false);state.arpSeqStyle=0;saveSettings();renderStageAndInspector()">Prosto</button>
@@ -11164,7 +11597,7 @@ async function renderStageAndInspector() {
             </div>
             <button class="chip-btn ${state.arpTransitionId==='diatonic_climb'?'active':''}" style="width:100%;margin-top:6px;padding:6px 8px;font-size:11.5px;"
                     onclick="launchDiatonicScaleSweep()">
-              ⚡ Wspinaczka po wybranej skali
+              ${uiIcon('bolt')} Wspinaczka po wybranej skali
             </button>
           </div>
           ${state.arpTransitionId === 'same_chord_inversions' ? `
@@ -11239,8 +11672,8 @@ async function renderStageAndInspector() {
               <button class="chip-btn ${(state.sweepDirection ?? 0)===2?'active':''}" style="font-size:10.5px;padding:5px 3px;" onclick="setSweepDirectionAndFit(2)">↑ W górę</button>
             </div>
             <div class="btn-grid-2">
-              <button class="chip-btn ${state.sweepMetricFit==='sixteenths'?'active':''}" style="font-size:11px;padding:5px 4px;" onclick="setSweepMetricFit('sixteenths')">🎵 Szesnastki</button>
-              <button class="chip-btn ${state.sweepMetricFit!=='sixteenths'?'active':''}" style="font-size:11px;padding:5px 4px;" onclick="setSweepMetricFit('sextuplets')">🎶 Sekstole</button>
+              <button class="chip-btn ${state.sweepMetricFit==='sixteenths'?'active':''}" style="font-size:11px;padding:5px 4px;" onclick="setSweepMetricFit('sixteenths')">${uiIcon('music')} Szesnastki</button>
+              <button class="chip-btn ${state.sweepMetricFit!=='sixteenths'?'active':''}" style="font-size:11px;padding:5px 4px;" onclick="setSweepMetricFit('sextuplets')">${uiIcon('music')} Sekstole</button>
             </div>
           </div>
           <div>
@@ -11275,8 +11708,8 @@ async function renderStageAndInspector() {
         <div>
           <div class="section-label">UKŁAD NA GRYFIE</div>
           <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;">
-            <button class="chip-btn ${state.arpPattern===6?'active':''}" onclick="stopArpeggioPlayback(false);state.arpPattern=6;state.arpPosIdx=0;saveSettings();renderStageAndInspector()">🎯 Od prymy</button>
-            ${!state.bass4Mode ? `<button class="chip-btn ${state.arpPattern===1?'active':''}" onclick="stopArpeggioPlayback(false);state.arpPattern=1;state.arpPosIdx=0;saveSettings();renderStageAndInspector()">📦 CAGED (5 kszt.)</button>` : ''}
+            <button class="chip-btn ${state.arpPattern===6?'active':''}" onclick="stopArpeggioPlayback(false);state.arpPattern=6;state.arpPosIdx=0;saveSettings();renderStageAndInspector()">${uiIcon('target')} Od prymy</button>
+            ${!state.bass4Mode ? `<button class="chip-btn ${state.arpPattern===1?'active':''}" onclick="stopArpeggioPlayback(false);state.arpPattern=1;state.arpPosIdx=0;saveSettings();renderStageAndInspector()">${uiIcon('layers')} CAGED (5 kszt.)</button>` : ''}
             <button class="chip-btn ${state.arpPattern===5?'active':''}" onclick="stopArpeggioPlayback(false);state.arpPattern=5;state.arpPosIdx=0;saveSettings();renderStageAndInspector()">↔ Inwersje</button>
             <button class="chip-btn ${state.arpPattern===2?'active':''}" onclick="stopArpeggioPlayback(false);state.arpPattern=2;state.arpPosIdx=0;saveSettings();renderStageAndInspector()">2NPS (2/str.)</button>
             <button class="chip-btn ${state.arpPattern===3?'active':''}" onclick="stopArpeggioPlayback(false);state.arpPattern=3;state.arpPosIdx=0;saveSettings();renderStageAndInspector()">3NPS (legato)</button>
@@ -11480,10 +11913,10 @@ async function renderStageAndInspector() {
       <div class="sp-shell">
         <div class="sp-header">
           <div style="display:flex;align-items:center;gap:14px;flex-wrap:wrap;">
-            <h2 style="font-size:21px;font-weight:800;margin:0;color:var(--text);">🎯 ${t('Praktyka skal i pasaży', 'Scale & Arpeggio Practice')}</h2>
+            <h2 style="font-size:21px;font-weight:800;margin:0;color:var(--text);">${uiIcon('target')} ${t('Praktyka skal i pasaży', 'Scale & Arpeggio Practice')}</h2>
           </div>
           <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
-            <button class="chip-btn" style="padding:7px 13px;font-size:12px;" onclick="randomizeScalePractice()">🎲 ${t('Losowa tonacja i skala', 'Random key & scale')}</button>
+            <button class="chip-btn" style="padding:7px 13px;font-size:12px;" onclick="randomizeScalePractice()">${uiIcon('dice')} ${t('Losowa tonacja i skala', 'Random key & scale')}</button>
           </div>
         </div>
 
@@ -11693,7 +12126,7 @@ async function renderStageAndInspector() {
             <div class="sp-card">
               <div class="sp-card-head">
                 <h3>3. Dźwięk i wejście</h3>
-                <button class="chip-btn" style="padding:5px 11px;font-size:11.5px;" onclick="toggleFretboardSettingsModal()">⚙ Konfiguracja gitary i stroju</button>
+                <button class="chip-btn" style="padding:5px 11px;font-size:11.5px;" onclick="toggleFretboardSettingsModal()">${uiIcon('settings')} Konfiguracja gitary i stroju</button>
               </div>
               <div class="sp-two-col">
                 <div>
@@ -11763,18 +12196,18 @@ async function renderStageAndInspector() {
             </div>
 
             <button class="action-btn" style="width:100%;padding:13px;font-size:15px;"
-                    onclick="launchScalePractice('play','ribbon')">🎯 ${t('Graj: Ścieżka skali (wolny gryf)', 'Play: Scale Ribbon (free neck)')}</button>
+                    onclick="launchScalePractice('play','ribbon')">${uiIcon('target')} ${t('Graj: Ścieżka skali (wolny gryf)', 'Play: Scale Ribbon (free neck)')}</button>
             <button class="action-btn secondary" style="width:100%;padding:11px;font-size:13.5px;"
                     onclick="launchScalePractice('play','tab')">▶ ${t('Graj z TAB (dokładne progi)', 'Play with TAB (exact frets)')}</button>
             <button class="action-btn secondary" style="width:100%;padding:10px;font-size:13.5px;"
-                    onclick="launchScalePractice('listen','ribbon')">🔊 ${t('Posłuchaj przebiegu', 'Listen to run')}</button>
+                    onclick="launchScalePractice('listen','ribbon')">${uiIcon('volume')} ${t('Posłuchaj przebiegu', 'Listen to run')}</button>
             <button class="chip-btn" style="width:100%;padding:9px 12px;font-size:12.5px;border-color:var(--accent);color:var(--accent);font-weight:700;"
                     onclick="launchScalePractice('edit_append','tab')" title="Dopisuje wygenerowaną skalę / arpeggio do Edytora TAB bez kasowania nut">
               + ${t('Dodaj do TAB', 'Append to TAB')} (${(state.recordedEvents||[]).length})
             </button>
             <button class="chip-btn" style="width:100%;padding:9px 12px;font-size:12.5px;"
                     onclick="launchScalePractice('edit','tab')" title="Zastąp TAB i otwórz w edytorze TAB / GP5">
-              ✏️ ${t('Otwórz jako TAB / GP5', 'Open as TAB / GP5')}
+              ${uiIcon('edit')} ${t('Otwórz jako TAB / GP5', 'Open as TAB / GP5')}
             </button>
 
             <button class="chip-btn" style="width:100%;padding:10px 12px;display:flex;justify-content:space-between;align-items:center;"
@@ -11802,7 +12235,7 @@ async function renderStageAndInspector() {
 
             <button class="chip-btn" style="width:100%;padding:11px 12px;border-color:#573d26;background:rgba(243,146,55,0.08);"
                     onclick="surpriseScalePractice()">
-              <div style="font-weight:700;color:var(--text);">🎲 Zaskocz mnie</div>
+              <div style="font-weight:700;color:var(--text);">${uiIcon('dice')} Zaskocz mnie</div>
               <div style="font-size:11px;color:var(--text-muted);margin-top:2px;">Wylosuj gotowe ćwiczenie i uruchom</div>
             </button>
           </div>
@@ -11830,21 +12263,21 @@ async function renderStageAndInspector() {
           </div>
           <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
             <span style="font-size:12px;color:var(--text-muted);">Wspólny TAB: <strong style="color:var(--accent);">${(state.recordedEvents||[]).length} nut</strong></span>
-            <button class="chip-btn" style="padding:6px 12px;font-size:12px;" onclick="switchPracticeSubtab('harmonics')">🔍 ${t('Pełna mapa flażoletów', 'Full harmonics map')}</button>
+            <button class="chip-btn" style="padding:6px 12px;font-size:12px;" onclick="switchPracticeSubtab('harmonics')">${uiIcon('search')} ${t('Pełna mapa flażoletów', 'Full harmonics map')}</button>
           </div>
         </div>
 
         <div class="sp-card" style="gap:10px;">
           <div class="sp-card-head">
             <div>
-              <h3 style="margin:0;">✨ ${selHarm.title}</h3>
+              <h3 style="margin:0;">${uiIcon('sparkle')} ${selHarm.title}</h3>
               <div style="font-size:12px;color:var(--text-muted);margin-top:3px;">${selHarm.desc}</div>
             </div>
             <div style="display:flex;gap:6px;flex-wrap:wrap;">
-              <button class="action-btn" style="padding:7px 13px;font-size:12.5px;" onclick="launchHarmonicExercise('${selHarm.id}','play')">🎸 ${t('Graj (z mikrofonem)', 'Play (microphone)')}</button>
-              <button class="action-btn secondary" style="padding:7px 13px;font-size:12.5px;" onclick="launchHarmonicExercise('${selHarm.id}','listen')">🔊 ${t('Posłuchaj (Player)', 'Listen (Player)')}</button>
+              <button class="action-btn" style="padding:7px 13px;font-size:12.5px;" onclick="launchHarmonicExercise('${selHarm.id}','play')">${uiIcon('guitar')} ${t('Graj (z mikrofonem)', 'Play (microphone)')}</button>
+              <button class="action-btn secondary" style="padding:7px 13px;font-size:12.5px;" onclick="launchHarmonicExercise('${selHarm.id}','listen')">${uiIcon('volume')} ${t('Posłuchaj (Player)', 'Listen (Player)')}</button>
               <button class="chip-btn" style="padding:7px 12px;font-size:12px;border-color:var(--accent);color:var(--accent);font-weight:700;" onclick="launchHarmonicExercise('${selHarm.id}','edit_append')">+ ${t('Dodaj do TAB', 'Append to TAB')}</button>
-              <button class="chip-btn" style="padding:7px 12px;font-size:12px;" onclick="launchHarmonicExercise('${selHarm.id}','edit')">✏️ ${t('Otwórz w TAB / GP5', 'Open in TAB / GP5')}</button>
+              <button class="chip-btn" style="padding:7px 12px;font-size:12px;" onclick="launchHarmonicExercise('${selHarm.id}','edit')">${uiIcon('edit')} ${t('Otwórz w TAB / GP5', 'Open in TAB / GP5')}</button>
             </div>
           </div>
 
@@ -11882,9 +12315,9 @@ async function renderStageAndInspector() {
                   <div style="font-size:11.5px;color:var(--text-muted);line-height:1.38;">${ex.desc}</div>
                   <div style="display:flex;gap:6px;margin-top:auto;padding-top:4px;flex-wrap:wrap;" onclick="event.stopPropagation()">
                     <button class="chip-btn" style="padding:4px 9px;font-size:11.5px;" onclick="previewHarmonicExercise('${ex.id}')">▶ ${t('Podgląd', 'Preview')}</button>
-                    <button class="chip-btn" style="padding:4px 9px;font-size:11.5px;color:var(--accent);border-color:var(--accent);" onclick="launchHarmonicExercise('${ex.id}','play')">🎸 ${t('Graj', 'Play')}</button>
-                    <button class="chip-btn" style="padding:4px 9px;font-size:11.5px;" onclick="launchHarmonicExercise('${ex.id}','listen')">🔊 ${t('Odsłuch', 'Listen')}</button>
-                    <button class="chip-btn" style="padding:4px 9px;font-size:11.5px;" onclick="launchHarmonicExercise('${ex.id}','edit')">✏️ TAB</button>
+                    <button class="chip-btn" style="padding:4px 9px;font-size:11.5px;color:var(--accent);border-color:var(--accent);" onclick="launchHarmonicExercise('${ex.id}','play')">${uiIcon('guitar')} ${t('Graj', 'Play')}</button>
+                    <button class="chip-btn" style="padding:4px 9px;font-size:11.5px;" onclick="launchHarmonicExercise('${ex.id}','listen')">${uiIcon('volume')} ${t('Odsłuch', 'Listen')}</button>
+                    <button class="chip-btn" style="padding:4px 9px;font-size:11.5px;" onclick="launchHarmonicExercise('${ex.id}','edit')">${uiIcon('edit')} TAB</button>
                   </div>
                 </div>`;
             }).join('')}
@@ -11920,7 +12353,7 @@ async function renderStageAndInspector() {
             <div style="display:flex;align-items:center;gap:12px;">
               <button class="chip-btn" style="width:36px;height:36px;font-size:15px;"
                       onclick="toggleExercisePlayerPause()" title="${state.exercisePlayerPaused ? t('Wznów', 'Resume') : t('Pauza', 'Pause')}">
-                ${state.exercisePlayerPaused ? '▶' : '⏸'}
+                ${state.exercisePlayerPaused ? '▶' : '' + uiIcon('pause') + ''}
               </button>
               <button class="chip-btn" style="width:36px;height:36px;font-size:15px;"
                       onclick="stopExercisePlayer(true)" title="${t('Wróć do ćwiczeń', 'Return to exercises')}">✕</button>
@@ -11931,31 +12364,31 @@ async function renderStageAndInspector() {
             <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
               <div class="ear-seg-row" style="width:auto;">
                 <button type="button" class="ear-seg-btn ${!isRibbonView ? 'active' : ''}" style="padding:5px 10px;font-size:11.5px;white-space:nowrap;"
-                        onclick="state.exercisePlayerView='tab';saveSettings();renderStageAndInspector()">📜 ${t('TAB + Gryf', 'TAB + Neck')}</button>
+                        onclick="state.exercisePlayerView='tab';saveSettings();renderStageAndInspector()">${uiIcon('book')} ${t('TAB + Gryf', 'TAB + Neck')}</button>
                 <button type="button" class="ear-seg-btn ${isRibbonView ? 'active' : ''}" style="padding:5px 10px;font-size:11.5px;white-space:nowrap;"
-                        onclick="state.exercisePlayerView='ribbon';saveSettings();renderStageAndInspector()">🎯 ${t('Ścieżka skali (wolny gryf)', 'Scale Ribbon (free neck)')}</button>
+                        onclick="state.exercisePlayerView='ribbon';saveSettings();renderStageAndInspector()">${uiIcon('target')} ${t('Ścieżka skali (wolny gryf)', 'Scale Ribbon (free neck)')}</button>
               </div>
               ${!isRibbonView ? `
                 <div class="ear-seg-row" style="width:auto;">
                   <button type="button" class="ear-seg-btn ${(!state.exerciseShowStaff && state.tabCreationEnabled)?'active':''}" style="padding:5px 9px;font-size:11.5px;white-space:nowrap;"
-                          onclick="setExerciseScoreViewMode('tab')">🎸 TAB</button>
+                          onclick="setExerciseScoreViewMode('tab')">${uiIcon('guitar')} TAB</button>
                   <button type="button" class="ear-seg-btn ${(state.exerciseShowStaff && state.tabCreationEnabled)?'active':''}" style="padding:5px 9px;font-size:11.5px;white-space:nowrap;"
-                          onclick="setExerciseScoreViewMode('both')">🎼 ${t('Nuty+TAB', 'Staff+TAB')}</button>
+                          onclick="setExerciseScoreViewMode('both')">${uiIcon('score')} ${t('Nuty+TAB', 'Staff+TAB')}</button>
                   <button type="button" class="ear-seg-btn ${(state.exerciseShowStaff && !state.tabCreationEnabled)?'active':''}" style="padding:5px 9px;font-size:11.5px;white-space:nowrap;"
-                          onclick="setExerciseScoreViewMode('staff')">🎼 ${t('Nuty', 'Staff')}</button>
+                          onclick="setExerciseScoreViewMode('staff')">${uiIcon('score')} ${t('Nuty', 'Staff')}</button>
                 </div>
                 ${buildExerciseTabZoomControlHtml(true)}
                 ${buildExerciseBarsPerRowControlHtml(true)}
               ` : ''}
               <div class="ear-seg-row" style="width:auto;">
                 <button type="button" class="ear-seg-btn ${state.exercisePlayerMode==='play'?'active':''}" style="padding:5px 9px;font-size:11.5px;white-space:nowrap;"
-                        onclick="switchExercisePlayerMode('play')">🎤 ${t('Graj', 'Play')}</button>
+                        onclick="switchExercisePlayerMode('play')">${uiIcon('mic')} ${t('Graj', 'Play')}</button>
                 <button type="button" class="ear-seg-btn ${state.exercisePlayerMode==='listen'?'active':''}" style="padding:5px 9px;font-size:11.5px;white-space:nowrap;"
-                        onclick="switchExercisePlayerMode('listen')">🔊 ${t('Odsłuch', 'Listen')}</button>
+                        onclick="switchExercisePlayerMode('listen')">${uiIcon('volume')} ${t('Odsłuch', 'Listen')}</button>
               </div>
               <button class="chip-btn ${state.spMetronome?'active':''}" style="padding:6px 10px;font-size:12px;"
                       onclick="toggleExerciseMetronome()" title="Metronom">
-                🥁 ${state.spMetronome ? t('Wł.', 'On') : t('Wył.', 'Off')}
+                ${uiIcon('drums')} ${state.spMetronome ? t('Wł.', 'On') : t('Wył.', 'Off')}
               </button>
               <div style="display:inline-flex;align-items:center;gap:4px;background:var(--bg-card);border:1px solid var(--border);border-radius:8px;padding:3px 6px;font-size:12px;">
                 <button class="chip-btn" style="padding:3px 7px;font-size:11px;" onclick="setExercisePlayerBpm((state.tempoBpm||120)-10)" title="-10 BPM">−10</button>
@@ -11984,17 +12417,17 @@ async function renderStageAndInspector() {
               : '';
             const shapeName = (curEv && curEv.chordSymbol) ? ` · kształt ${curEv.chordSymbol}` : '';
             if (state.exercisePlayerPaused) {
-              return `<div style="text-align:center;padding:9px 14px;border-radius:10px;background:var(--bg-card);border:1px solid var(--border);color:var(--text-muted);font-weight:700;">⏸ ${t('Wstrzymano', 'Paused')}</div>`;
+              return `<div style="text-align:center;padding:9px 14px;border-radius:10px;background:var(--bg-card);border:1px solid var(--border);color:var(--text-muted);font-weight:700;">${uiIcon('pause')} ${t('Wstrzymano', 'Paused')}</div>`;
             }
             const bannerBg = justHit ? 'rgba(34,197,94,0.16)' : (micStream ? 'var(--accent-glow)' : 'rgba(243,146,55,0.08)');
             const bannerBorder = justHit ? '#22c55e' : 'var(--accent)';
             const bannerColor = justHit ? '#4ade80' : 'var(--accent)';
             return `<div style="display:flex;align-items:center;justify-content:center;gap:12px;flex-wrap:wrap;padding:9px 14px;border-radius:10px;background:${bannerBg};border:1px solid ${bannerBorder};color:${bannerColor};font-weight:800;">
               ${justHit ? `<span style="background:#22c55e;color:#052e16;padding:2px 9px;border-radius:6px;font-size:12px;font-weight:900;">✓ Trafiono: ${state.exerciseLastHitLabel}</span>` : ''}
-              <span>🎯 ${t('Oczekiwana nuta', 'Expected')}: <strong style="font-size:18px;">${targetLabel}</strong>${curPosTxt ? ` <span style="font-size:12px;opacity:0.85;font-weight:600;">(${curPosTxt}${shapeName})</span>` : ''}</span>
+              <span>${uiIcon('target')} ${t('Oczekiwana nuta', 'Expected')}: <strong style="font-size:18px;">${targetLabel}</strong>${curPosTxt ? ` <span style="font-size:12px;opacity:0.85;font-weight:600;">(${curPosTxt}${shapeName})</span>` : ''}</span>
               ${micStream
                 ? `<span id="exerciseHeardBadge" style="color:var(--text-muted);font-weight:600;font-size:12.5px;">${heard ? `(${t('słyszę', 'heard')}: ${heard})` : `(${t('mikrofon aktywny', 'mic active')})`}</span>`
-                : `<button class="chip-btn" style="padding:4px 10px;font-size:11.5px;" onclick="toggleLiveAudio().then(()=>renderStageAndInspector())">🎤 ${t('Włącz mikrofon', 'Turn on mic')}</button>`}
+                : `<button class="chip-btn" style="padding:4px 10px;font-size:11.5px;" onclick="toggleLiveAudio().then(()=>renderStageAndInspector())">${uiIcon('mic')} ${t('Włącz mikrofon', 'Turn on mic')}</button>`}
             </div>`;
           })()}
 
@@ -12071,13 +12504,13 @@ async function renderStageAndInspector() {
         <div>
           <div class="section-label">TRYB ĆWICZENIA</div>
           <div class="btn-grid-2">
-            <button class="chip-btn ${state.exercisePlayerMode==='play'?'active':''}" onclick="switchExercisePlayerMode('play')">🎤 Graj (mikrofon)</button>
-            <button class="chip-btn ${state.exercisePlayerMode==='listen'?'active':''}" onclick="switchExercisePlayerMode('listen')">🔊 Odsłuch</button>
+            <button class="chip-btn ${state.exercisePlayerMode==='play'?'active':''}" onclick="switchExercisePlayerMode('play')">${uiIcon('mic')} Graj (mikrofon)</button>
+            <button class="chip-btn ${state.exercisePlayerMode==='listen'?'active':''}" onclick="switchExercisePlayerMode('listen')">${uiIcon('volume')} Odsłuch</button>
           </div>
         </div>
 
         <div style="display:flex;flex-direction:column;gap:6px;">
-          <button class="chip-btn ${state.spMetronome?'active':''}" onclick="toggleExerciseMetronome()">🥁 Metronom: ${state.spMetronome ? 'Włączony' : 'Wyłączony'}</button>
+          <button class="chip-btn ${state.spMetronome?'active':''}" onclick="toggleExerciseMetronome()">${uiIcon('drums')} Metronom: ${state.spMetronome ? 'Włączony' : 'Wyłączony'}</button>
           <button class="chip-btn" onclick="startExercisePlayer('${state.exercisePlayerMode}')">↻ Zacznij od początku</button>
           <button class="chip-btn" onclick="stopExercisePlayer(true)">← Wróć do Edytora TAB</button>
         </div>
@@ -12140,12 +12573,12 @@ async function renderStageAndInspector() {
             ${buildExerciseSubViewBarHtml('composer')}
           </div>
           <div style="display:flex;gap:6px;flex-wrap:wrap;">
-            <button class="chip-btn" style="padding:6px 12px;" onclick="undoLastExerciseEvent()">⌫ Cofnij [Backspace]</button>
-            <button class="chip-btn" style="padding:6px 12px;" onclick="state.recordedEvents=[];renderStageAndInspector()">🗑️ Wyczyść</button>
-            <button class="chip-btn" style="padding:6px 12px;" onclick="importTabFilePermanently()" title="Wczytaj plik ćwiczenia .gitara-tab.json na stałe">📂 Wczytaj plik</button>
-            <button class="chip-btn" style="padding:6px 12px;" onclick="exportCurrentTabFile()" title="Eksportuj ćwiczenie TAB do pliku .gitara-tab.json">📤 Eksportuj plik</button>
-            <button class="action-btn" style="padding:6px 12px;" onclick="downloadTabExport('gp5')">💾 .GP5 (TuxGuitar)</button>
-            <button class="action-btn secondary" style="padding:6px 12px;" onclick="downloadTabExport('mid')">💾 .MID</button>
+            <button class="chip-btn" style="padding:6px 12px;" onclick="undoLastExerciseEvent()">${uiIcon('close')} Cofnij [Backspace]</button>
+            <button class="chip-btn" style="padding:6px 12px;" onclick="state.recordedEvents=[];renderStageAndInspector()">${uiIcon('trash')} Wyczyść</button>
+            <button class="chip-btn" style="padding:6px 12px;" onclick="importTabFilePermanently()" title="Wczytaj plik ćwiczenia .gitara-tab.json na stałe">${uiIcon('folder')} Wczytaj plik</button>
+            <button class="chip-btn" style="padding:6px 12px;" onclick="exportCurrentTabFile()" title="Eksportuj ćwiczenie TAB do pliku .gitara-tab.json">${uiIcon('upload')} Eksportuj plik</button>
+            <button class="action-btn" style="padding:6px 12px;" onclick="downloadTabExport('gp5')">${uiIcon('save')} .GP5 (TuxGuitar)</button>
+            <button class="action-btn secondary" style="padding:6px 12px;" onclick="downloadTabExport('mid')">${uiIcon('save')} .MID</button>
           </div>
         </div>
 
@@ -12163,8 +12596,8 @@ async function renderStageAndInspector() {
               <button class="chip-btn" style="padding:3px 7px;font-size:11px;" onclick="setExercisePlayerBpm((state.tempoBpm||120)+10)">+10</button>
             </div>
             ${hasNotes ? `
-              <button class="action-btn" style="padding:5px 11px;font-size:12px;" onclick="startExercisePlayer('play')">🎤 Graj</button>
-              <button class="chip-btn" style="padding:5px 10px;font-size:12px;" onclick="startExercisePlayer('listen')">🔊 Posłuchaj</button>
+              <button class="action-btn" style="padding:5px 11px;font-size:12px;" onclick="startExercisePlayer('play')">${uiIcon('mic')} Graj</button>
+              <button class="chip-btn" style="padding:5px 10px;font-size:12px;" onclick="startExercisePlayer('listen')">${uiIcon('volume')} Posłuchaj</button>
               <button class="chip-btn" style="padding:4px 9px;font-size:11px;" onclick="scrollExerciseTabTo('top')" title="Przewiń tabulaturę do początku (takt 1)">⬆ Początek</button>
               <button class="chip-btn" style="padding:4px 9px;font-size:11px;" onclick="scrollExerciseTabTo('bottom')" title="Przewiń do najnowszych taktów">⬇ Najnowsze</button>
             ` : ''}
@@ -12292,11 +12725,11 @@ async function renderStageAndInspector() {
         <div class="section-label">WIDOK ZAPISU (NUTY / TAB)</div>
         <div class="ear-seg-row">
           <button class="ear-seg-btn ${(!state.exerciseShowStaff && state.tabCreationEnabled)?'active':''}" style="padding:8px 6px;font-size:11.5px;white-space:nowrap;"
-                  onclick="setExerciseScoreViewMode('tab')">🎸 Tylko TAB</button>
+                  onclick="setExerciseScoreViewMode('tab')">${uiIcon('guitar')} Tylko TAB</button>
           <button class="ear-seg-btn ${(state.exerciseShowStaff && state.tabCreationEnabled)?'active':''}" style="padding:8px 6px;font-size:11.5px;white-space:nowrap;"
-                  onclick="setExerciseScoreViewMode('both')">🎼 Nuty + TAB</button>
+                  onclick="setExerciseScoreViewMode('both')">${uiIcon('score')} Nuty + TAB</button>
           <button class="ear-seg-btn ${(state.exerciseShowStaff && !state.tabCreationEnabled)?'active':''}" style="padding:8px 6px;font-size:11.5px;white-space:nowrap;"
-                  onclick="setExerciseScoreViewMode('staff')">🎼 Tylko Nuty</button>
+                  onclick="setExerciseScoreViewMode('staff')">${uiIcon('score')} Tylko Nuty</button>
         </div>
       </div>
 
@@ -12379,8 +12812,8 @@ async function renderStageAndInspector() {
       <div>
         <div class="section-label">SZYBKIE WPRAWKI Z WARSZTATU</div>
         <div class="btn-grid-2">
-          <button class="chip-btn" onclick="loadWorkshopPatternIntoTab(3)">⚡ 3NPS (Grupy po 3)</button>
-          <button class="chip-btn" onclick="loadWorkshopPatternIntoTab(4)">⚡ 3NPS (Grupy po 4)</button>
+          <button class="chip-btn" onclick="loadWorkshopPatternIntoTab(3)">${uiIcon('bolt')} 3NPS (Grupy po 3)</button>
+          <button class="chip-btn" onclick="loadWorkshopPatternIntoTab(4)">${uiIcon('bolt')} 3NPS (Grupy po 4)</button>
         </div>
       </div>`;
   }
@@ -12417,8 +12850,7 @@ function launchWorkshopSession(idx) {
     }
     state.changesEditingSlot = null;
     state.changesScreen = 'editor';
-    const nav = document.getElementById('navChangesBtn');
-    switchMainView('changes', nav);
+    switchMainView('changes');
     return;
   }
   const firstEx = (Array.isArray(ses.exercises) && ses.exercises.length > 0) ? ses.exercises[0] : state.customWorkshopExercises[0];
@@ -12455,6 +12887,7 @@ function selectAndPlayChordCard(el, idx, freqs) {
 
 function toggleHarmDiff(d) {
   state.harmonicDiffEnabled[d] = !state.harmonicDiffEnabled[d];
+  saveSettings();
   drawFretboard();
   renderStageAndInspector();
 }
@@ -12549,9 +12982,7 @@ async function launchWorkshopExercise(ex) {
   state.subtab = 'exercise';
   state.exerciseSubView = 'composer';
   state.exercisePlayerActive = false;
-  document.querySelectorAll('#practiceSubtabs .subtab-btn').forEach(b => {
-    b.classList.toggle('active', b.getAttribute('data-subtab') === 'exercise');
-  });
+  syncNavigationChrome();
   await renderAll();
   startExercisePlayer(ex.playerMode || 'listen');
 }
@@ -12611,16 +13042,51 @@ function clearDetectScalePcs() {
   state.detectScaleData = null;
   state.detectedMidi = null;
   state.detectedMidis = [];
+  drawFretboard();
   refreshDetectScale();
 }
 
+function openScaleFromSearch(scaleId, rootPc = null) {
+  if (scaleId) state.scaleId = scaleId;
+  if (rootPc !== null && rootPc !== undefined && Number.isFinite(Number(rootPc))) {
+    state.rootPc = ((Number(rootPc) % 12) + 12) % 12;
+  }
+  state.disabledScaleDegrees = [];
+  state.selectedScaleNotePc = state.rootPc;
+  state.scaleViewMode = 'explore';
+  state.mainView = 'practice';
+  state.subtab = 'scale';
+  syncNavigationChrome();
+  renderAll();
+}
+
+function openChordVoicingsFromScaleMatch(rootPc, chordId) {
+  if (rootPc !== null && rootPc !== undefined && Number.isFinite(Number(rootPc))) {
+    state.rootPc = ((Number(rootPc) % 12) + 12) % 12;
+  }
+  if (chordId) state.chordId = chordId;
+  state.allChordTypes = false;
+  state.chordFilterByScale = false;
+  state.chordGroupFilter = 'all';
+  state.selectedChordVoicingIdx = 0;
+  state.chordViewMode = 'voicings';
+  state.mainView = 'practice';
+  state.subtab = 'chord';
+  syncNavigationChrome();
+  renderAll();
+}
+
 async function refreshDetectScale() {
-  if (state.mainView !== 'practice' || state.subtab !== 'search' || state.searchDir !== 'detect') return;
-  const recMidis = getRecognitionMidis();
+  if (state.mainView !== 'practice' || state.subtab !== 'scale' || state.scaleViewMode !== 'detect') return;
+  const recMidis = (typeof micStream !== 'undefined' && micStream) ? getRecognitionMidis() : [];
+  const prevPcsKey = (Array.isArray(state.detectScalePcs) ? state.detectScalePcs : []).join(',');
   const pcs = new Set(Array.isArray(state.detectScalePcs) ? state.detectScalePcs : []);
   for (const m of recMidis) pcs.add(((Math.round(m) % 12) + 12) % 12);
   const pcArr = [...pcs].sort((a, b) => a - b);
   state.detectScalePcs = pcArr;
+  if (pcArr.join(',') !== prevPcsKey) {
+    drawFretboard();
+  }
   const rootHint = recMidis.length ? (((Math.round(recMidis[0]) % 12) + 12) % 12) : -1;
 
   const pcsEl = document.getElementById('detectScalePcsLabel');
@@ -12628,7 +13094,7 @@ async function refreshDetectScale() {
 
   const listEl = document.getElementById('detectScaleList');
   if (pcArr.length === 0) {
-    if (listEl) listEl.innerHTML = '<div style="color:var(--text-muted);font-size:12px;padding:4px 2px;">Zagraj dźwięki / akord, aby wykryć skalę…</div>';
+    if (listEl) listEl.innerHTML = '<div style="color:var(--text-muted);font-size:12px;padding:4px 2px;">Kliknij dźwięki na gryfie lub zagraj przez mikrofon, aby wykryć skalę…</div>';
     return;
   }
   const mode = state.detectScaleMode || 'all';
@@ -12639,9 +13105,13 @@ async function refreshDetectScale() {
     listEl.innerHTML = scales.length === 0
       ? '<div style="color:var(--text-muted);font-size:12px;padding:4px 2px;">Brak pasującej skali.</div>'
       : scales.slice(0, 30).map(s =>
-          `<div class="list-row" style="margin-bottom:5px;cursor:default;">
-             <strong>${s.scaleName}</strong>
-             <span style="color:var(--text-muted);margin-left:6px;">${s.category}</span>
+          `<div class="list-row" style="margin-bottom:5px;cursor:pointer;"
+                onclick="openScaleFromSearch('${s.scaleId}', ${s.rootPc})">
+             <div>
+               <strong>${s.scaleName}</strong>
+               <span style="color:var(--text-muted);margin-left:6px;">${s.category}</span>
+             </div>
+             <span style="font-size:11px;color:var(--accent);font-weight:700;">Otwórz →</span>
            </div>`).join('');
   }
 }
@@ -12766,7 +13236,7 @@ function toggleArpAutoTempo() {
   const btn = document.getElementById('arpAutoTempoBtn');
   if (btn) {
     btn.classList.toggle('active', !!state.arpAutoTempo);
-    btn.textContent = `🚀 Auto-Tempo: ${state.arpAutoTempo ? '+4 BPM' : 'Wył.'}`;
+    btn.innerHTML = `${uiIcon('bolt')} Auto-Tempo: ${state.arpAutoTempo ? '+4 BPM' : 'Wył.'}`;
   }
   saveSettings();
 }
@@ -12890,7 +13360,7 @@ function buildArpDiatonicSectionHtml(data, isSweepMode, isSweepSingleMode) {
       <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px;margin-bottom:6px;">
         <div class="section-label" style="margin:0;">${headingTxt}</div>
         <div style="display:flex;gap:5px;align-items:center;flex-wrap:wrap;">
-          ${isSweepMode ? `<button class="chip-btn" style="padding:3px 10px;font-size:11px;border-color:var(--accent);color:var(--accent);" onclick="launchDiatonicScaleSweep()">⚡ Wspinaczka po skali</button>` : ''}
+          ${isSweepMode ? `<button class="chip-btn" style="padding:3px 10px;font-size:11px;border-color:var(--accent);color:var(--accent);" onclick="launchDiatonicScaleSweep()">${uiIcon('bolt')} Wspinaczka po skali</button>` : ''}
           ${cats.map(c => `
             <button class="chip-btn ${cat===c.id?'active':''}" style="padding:3px 8px;font-size:11px;"
                     onclick="setArpDiatonicCategory('${c.id}')">${c.lbl}</button>
@@ -12993,7 +13463,7 @@ function buildArpScaleCohesionInspectorHtml({ data, rootLabels, quickArpTypes, g
 
     <div style="background:rgba(255,255,255,0.02);border:1px solid var(--border);border-radius:9px;padding:8px 9px;display:flex;flex-direction:column;gap:6px;">
       <div class="section-label" style="margin:0;color:var(--green);">
-        💡 MOŻLIWE ARPEGGIA W SKALI (${list.length}) — ${rootLabels[state.rootPc]}
+        ${uiIcon('bulb')} MOŻLIWE ARPEGGIA W SKALI (${list.length}) — ${rootLabels[state.rootPc]}
       </div>
       ${list.length > 0 ? `
         <div style="display:flex;flex-wrap:wrap;gap:4px;">
@@ -13022,7 +13492,7 @@ function buildArpReferenceScaleInspectorHtml(rootLabels) {
         <div class="section-label" style="margin:0;">SKALA ODNIESIENIA (PODPOWIEDZI)</div>
         <button class="chip-btn" style="padding:2px 7px;font-size:10px;border-color:var(--accent);color:var(--accent);"
                 onclick="syncArpScaleFromMainScaleTab()" title="Ustaw skalę i tonikę z aktualnego wyboru">
-          🔗 Z zakładki Skala
+          ${uiIcon('link')} Z zakładki Skala
         </button>
       </div>
       <div class="btn-grid-6">
@@ -13036,7 +13506,7 @@ function buildArpReferenceScaleInspectorHtml(rootLabels) {
       </select>
       <button class="chip-btn ${state.arpFilterByScale?'active':''}" style="width:100%;font-size:11px;padding:5px 8px;"
               onclick="state.arpFilterByScale=!state.arpFilterByScale;saveSettings();renderStageAndInspector()">
-        🔍 Przyciemnij akordy spoza skali: ${state.arpFilterByScale ? 'WŁ.' : 'WYŁ.'}
+        ${uiIcon('search')} Przyciemnij akordy spoza skali: ${state.arpFilterByScale ? 'WŁ.' : 'WYŁ.'}
       </button>
     </div>`;
 }
@@ -13945,12 +14415,12 @@ function startSweepOrArpPlayback(targetMode = 'single') {
   const isMainPlayBtnActive = !isComp || (!!state.sweepSequential && isComp);
   const btn = document.getElementById('arpPlayBtn');
   if (btn) {
-    btn.textContent = isMainPlayBtnActive ? '⏹ Stop' : '▶ Odsłuchaj';
+    btn.innerHTML = isMainPlayBtnActive ? `${uiIcon('stop')} Stop` : `${uiIcon('play')} Odsłuchaj`;
     btn.classList.toggle('active', isMainPlayBtnActive);
   }
   const compBtn = document.getElementById('sweepCompPlayBtn');
   if (compBtn) {
-    compBtn.textContent = isComp ? '⏹ Stop' : '▶ Odsłuchaj kompozycję';
+    compBtn.innerHTML = isComp ? `${uiIcon('stop')} Stop` : `${uiIcon('play')} Odsłuchaj kompozycję`;
     compBtn.classList.toggle('active', isComp);
   }
 
@@ -14341,6 +14811,7 @@ function saveSettings() {
       synthVolume: state.synthVolume !== undefined ? state.synthVolume : 0.85,
       metronomeVolume: state.metronomeVolume !== undefined ? state.metronomeVolume : 0.75,
       chordShowCircle: state.chordShowCircle !== false,
+      scaleShowCircle: !!state.scaleShowCircle,
       skillLevel: state.skillLevel,
       resolvingDominants: state.resolvingDominants,
       alteredDominantScale: state.alteredDominantScale,
@@ -14421,6 +14892,8 @@ function saveSettings() {
       dspHighThresholdOn: state.dspHighThresholdOn,
       dspAmpPreEq: state.dspAmpPreEq !== false,
       dspNoiseGateRms: state.dspNoiseGateRms,
+      harmonicDiffEnabled: state.harmonicDiffEnabled,
+      harmonicsAllDefaultV1: true,
       dspCalibrated: !!state.dspCalibrated,
       dspDefaultsV2: !!state.dspDefaultsV2,
       studioPrefs: state.studioPrefs || null
@@ -14451,6 +14924,10 @@ async function loadSettings() {
       Object.assign(state, diskData);
     }
   } catch (e) {}
+  if (!state.harmonicsAllDefaultV1) {
+    state.harmonicsAllDefaultV1 = true;
+    state.harmonicDiffEnabled = {0: true, 1: true, 2: true, 3: true};
+  }
   // Migracja z ustawień domyślnych V1 (piano/0.60) do uniwersalnego profilu wzmacniaczowo-mikrofonowego (fast + cienkie struny)
   if (!state.dspDefaultsV2) {
     state.dspDefaultsV2 = true;
@@ -14592,11 +15069,11 @@ function buildExerciseStaffBarHtml() {
       </span>
       <div class="ear-seg-row" style="width:auto;flex-shrink:0;">
         <button type="button" class="ear-seg-btn ${mode==='tab'?'active':''}" style="padding:5px 11px;font-size:11.5px;white-space:nowrap;"
-                onclick="setExerciseScoreViewMode('tab')">🎸 Tylko TAB</button>
+                onclick="setExerciseScoreViewMode('tab')">${uiIcon('guitar')} Tylko TAB</button>
         <button type="button" class="ear-seg-btn ${mode==='both'?'active':''}" style="padding:5px 11px;font-size:11.5px;white-space:nowrap;"
-                onclick="setExerciseScoreViewMode('both')">🎼 Nuty + TAB</button>
+                onclick="setExerciseScoreViewMode('both')">${uiIcon('score')} Nuty + TAB</button>
         <button type="button" class="ear-seg-btn ${mode==='staff'?'active':''}" style="padding:5px 11px;font-size:11.5px;white-space:nowrap;"
-                onclick="setExerciseScoreViewMode('staff')">🎼 Tylko Nuty</button>
+                onclick="setExerciseScoreViewMode('staff')">${uiIcon('score')} Tylko Nuty</button>
       </div>
     </div>`;
 }
@@ -16105,7 +16582,7 @@ function renderChangesView(stage, insp) {
         <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
           <div style="display:flex;gap:6px;flex-wrap:wrap;">
             ${isStudy ? `
-              <button class="chip-btn" style="padding:7px 12px;" onclick="previewChangesChordAudio(resolveChangesSlot(getEffectiveChangesSlot(state.changesMeasures[state.changesActiveBarIdx], 0)))">🔊 Odsłuchaj akord</button>
+              <button class="chip-btn" style="padding:7px 12px;" onclick="previewChangesChordAudio(resolveChangesSlot(getEffectiveChangesSlot(state.changesMeasures[state.changesActiveBarIdx], 0)))">${uiIcon('volume')} Odsłuchaj akord</button>
               <button class="chip-btn" style="padding:7px 12px;" onclick="advanceChangesStudyBar()">Pomiń takt →</button>
             ` : `
               <button class="chip-btn" style="padding:7px 14px;"
@@ -16281,12 +16758,12 @@ function renderChangesView(stage, insp) {
         <div class="list-row ${state.selectedProgressionIdx===idx?'selected':''}" style="padding:14px;gap:8px;"
              onclick="selectChangesProgression(${idx})">
           <div style="min-width:0;">
-            <div style="font-size:15.5px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${p.source === 'imported' ? '📥 ' : (p._custom ? '💾 ' : '')}${escapeHtmlText(p.title)}</div>
+            <div style="font-size:15.5px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${p.source === 'imported' ? '' + uiIcon('download') + ' ' : (p._custom ? '' + uiIcon('save') + ' ' : '')}${escapeHtmlText(p.title)}</div>
             <div style="font-size:12px;color:var(--text-muted);margin-top:3px;">Styl: ${escapeHtmlText(p.style || p.feel || 'Custom')} · ${p.bpm || 108} BPM · Taktów: ${mCount}</div>
           </div>
           <div style="display:flex;align-items:center;gap:6px;flex-shrink:0;" onclick="event.stopPropagation()">
-            <button class="chip-btn" style="padding:4px 8px;font-size:11px;" onclick="exportLibraryProgressionByIdx(${idx})" title="Eksportuj do pliku .gitara-prog.json">📤</button>
-            ${p._custom ? `<button class="chip-btn" style="padding:4px 8px;font-size:11px;color:#f87171;border-color:#7f1d1d;" onclick="deleteSavedChangesProgression(${idx})" title="Usuń z lokalnej biblioteki">🗑️</button>` : ''}
+            <button class="chip-btn" style="padding:4px 8px;font-size:11px;" onclick="exportLibraryProgressionByIdx(${idx})" title="Eksportuj do pliku .gitara-prog.json">${uiIcon('upload')}</button>
+            ${p._custom ? `<button class="chip-btn" style="padding:4px 8px;font-size:11px;color:#f87171;border-color:#7f1d1d;" onclick="deleteSavedChangesProgression(${idx})" title="Usuń z lokalnej biblioteki">${uiIcon('trash')}</button>` : ''}
             <button class="chip-btn" style="padding:4px 10px;font-size:11.5px;color:var(--accent);font-weight:700;" onclick="selectChangesProgression(${idx})">Wybierz →</button>
           </div>
         </div>`;
@@ -16296,14 +16773,14 @@ function renderChangesView(stage, insp) {
         <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
           <h2 style="font-size:22px;font-weight:800;margin:0;">Biblioteka zmian i progresji</h2>
           <div style="display:flex;gap:8px;align-items:center;">
-            <button class="chip-btn" style="padding:6px 12px;" onclick="importChangesProgressionPermanently()">📂 Wczytaj plik progresji</button>
+            <button class="chip-btn" style="padding:6px 12px;" onclick="importChangesProgressionPermanently()">${uiIcon('folder')} Wczytaj plik progresji</button>
             <button class="chip-btn" style="padding:6px 14px;" onclick="state.changesScreen='editor';renderAll()">✕ Powrót do edytora</button>
           </div>
         </div>
         <div class="section-label" style="margin:4px 0 0;">MOJE I WCZYTANE PROGRESJE (${customProgsList.length})</div>
         ${customProgsList.length > 0
           ? `<div style="display:grid;grid-template-columns:repeat(2,1fr);gap:10px;">${customProgsList.map(renderProgLibCard).join('')}</div>`
-          : `<div style="padding:12px;border:1px dashed var(--border);border-radius:8px;font-size:12.5px;color:var(--text-muted);">Brak własnych progresji. Zapisz aktualną progresję przyciskiem „💾 Zapisz lokalnie” lub kliknij „📂 Wczytaj plik progresji”.</div>`}
+          : `<div style="padding:12px;border:1px dashed var(--border);border-radius:8px;font-size:12.5px;color:var(--text-muted);">Brak własnych progresji. Zapisz aktualną progresję przyciskiem „${uiIcon('save')} Zapisz lokalnie” lub kliknij „${uiIcon('folder')} Wczytaj plik progresji”.</div>`}
         <div class="section-label" style="margin:6px 0 0;">PRZYKŁADY DOMYŚLNE (${builtinProgsList.length})</div>
         <div style="display:grid;grid-template-columns:repeat(2,1fr);gap:10px;">
           ${builtinProgsList.map(renderProgLibCard).join('')}
@@ -16370,7 +16847,7 @@ function renderChangesView(stage, insp) {
           ${chordQualityOpts.map(([id, lbl]) => `<option value="${id}" ${id===curCid?'selected':''}>${lbl}</option>`).join('')}
         </select>
         <button class="chip-btn" style="padding:4px 9px;font-size:11.5px;"
-                onclick="previewChangesChordAudio(resolveChangesSlot(state.changesMeasures[${eb}].beats[${ebt}] || getEffectiveChangesSlot(state.changesMeasures[${eb}], ${ebt})))">🔊 Odsłuchaj</button>
+                onclick="previewChangesChordAudio(resolveChangesSlot(state.changesMeasures[${eb}].beats[${ebt}] || getEffectiveChangesSlot(state.changesMeasures[${eb}], ${ebt})))">${uiIcon('volume')} Odsłuchaj</button>
         ${ebt > 0 && eBar.beats[ebt] ? `
           <button class="chip-btn" style="padding:4px 9px;font-size:11.5px;color:#f87171;border-color:#7f1d1d;"
                   onclick="clearChangesSlot(${eb}, ${ebt})">✕ Wyczyść miarę</button>
@@ -16394,7 +16871,7 @@ function renderChangesView(stage, insp) {
               ${progs.map((p, idx) => !p._custom ? `<option value="${idx}" ${idx===state.selectedProgressionIdx?'selected':''}>${escapeHtmlText(p.title)}</option>` : '').join('')}
             </optgroup>
             ${progs.some(p => !!p._custom) ? `<optgroup label="Moje i wczytane (lokalne)">
-              ${progs.map((p, idx) => p._custom ? `<option value="${idx}" ${idx===state.selectedProgressionIdx?'selected':''}>${p.source === 'imported' ? '📥 ' : '💾 '}${escapeHtmlText(p.title)}</option>` : '').join('')}
+              ${progs.map((p, idx) => p._custom ? `<option value="${idx}" ${idx===state.selectedProgressionIdx?'selected':''}>${p.source === 'imported' ? '[Plik] ' : '[Zapis] '}${escapeHtmlText(p.title)}</option>` : '').join('')}
             </optgroup>` : ''}
           </select>
           <span style="font-size:11.5px;font-weight:700;color:var(--text-muted);background:rgba(255,255,255,0.04);border:1px solid #2b241e;border-radius:7px;padding:4px 9px;">
@@ -16404,13 +16881,13 @@ function renderChangesView(stage, insp) {
         <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
           <input id="changesSaveNameInput" type="text" placeholder="Nazwa własnej progresji..." style="width:165px;padding:5px 8px;font-size:12px;background:var(--bg-card);color:var(--text);border:1px solid var(--border);border-radius:7px;">
           <button class="chip-btn" style="padding:6px 10px;font-size:12px;border-color:var(--accent);color:var(--accent);"
-                  onclick="saveChangesProgressionLocally()" title="Zapisuje aktualną progresję trwale w user_library/progressions/">💾 Zapisz lokalnie</button>
+                  onclick="saveChangesProgressionLocally()" title="Zapisuje aktualną progresję trwale w user_library/progressions/">${uiIcon('save')} Zapisz lokalnie</button>
           <button class="chip-btn" style="padding:6px 10px;font-size:12px;"
-                  onclick="exportCurrentChangesProgression()" title="Eksportuje progresję do pliku .gitara-prog.json">📤 Eksportuj</button>
+                  onclick="exportCurrentChangesProgression()" title="Eksportuje progresję do pliku .gitara-prog.json">${uiIcon('upload')} Eksportuj</button>
           <button class="chip-btn" style="padding:6px 10px;font-size:12px;"
-                  onclick="importChangesProgressionPermanently()" title="Wczytuje plik progresji na stałe do lokalnej biblioteki">📂 Wczytaj</button>
+                  onclick="importChangesProgressionPermanently()" title="Wczytuje plik progresji na stałe do lokalnej biblioteki">${uiIcon('folder')} Wczytaj</button>
           <button class="chip-btn" style="padding:6px 10px;font-size:12px;border-color:var(--accent);color:var(--accent);"
-                  onclick="sendChangesProgressionToStudioTab()">🎼 Do Studia TAB</button>
+                  onclick="sendChangesProgressionToStudioTab()">${uiIcon('score')} Do Studia TAB</button>
           <button class="chip-btn" style="padding:6px 10px;font-size:12px;"
                   onclick="downloadChangesProgressionGp5()">⬇ .GP5</button>
         </div>
@@ -16421,7 +16898,7 @@ function renderChangesView(stage, insp) {
         <div style="display:flex;align-items:center;gap:15px;flex-wrap:wrap;">
           <button class="action-btn" style="padding:10px 24px;font-size:14.5px;min-width:116px;border-radius:10px;"
                   onclick="toggleChangesEditorPlayback()">
-            ${state.changesIsPlaying ? '⏹ Stop' : '▶ Graj'}
+            ${state.changesIsPlaying ? '' + uiIcon('stop') + ' Stop' : '▶ Graj'}
           </button>
           <div style="display:flex;flex-direction:column;gap:4px;">
             <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
@@ -16547,7 +17024,7 @@ function renderChangesView(stage, insp) {
           </button>
           <button class="chip-btn" style="padding:5px 11px;font-size:11.5px;border-color:#573d26;color:var(--accent);"
                   onclick="state.changesMeasures.push(...state.changesMeasures.slice(0,4).map(m=>JSON.parse(JSON.stringify(m))));renderChangesPreservingScroll()">+ Powiel 4 takty</button>
-          <button class="chip-btn" style="padding:5px 11px;font-size:11.5px;" onclick="reharmonizeChangesProgression()">✨ Reharmonizuj</button>
+          <button class="chip-btn" style="padding:5px 11px;font-size:11.5px;" onclick="reharmonizeChangesProgression()">${uiIcon('sparkle')} Reharmonizuj</button>
           <button class="chip-btn" style="padding:5px 11px;font-size:11.5px;margin-left:auto;" onclick="resetChangesProgressionToOriginal()">↺ Przywróć oryginał</button>
         </div>
       </div>
@@ -16582,7 +17059,7 @@ function renderChangesView(stage, insp) {
             <button class="chip-btn" style="padding:7px 14px;border-color:#573d26;color:var(--accent);font-size:12.5px;font-weight:700;"
                     onclick="stopChangesPlayback();state.changesPracticeMode='study';saveSettings();startChangesLivePractice()">Ćwicz teraz</button>
             <button class="chip-btn" style="padding:7px 13px;font-size:12px;"
-                    onclick="saveChangesToWorkshop()">💾 Zapisz do Warsztatu</button>
+                    onclick="saveChangesToWorkshop()">${uiIcon('save')} Zapisz do Warsztatu</button>
           </div>
         </div>
       </div>
@@ -16843,15 +17320,15 @@ const earRhythmPatternsCatalog = [
 const earDictationScaleIds = ['pent_minor', 'pent_major', 'major', 'minor', 'blues', 'dorian'];
 
 const earModeMeta = {
-  identify:     { id: 'identify',     label: 'Interwały · Quiz',       short: 'Interwały', icon: '🎧', desc: 'Usłysz dwa dźwięki i wskaż interwał.' },
-  learn:        { id: 'learn',        label: 'Odsłuch i nauka',        short: 'Nauka',     icon: '📘', desc: 'Odsłuchuj interwały, porównuj pary i sprawdzaj kształty na gryfie.' },
-  play:         { id: 'play',         label: 'Zagraj na gitarze',      short: 'Zagraj',    icon: '🎸', desc: 'Usłysz prymę i zagraj interwał na gitarze (mikrofon) lub klawiaturze.' },
-  chords:       { id: 'chords',       label: 'Akordy i przewroty',     short: 'Akordy',    icon: '🎹', desc: 'Rozpoznawaj trójdźwięki, susy, septymowe i ich przewroty.' },
-  scales:       { id: 'scales',       label: 'Skale i tryby',          short: 'Skale',     icon: '🎼', desc: 'Odróżniaj skale durowe, molowe, tryby kościelne i pentatoniki.' },
-  degrees:      { id: 'degrees',      label: 'Funkcje w tonacji',      short: 'Stopnie',   icon: '🏛', desc: 'Po kadencji I–IV–V–I rozpoznawaj stopień względem toniki.' },
-  dictation:    { id: 'dictation',    label: 'Dyktando motywów',       short: 'Dyktando',  icon: '🎵', desc: 'Usłysz 3–5 nut w skali i wskaż frazę na mini-gryfie lub gitarze.' },
-  progressions: { id: 'progressions', label: 'Progresje akordów',      short: 'Progresje', icon: '🔀', desc: 'Rozpoznawaj kolejność 4 funkcji harmonicznych ze słuchu.' },
-  rhythm:       { id: 'rhythm',       label: 'Rytm i podziały',        short: 'Rytm',      icon: '🥁', desc: 'Graj lub uderzaj podziały z metronomem i analizuj odchyłkę w ms.' }
+  identify:     { id: 'identify',     label: 'Interwały · Quiz',            short: 'Interwały', icon: 'headphones', desc: 'Usłysz dwa dźwięki i wskaż interwał.' },
+  learn:        { id: 'learn',        label: 'Interwały · Odsłuch i nauka', short: 'Nauka',     icon: 'book', desc: 'Odsłuchuj interwały, porównuj pary i sprawdzaj kształty na gryfie.' },
+  play:         { id: 'play',         label: 'Interwały · Zagraj na gitarze', short: 'Zagraj',  icon: 'guitar', desc: 'Usłysz prymę i zagraj interwał na gitarze (mikrofon) lub klawiaturze.' },
+  chords:       { id: 'chords',       label: 'Akordy i przewroty',     short: 'Akordy',    icon: 'keys', desc: 'Rozpoznawaj trójdźwięki, susy, septymowe i ich przewroty.' },
+  scales:       { id: 'scales',       label: 'Skale i tryby',          short: 'Skale',     icon: 'score', desc: 'Odróżniaj skale durowe, molowe, tryby kościelne i pentatoniki.' },
+  degrees:      { id: 'degrees',      label: 'Funkcje w tonacji',      short: 'Stopnie',   icon: 'layers', desc: 'Po kadencji I–IV–V–I rozpoznawaj stopień względem toniki.' },
+  dictation:    { id: 'dictation',    label: 'Dyktando motywów',       short: 'Dyktando',  icon: 'music', desc: 'Usłysz 3–5 nut w skali i wskaż frazę na mini-gryfie lub gitarze.' },
+  progressions: { id: 'progressions', label: 'Progresje akordów',      short: 'Progresje', icon: 'shuffle', desc: 'Rozpoznawaj kolejność 4 funkcji harmonicznych ze słuchu.' },
+  rhythm:       { id: 'rhythm',       label: 'Rytm i podziały',        short: 'Rytm',      icon: 'drums', desc: 'Graj lub uderzaj podziały z metronomem i analizuj odchyłkę w ms.' }
 };
 
 function earFormatMidi(midi) {
@@ -18300,7 +18777,7 @@ function registerEarRhythmTap(source = 'keyboard', customPerfMs = null) {
   if (Math.abs(deltaMs) <= 30) {
     status = 'perfect';
     cls = 'perfect';
-    txt = `✔ W punkt (${deltaMs > 0 ? '+' : ''}${deltaMs} ms)`;
+    txt = `${uiIcon('check')} W punkt (${deltaMs > 0 ? '+' : ''}${deltaMs} ms)`;
   } else if (Math.abs(deltaMs) <= 65) {
     status = 'close';
     cls = 'close';
@@ -18630,9 +19107,29 @@ function handleEarKeyDown(e) {
   return false;
 }
 
+function setEarTopic(topicId) {
+  if (topicId === 'intervals') {
+    state.earMode = ['identify', 'learn', 'play'].includes(state.earIntervalSubMode) ? state.earIntervalSubMode : 'identify';
+  } else {
+    state.earMode = topicId;
+    if (topicId === 'chords') state.earPlaybackStyle = 'harmonic';
+  }
+  renderStageAndInspector();
+}
+
+function setEarIntervalSubMode(subMode) {
+  if (!['identify', 'learn', 'play'].includes(subMode)) return;
+  state.earIntervalSubMode = subMode;
+  state.earMode = subMode;
+  renderStageAndInspector();
+}
+
 function renderEarConfigHtml() {
+  const isIntervalsTopic = ['identify', 'learn', 'play'].includes(state.earMode);
+  if (isIntervalsTopic) state.earIntervalSubMode = state.earMode;
   const isChords = state.earMode === 'chords';
   const isScales = state.earMode === 'scales';
+  const isLearn = state.earMode === 'learn';
   const isPlay = state.earMode === 'play';
   const isDegrees = state.earMode === 'degrees';
   const isDictation = state.earMode === 'dictation';
@@ -18657,14 +19154,21 @@ function renderEarConfigHtml() {
     selectedLabel = `${rPat.code} · ${state.earRhythmBpm || 90} BPM`;
   } else selectedLabel = `${state.earSelectedSemis.size} interwałów`;
 
-  const modeOrder = ['identify', 'learn', 'play', 'chords', 'scales', 'degrees', 'dictation', 'progressions', 'rhythm'];
-  const modeTabsHtml = modeOrder.map(mid => {
-    const m = earModeMeta[mid];
-    return `<button class="et-mode-tab ${state.earMode === mid ? 'active' : ''}"
-                    onclick="state.earMode='${mid}';${mid === 'chords' ? "state.earPlaybackStyle='harmonic';" : ''}renderStageAndInspector()">
-              <span>${m.icon}</span><span>${m.short}</span>
-            </button>`;
-  }).join('');
+  const topicOrder = [
+    { id: 'intervals', short: 'Interwały', icon: 'headphones', active: isIntervalsTopic },
+    { id: 'chords', short: earModeMeta.chords.short, icon: earModeMeta.chords.icon, active: isChords },
+    { id: 'scales', short: earModeMeta.scales.short, icon: earModeMeta.scales.icon, active: isScales },
+    { id: 'degrees', short: earModeMeta.degrees.short, icon: earModeMeta.degrees.icon, active: isDegrees },
+    { id: 'dictation', short: earModeMeta.dictation.short, icon: earModeMeta.dictation.icon, active: isDictation },
+    { id: 'progressions', short: earModeMeta.progressions.short, icon: earModeMeta.progressions.icon, active: isProgressions },
+    { id: 'rhythm', short: earModeMeta.rhythm.short, icon: earModeMeta.rhythm.icon, active: isRhythm }
+  ];
+  const modeTabsHtml = topicOrder.map(tItem => `
+    <button class="et-mode-tab ${tItem.active ? 'active' : ''}"
+            onclick="setEarTopic('${tItem.id}')">
+      <span>${uiIcon(tItem.icon)}</span><span>${tItem.short}</span>
+    </button>
+  `).join('');
 
   let materialHtml = '';
   if (isChords) {
@@ -18680,7 +19184,7 @@ function renderEarConfigHtml() {
                 <div class="et-tile-top">
                   <span class="et-tile-code">${c.label}</span>
                   <button type="button" class="et-tile-play" title="Posłuchaj brzmienia"
-                          onclick="previewEarConfigItem('chord','${c.id}',event)">🔊</button>
+                          onclick="previewEarConfigItem('chord','${c.id}',event)">${uiIcon('volume')}</button>
                 </div>
                 <div class="et-tile-name">${c.label}</div>
                 <div class="et-tile-meta">${c.formula}</div>
@@ -18698,7 +19202,7 @@ function renderEarConfigHtml() {
             <button class="et-preset-chip" onclick="applyEarPreset('sus')">Sus</button>
             <button class="et-preset-chip" onclick="applyEarPreset('sevenths')">Septymowe</button>
             <button class="et-preset-chip" onclick="applyEarPreset('all')">Wszystkie</button>
-            <button class="et-preset-chip" onclick="randomizeEarMaterial()">🎲 Losuj</button>
+            <button class="et-preset-chip" onclick="randomizeEarMaterial()">${uiIcon('dice')} Losuj</button>
           </div>
         </div>
         ${renderChordGroup('TRÓJDŹWIĘKI', 'triad')}
@@ -18725,7 +19229,7 @@ function renderEarConfigHtml() {
             <button class="et-preset-chip" onclick="applyEarPreset('modes')">Tryby</button>
             <button class="et-preset-chip" onclick="applyEarPreset('rock_blues')">Rock / Blues</button>
             <button class="et-preset-chip" onclick="applyEarPreset('all')">Wszystkie</button>
-            <button class="et-preset-chip" onclick="randomizeEarMaterial()">🎲 Losuj</button>
+            <button class="et-preset-chip" onclick="randomizeEarMaterial()">${uiIcon('dice')} Losuj</button>
           </div>
         </div>
         <div class="et-tile-grid">
@@ -18735,7 +19239,7 @@ function renderEarConfigHtml() {
               <div class="et-tile-top">
                 <span class="et-tile-code">${sc.code}</span>
                 <button type="button" class="et-tile-play" title="Posłuchaj skali"
-                        onclick="previewEarConfigItem('scale','${sc.id}',event)">🔊</button>
+                        onclick="previewEarConfigItem('scale','${sc.id}',event)">${uiIcon('volume')}</button>
               </div>
               <div class="et-tile-name">${sc.name}</div>
               <div class="et-tile-meta">${sc.formula}</div>
@@ -18753,7 +19257,7 @@ function renderEarConfigHtml() {
             <button class="et-preset-chip" onclick="applyEarPreset('deg_minor')">Diatoniczne Moll (7)</button>
             <button class="et-preset-chip" onclick="applyEarPreset('deg_pent')">Pentatonika (5)</button>
             <button class="et-preset-chip" onclick="applyEarPreset('deg_all')">Wszystkie (12)</button>
-            <button class="et-preset-chip" onclick="randomizeEarMaterial()">🎲 Losuj</button>
+            <button class="et-preset-chip" onclick="randomizeEarMaterial()">${uiIcon('dice')} Losuj</button>
           </div>
         </div>
         <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;">
@@ -18772,7 +19276,7 @@ function renderEarConfigHtml() {
               <div class="et-tile-top">
                 <span class="et-tile-code">${dg.code}</span>
                 <button type="button" class="et-tile-play" title="Posłuchaj stopnia"
-                        onclick="previewEarConfigItem('degree',${dg.semi},event)">🔊</button>
+                        onclick="previewEarConfigItem('degree',${dg.semi},event)">${uiIcon('volume')}</button>
               </div>
               <div class="et-tile-name">${dg.name}</div>
               <div class="et-tile-meta">${dg.role}</div>
@@ -18806,7 +19310,7 @@ function renderEarConfigHtml() {
                 <div class="et-tile-top">
                   <span class="et-tile-code">${sc.code}</span>
                   <button type="button" class="et-tile-play" title="Posłuchaj skali"
-                          onclick="previewEarConfigItem('scale','${sc.id}',event)">🔊</button>
+                          onclick="previewEarConfigItem('scale','${sc.id}',event)">${uiIcon('volume')}</button>
                 </div>
                 <div class="et-tile-name">${sc.name}</div>
                 <div class="et-tile-meta">${sc.formula}</div>
@@ -18826,7 +19330,7 @@ function renderEarConfigHtml() {
             <button class="et-preset-chip" onclick="applyEarPreset('prog_pop_rock')">Pop / Rock</button>
             <button class="et-preset-chip" onclick="applyEarPreset('prog_jazz')">Jazz / Blues</button>
             <button class="et-preset-chip" onclick="applyEarPreset('prog_all')">Wszystkie</button>
-            <button class="et-preset-chip" onclick="randomizeEarMaterial()">🎲 Losuj</button>
+            <button class="et-preset-chip" onclick="randomizeEarMaterial()">${uiIcon('dice')} Losuj</button>
           </div>
         </div>
         <div class="et-tile-grid">
@@ -18836,7 +19340,7 @@ function renderEarConfigHtml() {
               <div class="et-tile-top">
                 <span class="et-tile-code">${pr.tonality === 'minor' ? 'MOLL' : 'DUR'}</span>
                 <button type="button" class="et-tile-play" title="Posłuchaj progresji"
-                        onclick="previewEarConfigItem('progression','${pr.id}',event)">🔊</button>
+                        onclick="previewEarConfigItem('progression','${pr.id}',event)">${uiIcon('volume')}</button>
               </div>
               <div class="et-tile-name">${pr.name}</div>
               <div class="et-tile-meta">${pr.code}</div>
@@ -18858,7 +19362,7 @@ function renderEarConfigHtml() {
               <div class="et-tile-top">
                 <span class="et-tile-code">${pat.code}</span>
                 <button type="button" class="et-tile-play" title="Posłuchaj przykładu rytmu"
-                        onclick="previewEarRhythmPattern('${pat.id}',event)">🔊</button>
+                        onclick="previewEarRhythmPattern('${pat.id}',event)">${uiIcon('volume')}</button>
               </div>
               <div class="et-tile-name">${pat.name}</div>
               <div class="et-tile-meta">${pat.desc}</div>
@@ -18876,7 +19380,18 @@ function renderEarConfigHtml() {
             <button class="et-preset-chip" onclick="applyEarPreset('diatonic')">Diatoniczne (8)</button>
             <button class="et-preset-chip" onclick="applyEarPreset('rock_blues')">Rock / Blues (7)</button>
             <button class="et-preset-chip" onclick="applyEarPreset('all')">Pełna oktawa (13)</button>
-            <button class="et-preset-chip" onclick="randomizeEarMaterial()">🎲 Losuj</button>
+            <button class="et-preset-chip" onclick="randomizeEarMaterial()">${uiIcon('dice')} Losuj</button>
+          </div>
+        </div>
+        <div>
+          <div class="section-label" style="margin-bottom:6px;">TRYB ĆWICZENIA</div>
+          <div class="ear-seg-row">
+            <button class="ear-seg-btn ${state.earMode === 'identify' ? 'active' : ''}"
+                    onclick="setEarIntervalSubMode('identify')">${uiIcon('headphones')} Quiz (Rozpoznaj)</button>
+            <button class="ear-seg-btn ${state.earMode === 'learn' ? 'active' : ''}"
+                    onclick="setEarIntervalSubMode('learn')">${uiIcon('book')} Odsłuch i nauka</button>
+            <button class="ear-seg-btn ${state.earMode === 'play' ? 'active' : ''}"
+                    onclick="setEarIntervalSubMode('play')">${uiIcon('guitar')} Zagraj na gitarze</button>
           </div>
         </div>
         <div class="et-tile-grid">
@@ -18886,7 +19401,7 @@ function renderEarConfigHtml() {
               <div class="et-tile-top">
                 <span class="et-tile-code">${iv.code}</span>
                 <button type="button" class="et-tile-play" title="Posłuchaj interwału"
-                        onclick="previewEarConfigItem('interval',${iv.semi},event)">🔊</button>
+                        onclick="previewEarConfigItem('interval',${iv.semi},event)">${uiIcon('volume')}</button>
               </div>
               <div class="et-tile-name">${iv.name}</div>
               <div class="et-tile-meta">${iv.semisLabel}</div>
@@ -18925,7 +19440,7 @@ function renderEarConfigHtml() {
         </div>
       </div>
       <div style="display:flex;justify-content:space-between;align-items:center;padding-top:4px;border-top:1px solid var(--border);">
-        <span style="font-size:12.5px;font-weight:700;">🥁 Wzór hi-hatu w pierwszym takcie</span>
+        <span style="font-size:12.5px;font-weight:700;">${uiIcon('drums')} Wzór hi-hatu w pierwszym takcie</span>
         <button class="ear-toggle-switch ${state.earRhythmGuideSound ? 'on' : ''}"
                 onclick="state.earRhythmGuideSound=!state.earRhythmGuideSound;renderStageAndInspector()"></button>
       </div>
@@ -18933,7 +19448,7 @@ function renderEarConfigHtml() {
     <div class="et-card">
       <div class="et-card-head">
         <h3>Brzmienie i odtwarzanie</h3>
-        <span class="et-badge">${state.earInstrument === 'piano' ? '🎹 Fortepian' : '🎸 Gitara'}</span>
+        <span class="et-badge">${state.earInstrument === 'piano' ? '' + uiIcon('keys') + ' Fortepian' : '' + uiIcon('guitar') + ' Gitara'}</span>
       </div>
 
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">
@@ -18941,9 +19456,9 @@ function renderEarConfigHtml() {
           <div class="section-label">INSTRUMENT</div>
           <div class="ear-seg-row">
             <button class="ear-seg-btn ${state.earInstrument === 'guitar' ? 'active' : ''}"
-                    onclick="state.earInstrument='guitar';renderStageAndInspector()">🎸 Gitara</button>
+                    onclick="state.earInstrument='guitar';renderStageAndInspector()">${uiIcon('guitar')} Gitara</button>
             <button class="ear-seg-btn ${state.earInstrument === 'piano' ? 'active' : ''}"
-                    onclick="state.earInstrument='piano';renderStageAndInspector()">🎹 Fortepian</button>
+                    onclick="state.earInstrument='piano';renderStageAndInspector()">${uiIcon('keys')} Fortepian</button>
           </div>
         </div>
         <div>
@@ -19030,10 +19545,10 @@ function renderEarConfigHtml() {
     <div class="et-card">
       <div class="et-card-head">
         <h3>Sesja i pomoce na gryfie</h3>
-        <span class="et-badge">${isRhythm ? `${state.earRhythmBars || 4} takty` : (state.earSessionType === 'endless' ? '∞ Bez końca' : state.earTargetRounds + ' rund')}</span>
+        <span class="et-badge">${isRhythm ? `${state.earRhythmBars || 4} takty` : (isLearn ? 'Swobodny odsłuch' : (state.earSessionType === 'endless' ? '∞ Bez końca' : state.earTargetRounds + ' rund'))}</span>
       </div>
 
-      ${!isRhythm ? `
+      ${!isRhythm && !isLearn ? `
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
         <div>
           <div class="section-label">TRYB SESJI</div>
@@ -19065,41 +19580,41 @@ function renderEarConfigHtml() {
       <div style="display:flex;flex-direction:column;gap:9px;padding-top:4px;border-top:1px solid var(--border);">
         ${!isRhythm && !isDictation ? `
         <div style="display:flex;justify-content:space-between;align-items:center;">
-          <span style="font-size:12.5px;font-weight:700;">🎸 Po odpowiedzi pokaż pozycję na gryfie</span>
+          <span style="font-size:12.5px;font-weight:700;">${uiIcon('guitar')} Po odpowiedzi pokaż pozycję na gryfie</span>
           <button class="ear-toggle-switch ${state.earShowFretboard ? 'on' : ''}"
                   onclick="state.earShowFretboard=!state.earShowFretboard;renderStageAndInspector()"></button>
         </div>` : ''}
         <div style="display:flex;justify-content:space-between;align-items:center;">
-          <span style="font-size:12.5px;font-weight:700;">⏱ Mierz czas reakcji</span>
+          <span style="font-size:12.5px;font-weight:700;">${uiIcon('clock')} Mierz czas reakcji</span>
           <button class="ear-toggle-switch ${state.earMeasureReaction ? 'on' : ''}"
                   onclick="state.earMeasureReaction=!state.earMeasureReaction;renderStageAndInspector()"></button>
         </div>
         ${isDegrees ? `
         <div style="display:flex;justify-content:space-between;align-items:center;">
-          <span style="font-size:12.5px;font-weight:700;">🏛 Automatycznie graj kadencję przed pytaniem</span>
+          <span style="font-size:12.5px;font-weight:700;">${uiIcon('layers')} Automatycznie graj kadencję przed pytaniem</span>
           <button class="ear-toggle-switch ${state.earDegreeAutoCadence ? 'on' : ''}"
                   onclick="state.earDegreeAutoCadence=!state.earDegreeAutoCadence;renderStageAndInspector()"></button>
         </div>` : ''}
         ${isDictation ? `
         <div style="display:flex;justify-content:space-between;align-items:center;">
-          <span style="font-size:12.5px;font-weight:700;">🎯 Zawsze rozpoczynaj motyw od prymy</span>
+          <span style="font-size:12.5px;font-weight:700;">${uiIcon('target')} Zawsze rozpoczynaj motyw od prymy</span>
           <button class="ear-toggle-switch ${state.earDictationStartOnRoot ? 'on' : ''}"
                   onclick="state.earDictationStartOnRoot=!state.earDictationStartOnRoot;renderStageAndInspector()"></button>
         </div>` : ''}
         ${(!isChords && !isScales && !isDegrees && !isDictation && !isProgressions && !isRhythm) ? `
         <div style="display:flex;justify-content:space-between;align-items:center;">
-          <span style="font-size:12.5px;font-weight:700;">🎵 Skojarzenia z utworami</span>
+          <span style="font-size:12.5px;font-weight:700;">${uiIcon('music')} Skojarzenia z utworami</span>
           <button class="ear-toggle-switch ${state.earShowSongHints ? 'on' : ''}"
                   onclick="state.earShowSongHints=!state.earShowSongHints;renderStageAndInspector()"></button>
         </div>` : ''}
         ${isPlay ? `
         <div style="display:flex;justify-content:space-between;align-items:center;">
-          <span style="font-size:12.5px;font-weight:700;">👂 Zagraj sam ze słuchu (odtwarzaj pełny interwał)</span>
+          <span style="font-size:12.5px;font-weight:700;">${uiIcon('ear')} Zagraj sam ze słuchu (odtwarzaj pełny interwał)</span>
           <button class="ear-toggle-switch ${state.earPlayHearTarget ? 'on' : ''}"
                   onclick="state.earPlayHearTarget=!state.earPlayHearTarget;renderStageAndInspector()"></button>
         </div>
         <div style="display:flex;justify-content:space-between;align-items:center;">
-          <span style="font-size:12.5px;font-weight:700;">📍 Wskaż prymę na mini-gryfie przed odpowiedzią</span>
+          <span style="font-size:12.5px;font-weight:700;">${uiIcon('compass')} Wskaż prymę na mini-gryfie przed odpowiedzią</span>
           <button class="ear-toggle-switch ${state.earPlayFretHint ? 'on' : ''}"
                   onclick="state.earPlayFretHint=!state.earPlayFretHint;renderStageAndInspector()"></button>
         </div>` : ''}
@@ -19108,7 +19623,7 @@ function renderEarConfigHtml() {
       ${weakPersistent.length > 0 ? `
         <div class="et-weak-banner">
           <div>
-            <div style="font-size:12.5px;font-weight:800;color:var(--text);">🎯 Zapisane słabe punkty (${weakPersistent.length})</div>
+            <div style="font-size:12.5px;font-weight:800;color:var(--text);">${uiIcon('target')} Zapisane słabe punkty (${weakPersistent.length})</div>
             <div style="font-size:11px;color:var(--text-muted);">Najniżej: ${weakPersistent.slice(0, 3).map(w => `${w.name} (${Math.round((w.correct / w.total) * 100)}%)`).join(', ')}</div>
           </div>
           <div style="display:flex;gap:6px;">
@@ -19127,15 +19642,15 @@ function renderEarConfigHtml() {
         <div class="et-topbar-row">
           <div class="et-title-group">
             <div class="et-title-line">
-              <h2>👂 Kształcenie słuchu</h2>
-              <span class="et-badge accent">${curModeMeta.short} · ${selectedLabel}</span>
-              <span class="et-badge">🎸 ${tuningSummary}</span>
+              <h2>${uiIcon('ear')} Kształcenie słuchu</h2>
+              <span class="et-badge accent">${isIntervalsTopic ? curModeMeta.label : curModeMeta.short} · ${selectedLabel}</span>
+              <span class="et-badge">${uiIcon('guitar')} ${tuningSummary}</span>
             </div>
-            <div class="et-subtitle">${curModeMeta.desc} Kliknij „🔊” na dowolnym kafelku, aby od razu odsłuchać brzmienie.</div>
+            <div class="et-subtitle">${curModeMeta.desc} Kliknij ikonę głośnika na dowolnym kafelku, aby od razu odsłuchać brzmienie.</div>
           </div>
           <div class="et-top-actions">
             <button class="chip-btn" style="padding:10px 16px;font-size:13px;font-weight:700;"
-                    onclick="startEarRandomSession()">🎲 Losowe ćwiczenie</button>
+                    onclick="startEarRandomSession()">${uiIcon('dice')} Losowe ćwiczenie</button>
             <button class="action-btn" style="padding:10px 22px;font-size:13.5px;"
                     onclick="startEarTrainingSession()">▶ Rozpocznij sesję</button>
           </div>
@@ -19180,7 +19695,7 @@ function renderEarActiveHtml() {
         <div class="et-hud-left">
           <button class="chip-btn" style="padding:6px 12px;font-size:12.5px;" onclick="exitEarActiveSession()">← Konfiguracja</button>
           <div>
-            <div style="font-weight:800;font-size:15px;">${curModeMeta.icon} ${curModeMeta.label}</div>
+            <div style="font-weight:800;font-size:15px;">${uiIcon(curModeMeta.icon)} ${curModeMeta.label}</div>
             ${state.earRandomRollInfo ? `<div style="font-size:11.5px;color:var(--accent);font-weight:600;">${state.earRandomRollInfo}</div>` : ''}
           </div>
         </div>
@@ -19188,7 +19703,7 @@ function renderEarActiveHtml() {
           ${state.earMode !== 'rhythm' ? `
             <button class="chip-btn" style="padding:5px 10px;font-size:11.5px;"
                     onclick="state.earInstrument=(state.earInstrument==='guitar'?'piano':'guitar');renderStageAndInspector()">
-              ${state.earInstrument === 'piano' ? '🎹 Fortepian' : '🎸 Gitara'}
+              ${state.earInstrument === 'piano' ? '' + uiIcon('keys') + ' Fortepian' : '' + uiIcon('guitar') + ' Gitara'}
             </button>
           ` : ''}
           ${state.earMode === 'rhythm' ? `
@@ -19226,14 +19741,14 @@ function renderEarActiveHtml() {
             <div id="earRhythmVerdict" class="et-timing-verdict ${rs.lastVerdictCls || ''}">${rs.lastVerdictText}</div>
             <button type="button" class="et-rhythm-pad"
                     onclick="${state.earRhythmRunning ? "registerEarRhythmTap('mouse')" : 'startEarRhythmRun()'}">
-              ${state.earRhythmRunning ? '🥁 UDERZ / TAP TERAZ (Spacja)' : '▶ Rozpocznij przebieg rytmiczny (Spacja)'}
+              ${state.earRhythmRunning ? '' + uiIcon('drums') + ' UDERZ / TAP TERAZ (Spacja)' : '▶ Rozpocznij przebieg rytmiczny (Spacja)'}
             </button>
             <div style="display:flex;gap:10px;flex-wrap:wrap;justify-content:center;">
               <button class="chip-btn" style="padding:8px 16px;" onclick="startEarRhythmRun()">↻ Odlicz i start od nowa</button>
-              <button class="chip-btn" style="padding:8px 16px;" onclick="previewEarRhythmPattern('${rs.patternId}')">🔊 Posłuchaj wzoru</button>
+              <button class="chip-btn" style="padding:8px 16px;" onclick="previewEarRhythmPattern('${rs.patternId}')">${uiIcon('volume')} Posłuchaj wzoru</button>
               ${!isMicOn && typeof toggleLiveAudio === 'function' ? `
                 <button class="chip-btn" style="padding:8px 16px;border-color:var(--accent);color:var(--accent);"
-                        onclick="toggleLiveAudio()">🎤 Włącz mikrofon (gra na gitarze)</button>` : ''}
+                        onclick="toggleLiveAudio()">${uiIcon('mic')} Włącz mikrofon (gra na gitarze)</button>` : ''}
               ${rs.finished ? `<button class="action-btn" style="padding:8px 18px;" onclick="finishEarSessionEarly()">Podsumowanie (${okCount}/${rs.slots.length}) →</button>` : ''}
             </div>
             <div id="earRhythmOffsetSvgWrap" class="et-fret-wrap" style="width:100%;max-width:480px;">
@@ -19262,7 +19777,7 @@ function renderEarActiveHtml() {
     const fretHtml = state.earShowFretboard ? `
       <div class="et-fret-card">
         <div style="display:flex;justify-content:space-between;align-items:center;">
-          <span style="font-size:13px;font-weight:800;">🎸 Pozycja na gryfie (${getEarTuningSummary()})</span>
+          <span style="font-size:13px;font-weight:800;">${uiIcon('guitar')} Pozycja na gryfie (${getEarTuningSummary()})</span>
           ${last ? `<span class="et-badge accent">${last.code} · ${earFormatMidi(last.rootMidi)} → ${earFormatMidi(last.targetMidi)}</span>` : ''}
         </div>
         <div class="et-fret-wrap">
@@ -19270,7 +19785,7 @@ function renderEarActiveHtml() {
             ? renderEarMiniFretboardSvg({ kind: 'interval', rootMidi: last.rootMidi, targetMidis: [last.targetMidi] })
             : `<div style="padding:26px 12px;text-align:center;color:var(--text-muted);font-size:12.5px;">Kliknij wybrany interwał poniżej, aby usłyszeć dźwięki i zobaczyć układ na gryfie.</div>`}
         </div>
-        ${last && state.earShowSongHints ? `<div style="font-size:12px;color:var(--accent);">🎵 Skojarzenie: ${last.hint}</div>` : ''}
+        ${last && state.earShowSongHints ? `<div style="font-size:12px;color:var(--accent);">${uiIcon('music')} Skojarzenie: ${last.hint}</div>` : ''}
       </div>` : '';
 
     return `
@@ -19286,7 +19801,7 @@ function renderEarActiveHtml() {
             </div>
             <div style="display:flex;gap:10px;flex-wrap:wrap;justify-content:center;">
               <button class="chip-btn ${state.earCompareMode ? 'active' : ''}" style="padding:9px 16px;"
-                      onclick="toggleEarCompareMode()">⚖ ${state.earCompareMode ? 'Tryb porównania: WŁ.' : 'Porównaj dwa interwały'}</button>
+                      onclick="toggleEarCompareMode()">${uiIcon('sliders')} ${state.earCompareMode ? 'Tryb porównania: WŁ.' : 'Porównaj dwa interwały'}</button>
               ${last ? `<button class="chip-btn" style="padding:9px 16px;" onclick="playEarIntervalAudio(${last.rootMidi}, ${last.targetMidi})">▷ Powtórz ostatni (Spacja)</button>` : ''}
             </div>
           </div>
@@ -19341,7 +19856,7 @@ function renderEarActiveHtml() {
 
             <div id="earPlayDetectedBox" ${q.answered ? 'data-answered="1"' : ''}
                  class="et-play-detected ${q.answered ? 'answered' : ''}">
-              ${q.answered ? '✔ ' + q.targetNoteName : detectedText}
+              ${q.answered ? '' + uiIcon('check') + ' ' + q.targetNoteName : detectedText}
             </div>
 
             <div style="display:flex;gap:10px;flex-wrap:wrap;justify-content:center;">
@@ -19350,20 +19865,20 @@ function renderEarActiveHtml() {
               </button>
               ${!isMicOn && typeof toggleLiveAudio === 'function' ? `
                 <button class="chip-btn" style="padding:9px 16px;border-color:var(--accent);color:var(--accent);"
-                        onclick="toggleLiveAudio()">🎤 Włącz mikrofon</button>` : ''}
+                        onclick="toggleLiveAudio()">${uiIcon('mic')} Włącz mikrofon</button>` : ''}
               ${!q.answered ? `
-                <button class="chip-btn" style="padding:9px 16px;" onclick="skipEarPlayRound()">⏭ Pomiń i pokaż</button>
+                <button class="chip-btn" style="padding:9px 16px;" onclick="skipEarPlayRound()">${uiIcon('skip')} Pomiń i pokaż</button>
               ` : `
                 <button class="action-btn" style="padding:9px 20px;" onclick="nextEarActiveRound()">${nextBtnLabel}</button>
               `}
             </div>
-            ${q.answered && state.earShowSongHints ? `<div style="font-size:12px;color:var(--accent);">🎵 Skojarzenie: ${q.hint}</div>` : ''}
+            ${q.answered && state.earShowSongHints ? `<div style="font-size:12px;color:var(--accent);">${uiIcon('music')} Skojarzenie: ${q.hint}</div>` : ''}
           </div>
 
           ${showFret ? `
             <div class="et-fret-card">
               <div style="display:flex;justify-content:space-between;align-items:center;">
-                <span style="font-size:13px;font-weight:800;">🎸 ${q.answered ? `Pozycja interwału (${q.correctCode})` : `Pryma bazowa: ${earFormatMidi(q.rootMidi)}`}</span>
+                <span style="font-size:13px;font-weight:800;">${uiIcon('guitar')} ${q.answered ? `Pozycja interwału (${q.correctCode})` : `Pryma bazowa: ${earFormatMidi(q.rootMidi)}`}</span>
                 <span class="et-badge accent">${q.answered ? `${earFormatMidi(q.rootMidi)} → ${q.targetNoteName}` : 'Pomoc: tylko pryma'}</span>
               </div>
               <div class="et-fret-wrap">
@@ -19397,7 +19912,7 @@ function renderEarActiveHtml() {
           <div class="et-prompt-card">
             <div style="font-size:17px;font-weight:800;">
               ${q.answered
-                ? (q.wasCorrect ? '✅ Świetnie! Odtworzyłeś cały motyw' : '❌ Porównaj oryginał z Twoją wersją')
+                ? (q.wasCorrect ? '' + uiIcon('check') + ' Świetnie! Odtworzyłeś cały motyw' : '' + uiIcon('close') + ' Porównaj oryginał z Twoją wersją')
                 : `Wpisz ${motifMidis.length} nut motywu w skali ${q.scaleName || ''}`}
             </div>
             <div style="font-size:12.5px;color:var(--text-muted);">
@@ -19424,8 +19939,8 @@ function renderEarActiveHtml() {
                 <button class="chip-btn" style="padding:8px 12px;" onclick="undoEarDictationNote()">↶ Cofnij (Backspace)</button>
                 <button class="chip-btn" style="padding:8px 12px;" onclick="clearEarDictationInput()">✕ Wyczyść</button>
                 ${!isMicOn && typeof toggleLiveAudio === 'function' ? `
-                  <button class="chip-btn" style="padding:8px 12px;border-color:var(--accent);color:var(--accent);" onclick="toggleLiveAudio()">🎤 Mikrofon</button>` : ''}
-                <button class="chip-btn" style="padding:8px 12px;" onclick="revealEarDictationAnswer()">⏭ Pokaż rozwiązanie</button>
+                  <button class="chip-btn" style="padding:8px 12px;border-color:var(--accent);color:var(--accent);" onclick="toggleLiveAudio()">${uiIcon('mic')} Mikrofon</button>` : ''}
+                <button class="chip-btn" style="padding:8px 12px;" onclick="revealEarDictationAnswer()">${uiIcon('skip')} Pokaż rozwiązanie</button>
               ` : `
                 ${userMidis.length > 0 ? `<button class="chip-btn" style="padding:8px 14px;" onclick="playEarMotifAudio(state.earCurrentQuestion.userMidis)">▷ Moja wersja</button>` : ''}
                 <button class="action-btn" style="padding:8px 18px;" onclick="nextEarActiveRound()">${nextBtnLabel}</button>
@@ -19435,7 +19950,7 @@ function renderEarActiveHtml() {
 
           <div class="et-fret-card">
             <div style="display:flex;justify-content:space-between;align-items:center;">
-              <span style="font-size:13px;font-weight:800;">🎸 Klikalny mini-gryf (${q.scaleCode || 'SKALA'})</span>
+              <span style="font-size:13px;font-weight:800;">${uiIcon('guitar')} Klikalny mini-gryf (${q.scaleCode || 'SKALA'})</span>
               <span class="et-badge accent">${earFormatPc(q.rootMidi)} = pryma (pomarańczowa)</span>
             </div>
             <div class="et-fret-wrap">
@@ -19477,7 +19992,7 @@ function renderEarActiveHtml() {
           <div class="et-prompt-card">
             <div style="font-size:17px;font-weight:800;color:${q.answered ? (q.wasCorrect ? 'var(--green)' : 'var(--red)') : 'var(--text)'};">
               ${q.answered
-                ? (q.wasCorrect ? '✅ Brawo! Zgadłeś całą progresję' : `❌ Prawidłowa progresja: ${q.correctName}`)
+                ? (q.wasCorrect ? `${uiIcon('check')} Brawo! Zgadłeś całą progresję` : `${uiIcon('close')} Prawidłowa progresja: ${q.correctName}`)
                 : `Ułóż kolejność 4 akordów (tonacja ${q.tonality === 'minor' ? 'molowa' : 'durowa'} ${earFormatPc(q.rootMidi)})`}
             </div>
             <div class="et-seq-slots">
@@ -19518,7 +20033,7 @@ function renderEarActiveHtml() {
           ${state.earShowFretboard ? `
             <div class="et-fret-card">
               <div style="display:flex;justify-content:space-between;align-items:center;">
-                <span style="font-size:13px;font-weight:800;">🎸 Tonika progresji na gryfie</span>
+                <span style="font-size:13px;font-weight:800;">${uiIcon('guitar')} Tonika progresji na gryfie</span>
                 <span class="et-badge accent">${earFormatPc(q.rootMidi)}${q.tonality === 'minor' ? 'm' : ''}</span>
               </div>
               <div class="et-fret-wrap">
@@ -19553,7 +20068,7 @@ function renderEarActiveHtml() {
 
   // WSPÓLNY KONSOLOWY PANEL PYTANIA DLA: ROZPOZNAJ INTERWAŁ / AKORDY / SKALE / STOPNIE W TONACJI
   const badgeText = q.answered
-    ? (state.earMode === 'chords' ? '✔' : (q.correctCode || '✔'))
+    ? (state.earMode === 'chords' ? '' + uiIcon('check') + '' : (q.correctCode || '' + uiIcon('check') + ''))
     : '♪';
   const badgeCls = q.answered ? (q.wasCorrect ? 'correct' : 'wrong') : '';
   let verdictHtml = '';
@@ -19567,7 +20082,7 @@ function renderEarActiveHtml() {
               : `${earFormatMidi(q.rootMidi)} → ${earFormatMidi(q.targetMidi)}`));
     verdictHtml = `
       <div style="font-size:17px;font-weight:800;color:${q.wasCorrect ? 'var(--green)' : 'var(--red)'};">
-        ${q.wasCorrect ? '✅ Poprawnie: ' : '❌ Prawidłowa odpowiedź: '}${q.correctName}
+        ${q.wasCorrect ? '' + uiIcon('check') + ' Poprawnie: ' : '' + uiIcon('close') + ' Prawidłowa odpowiedź: '}${q.correctName}
       </div>
       <div style="font-size:12.5px;color:var(--text-muted);">${subDetail}</div>`;
   } else {
@@ -19602,7 +20117,7 @@ function renderEarActiveHtml() {
     fretCardHtml = `
       <div class="et-fret-card">
         <div style="display:flex;justify-content:space-between;align-items:center;">
-          <span style="font-size:13px;font-weight:800;">🎸 Pozycja na gryfie</span>
+          <span style="font-size:13px;font-weight:800;">${uiIcon('guitar')} Pozycja na gryfie</span>
           <span class="et-badge">${q.answered ? `Pryma: ${earFormatMidi(q.rootMidi)}` : 'Ukryte do odpowiedzi'}</span>
         </div>
         <div class="et-fret-wrap">
@@ -19711,7 +20226,7 @@ function renderEarActiveHtml() {
           <div class="et-sound-orb ${badgeCls}" title="Kliknij, aby powtórzyć dźwięk"
                onclick="replayCurrentEarQuestion()">${badgeText}</div>
           ${verdictHtml}
-          ${q.answered && state.earShowSongHints && q.hint ? `<div style="font-size:12px;color:var(--accent);">🎵 Skojarzenie: ${q.hint}</div>` : ''}
+          ${q.answered && state.earShowSongHints && q.hint ? `<div style="font-size:12px;color:var(--accent);">${uiIcon('music')} Skojarzenie: ${q.hint}</div>` : ''}
           ${q.answered ? `<div id="earAuditionStatus" style="font-size:11.5px;color:var(--text-muted);">${q.auditionLabel || 'Wskazówka: kliknij dowolną opcję poniżej, aby porównać jej brzmienie od tej samej toniki.'}</div>` : ''}
           <div style="display:flex;gap:10px;flex-wrap:wrap;justify-content:center;margin-top:4px;">
             <button class="chip-btn" style="padding:9px 18px;" onclick="replayCurrentEarQuestion()">
@@ -19782,7 +20297,7 @@ function renderEarSummaryHtml() {
     <div class="et-shell">
       <div class="et-summary-hero">
         <div>
-          <div style="font-size:12px;color:var(--accent);font-weight:800;margin-bottom:4px;">${curModeMeta.icon} ${curModeMeta.label.toUpperCase()} · PODSUMOWANIE SESJI</div>
+          <div style="font-size:12px;color:var(--accent);font-weight:800;margin-bottom:4px;">${uiIcon(curModeMeta.icon)} ${curModeMeta.label.toUpperCase()} · PODSUMOWANIE SESJI</div>
           <h2 style="font-size:24px;font-weight:800;margin:0 0 4px;">${headline}</h2>
           <div style="font-size:13px;color:var(--text-muted);">${state.earRandomRollInfo || `Strój: ${getEarTuningSummary()}`}</div>
         </div>
@@ -19833,7 +20348,7 @@ function renderEarSummaryHtml() {
                   <div style="font-family:monospace;font-weight:700;">${item.correct}/${item.total} (${pct}%)</div>
                   <div style="font-size:11.5px;color:var(--text-muted);">${avgCol}</div>
                   <button type="button" class="et-tile-play" title="Odsłuchaj w studiu"
-                          onclick="previewEarConfigItem('${previewKind}','${item.key}',event)">🔊</button>
+                          onclick="previewEarConfigItem('${previewKind}','${item.key}',event)">${uiIcon('volume')}</button>
                 </div>`;
             }).join('')}
           </div>
@@ -19845,11 +20360,11 @@ function renderEarSummaryHtml() {
           <button class="action-btn" style="padding:11px 20px;" onclick="startEarTrainingSession()">↻ Powtórz tę sesję</button>
           ${weakCount > 0 && !isRhythm && !isDictation ? `
             <button class="chip-btn" style="padding:11px 18px;border-color:var(--accent);color:var(--accent);font-weight:700;"
-                    onclick="startEarWeakItemsSession()">🎯 Ćwicz ${weakCount} słabsze pozycje</button>
+                    onclick="startEarWeakItemsSession()">${uiIcon('target')} Ćwicz ${weakCount} słabsze pozycje</button>
           ` : ''}
-          <button class="chip-btn" style="padding:11px 16px;" onclick="startEarRandomSession()">🎲 Nowe losowe ćwiczenie</button>
+          <button class="chip-btn" style="padding:11px 16px;" onclick="startEarRandomSession()">${uiIcon('dice')} Nowe losowe ćwiczenie</button>
         </div>
-        <button class="chip-btn" style="padding:11px 18px;" onclick="exitEarActiveSession()">⚙ Wróć do konfiguracji</button>
+        <button class="chip-btn" style="padding:11px 18px;" onclick="exitEarActiveSession()">${uiIcon('settings')} Wróć do konfiguracji</button>
       </div>
     </div>`;
 }
@@ -19937,7 +20452,7 @@ function buildMidiKeyboardUI() {
   const syncBtn = document.getElementById('midiSyncGuitarBtn');
   if (syncBtn) {
     syncBtn.classList.toggle('active', !!state.syncGuitarToKeyboard);
-    syncBtn.textContent = `🔄 Synchronizuj z gitarą: ${state.syncGuitarToKeyboard ? 'Wł.' : 'Wył.'}`;
+    syncBtn.innerHTML = `${uiIcon('refresh')} Synchronizuj z gitarą: ${state.syncGuitarToKeyboard ? 'Wł.' : 'Wył.'}`;
   }
   const container = document.getElementById('midiKeysContainer');
   const labels = ['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'];
@@ -20906,7 +21421,7 @@ function buildScaleRibbonPlayerHtml(stepIdx) {
       </div>
     </div>
     <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;font-size:11.5px;color:var(--text-muted);padding:0 4px;">
-      <span>${t('🎯 Na gryfie poniżej widzisz tylko aktualny zadeklarowany kształt — trafione przez mikrofon nuty zmieniają kolor na zielony.', '🎯 Only the active declared shape is shown below — detected notes turn green.')}</span>
+      <span>${t('' + uiIcon('target') + ' Na gryfie poniżej widzisz tylko aktualny zadeklarowany kształt — trafione przez mikrofon nuty zmieniają kolor na zielony.', '' + uiIcon('target') + ' Only the active declared shape is shown below — detected notes turn green.')}</span>
       <span style="display:flex;gap:12px;align-items:center;">
         <span><b style="color:#22c55e;">●</b> ${t('Zaliczone', 'Hit')}</span>
         <span><b style="color:#f39237;">◉</b> ${t('Zagraj teraz', 'Play now')}</span>
@@ -21104,9 +21619,7 @@ async function launchHarmonicExercise(exId, mode) {
   state.exercisePlayerView = 'tab';
   state.mainView = 'practice';
   state.subtab = 'exercise';
-  document.querySelectorAll('#practiceSubtabs .subtab-btn').forEach(b => {
-    b.classList.toggle('active', b.getAttribute('data-subtab') === 'exercise');
-  });
+  syncNavigationChrome();
   if (mode === 'edit') {
     state.exerciseSubView = 'composer';
     state.exercisePlayerActive = false;
@@ -21808,9 +22321,7 @@ async function launchScalePractice(mode, viewMode) {
   state.mainView = 'practice';
   state.subtab = 'exercise';
   state.exerciseSubView = 'composer';
-  document.querySelectorAll('#practiceSubtabs .subtab-btn').forEach(b => {
-    b.classList.toggle('active', b.getAttribute('data-subtab') === 'exercise');
-  });
+  syncNavigationChrome();
   if (mode === 'edit' || mode === 'edit_append') {
     state.exercisePlayerActive = false;
     await renderAll();
@@ -22021,13 +22532,13 @@ function toggleMidiFocus() {
   const btn = document.getElementById('midiFocusBtn');
   if (state.midiFocused) {
     btn.classList.add('active');
-    btn.textContent = '🎹 Klawisze';
+    btn.innerHTML = `${uiIcon('keys')} Klawisze`;
   } else {
     stopAllSustainedVoices();
     state.activeMidiNotes.clear();
     document.querySelectorAll('.piano-key.active').forEach(el => el.classList.remove('active'));
     btn.classList.remove('active');
-    btn.textContent = '🎹 Klawisze (wył.)';
+    btn.innerHTML = `${uiIcon('keys')} Klawisze (wył.)`;
   }
 }
 
@@ -22531,24 +23042,24 @@ function buildLocalTabLibraryBarHtml() {
   return `<div style="display:flex;flex-direction:column;gap:6px;padding:8px 11px;background:var(--bg-card);border:1px solid var(--border);border-radius:10px;">
     ${state.tabToastMsg ? `<div style="font-size:11.5px;font-weight:700;color:#86efac;background:rgba(34,197,94,0.12);border:1px solid rgba(34,197,94,0.4);border-radius:6px;padding:4px 9px;">${escapeHtmlText(state.tabToastMsg)}</div>` : ''}
     <div style="display:flex;align-items:center;flex-wrap:wrap;gap:6px;">
-      <span style="font-size:10.5px;font-weight:800;color:var(--text-muted);text-transform:uppercase;letter-spacing:0.4px;">📚 Moje i wczytane TAB-y (${savedTabs.length})</span>
+      <span style="font-size:10.5px;font-weight:800;color:var(--text-muted);text-transform:uppercase;letter-spacing:0.4px;">${uiIcon('book')} Moje i wczytane TAB-y (${savedTabs.length})</span>
       <div style="display:flex;align-items:center;flex-wrap:wrap;gap:5px;margin-left:auto;">
         <input id="tabSaveNameInput" type="text" value="${escapeHtmlText(curTitleVal)}" placeholder="Nazwa ćwiczenia / TAB..." style="width:180px;padding:4px 8px;font-size:11.5px;background:var(--bg-dark);color:var(--text);border:1px solid var(--border);border-radius:6px;">
-        <button class="chip-btn" style="padding:4px 9px;font-size:11px;border-color:var(--accent);color:var(--accent);" onclick="saveTabExerciseLocally()">💾 Zapisz TAB</button>
+        <button class="chip-btn" style="padding:4px 9px;font-size:11px;border-color:var(--accent);color:var(--accent);" onclick="saveTabExerciseLocally()">${uiIcon('save')} Zapisz TAB</button>
       </div>
     </div>
     ${savedTabs.length > 0 ? `<div style="display:flex;align-items:center;flex-wrap:wrap;gap:6px;padding-top:4px;border-top:1px dashed var(--border);">
       ${savedTabs.map((tb, idx) => `
         <div style="display:inline-flex;align-items:center;gap:2px;background:var(--bg-dark);border:1px solid var(--border);border-radius:7px;padding:2px 4px;">
           <button class="chip-btn" style="border:none;background:transparent;padding:2px 6px;font-size:11px;"
-                  onclick="loadSavedTabFromLibrary(${idx})">${tb.source === 'imported' ? '📥 ' : '💾 '}${escapeHtmlText(tb.title || tb.name)}</button>
+                  onclick="loadSavedTabFromLibrary(${idx})">${tb.source === 'imported' ? '[Plik] ' : '[Zapis] '}${escapeHtmlText(tb.title || tb.name)}</button>
           <button class="chip-btn" style="border:none;background:transparent;padding:2px 4px;font-size:10px;color:var(--text-muted);"
-                  onclick="exportSavedTabFromLibrary(${idx})" title="Eksportuj do pliku">📤</button>
+                  onclick="exportSavedTabFromLibrary(${idx})" title="Eksportuj do pliku">${uiIcon('upload')}</button>
           <button class="chip-btn" style="border:none;background:transparent;padding:2px 5px;font-size:10px;color:#f87171;"
                   onclick="deleteSavedTabFromLibrary(${idx})" title="Usuń z lokalnej biblioteki">✕</button>
         </div>
       `).join('')}
-    </div>` : `<div style="font-size:11px;color:var(--text-muted);">Brak zapisanych ćwiczeń TAB. Wpisz nazwę i kliknij „💾 Zapisz TAB” lub wczytaj plik od znajomego.</div>`}
+    </div>` : `<div style="font-size:11px;color:var(--text-muted);">Brak zapisanych ćwiczeń TAB. Wpisz nazwę i kliknij „Zapisz TAB” lub wczytaj plik od znajomego.</div>`}
   </div>`;
 }
 

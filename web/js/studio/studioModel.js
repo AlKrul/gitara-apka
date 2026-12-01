@@ -1,5 +1,5 @@
 /**
- * Model danych 🎼 Studio TAB:
+ * Model danych Studio TAB:
  *  - Struktura StudioSong (Tracks -> Measures -> Beats -> TabNotes)
  *  - Walidacja metrum, przeliczanie wartości rytmicznych (1/1 .. 1/64, kropki, tuplety)
  *  - Rozwijanie repetycji i volt, spójne nazewnictwo A–G (bez H)
@@ -82,7 +82,7 @@ export const TRACK_ROLE_PRESETS = Object.freeze({
     midiChannel: 0,
     midiProgram: 30,
     isPercussion: false,
-    color: '#f39237'
+    color: '#dc4c3e'
   },
   guitar2: {
     role: 'guitar2',
@@ -96,7 +96,7 @@ export const TRACK_ROLE_PRESETS = Object.freeze({
     midiChannel: 1,
     midiProgram: 29,
     isPercussion: false,
-    color: '#38bdf8'
+    color: '#e06c3a'
   },
   bass: {
     role: 'bass',
@@ -110,7 +110,7 @@ export const TRACK_ROLE_PRESETS = Object.freeze({
     midiChannel: 2,
     midiProgram: 33,
     isPercussion: false,
-    color: '#a855f7'
+    color: '#eab308'
   },
   keys: {
     role: 'keys',
@@ -124,7 +124,7 @@ export const TRACK_ROLE_PRESETS = Object.freeze({
     midiChannel: 3,
     midiProgram: 4,
     isPercussion: false,
-    color: '#22c55e'
+    color: '#65a30d'
   },
   drums: {
     role: 'drums',
@@ -140,7 +140,7 @@ export const TRACK_ROLE_PRESETS = Object.freeze({
     isPercussion: true,
     drumAutoFill: 4,
     drumCrashOnOne: true,
-    color: '#eab308'
+    color: '#38bdf8'
   }
 });
 
@@ -540,7 +540,9 @@ export function createTrackPreset(role = 'guitar1', measureCount = 4, numerator 
     drumCrashOnOne: base.drumCrashOnOne !== undefined ? Boolean(base.drumCrashOnOne) : false,
     muted: false,
     solo: false,
+    visible: true,
     volume: 0.85,
+    pan: 0,
     color: base.color,
     measures
   };
@@ -976,7 +978,9 @@ export function deserializeStudioSong(rawInput) {
       drumCrashOnOne: tr.drumCrashOnOne !== undefined ? Boolean(tr.drumCrashOnOne) : isDrum,
       muted: Boolean(tr.muted),
       solo: Boolean(tr.solo),
+      visible: tr.visible !== false,
       volume: Number.isFinite(Number(tr.volume)) ? Math.max(0, Math.min(1, Number(tr.volume))) : 0.85,
+      pan: Number.isFinite(Number(tr.pan)) ? Math.max(-1, Math.min(1, Number(tr.pan))) : 0,
       color: tr.color || preset.color,
       measures
     };

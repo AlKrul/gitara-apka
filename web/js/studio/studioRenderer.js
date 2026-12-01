@@ -1,5 +1,5 @@
 /**
- * Renderer SVG i HTML dla 🎼 Studio TAB:
+ * Renderer SVG i HTML dla Studio TAB:
  *  - renderStudioTabSvg: wielotaktowy TAB (6 str. gitara, 4 str. bas, klawisze, 4-liniowa perkusja)
  *    + opcjonalna pięciolinia (Nuty + TAB), pomarańczowy kursor slotowy, repetycje, volty, sekcje, playhead
  *  - renderStudioFretboardSvg: animowany kolorowy gryf Strefy E (aktywne nuty, przerywane następne,
@@ -31,6 +31,7 @@ import {
   noteToMidi,
   validateMeasureMeter
 } from './studioModel.js';
+import { instrumentIcon, uiIcon } from '../uiIcons.js';
 
 export function escapeHtml(str) {
   return String(str ?? '')
@@ -326,7 +327,12 @@ export function renderStudioTabSvg(song, opts = {}) {
     selectionEnd: opts.selectionEnd ?? null
   });
   const isAllTracks = Boolean(opts.allTracks && tracks.length > 0);
-  const trackIndices = isAllTracks ? tracks.map((_, idx) => idx) : [activeTrackIdx];
+  const visibleTrackIndices = isAllTracks
+    ? tracks.map((tr, idx) => (tr && tr.visible !== false ? idx : -1)).filter(idx => idx >= 0)
+    : [];
+  const trackIndices = isAllTracks
+    ? (visibleTrackIndices.length > 0 ? visibleTrackIndices : [activeTrackIdx])
+    : [activeTrackIdx];
 
   const laneModeFor = (tr) => {
     const isDrum = tr.instrumentType === 'drums' || Boolean(tr.isPercussion);
@@ -593,7 +599,7 @@ export function renderStudioTabSvg(song, opts = {}) {
               if (h.kind === 'kick') { rowIdx = 3; sym = '■'; col = '#f39237'; }
               else if (h.kind === 'tom_low' || h.kind === 'tom_high') { rowIdx = 2; sym = '◎'; col = '#a855f7'; }
               else if (h.kind === 'snare') { rowIdx = 1; sym = '●'; col = '#22c55e'; }
-              else if (h.kind === 'crash') { rowIdx = 0; sym = '✳'; col = '#eab308'; }
+              else if (h.kind === 'crash') { rowIdx = 0; sym = '⊕'; col = '#eab308'; }
               const py = tabTopY + rowIdx * lm.tabLineGap;
               svgParts.push(`<text x="${sx.toFixed(1)}" y="${(py + 4).toFixed(1)}" fill="${col}" font-size="12" font-weight="900" text-anchor="middle" pointer-events="none">${sym}</text>`);
             }
@@ -1066,7 +1072,7 @@ export function renderStudioFretboardSvg(track, opts = {}) {
       }).join('');
 
       return `<div class="studio-drum-seq-row">
-        <button type="button" class="${padCls}" data-action="drum-pad" data-drum-hit="${lane.normal}" data-tip-name="${escapeHtml(lane.label)}" data-tip-desc="Kliknij, aby odsłuchać brzmienie instrumentu (${escapeHtml(lane.label)}).">${lane.icon} ${escapeHtml(lane.label)}</button>
+        <button type="button" class="${padCls}" data-action="drum-pad" data-drum-hit="${lane.normal}" data-tip-name="${escapeHtml(lane.label)}" data-tip-desc="Kliknij, aby odsłuchać brzmienie instrumentu (${escapeHtml(lane.label)}).">${uiIcon(lane.icon)} ${escapeHtml(lane.label)}</button>
         <div class="studio-drum-seq-steps" style="grid-template-columns:repeat(${totalSteps}, minmax(0, 1fr));">${cells}</div>
       </div>`;
     }).join('');
@@ -1078,7 +1084,7 @@ export function renderStudioFretboardSvg(track, opts = {}) {
       const tipDesc = isAuditionMode
         ? `${b.desc} Tryb Odsłuch: kliknięcie odtwarza 1 takt próbki bez zmiany taktu ${mIdx + 1}.`
         : `${b.desc} Tryb Wpisuj: kliknięcie wpisuje klocek do taktu ${mIdx + 1} i odtwarza próbkę.`;
-      return `<button type="button" class="${cls}" data-action="drum-preset-chip" data-block-id="${escapeHtml(b.id)}" data-tip-name="Klocek: ${escapeHtml(b.name)}" data-tip-desc="${escapeHtml(tipDesc)}">${isAuditioningBlock ? '🔊 ' : ''}${escapeHtml(b.name)}</button>`;
+      return `<button type="button" class="${cls}" data-action="drum-preset-chip" data-block-id="${escapeHtml(b.id)}" data-tip-name="Klocek: ${escapeHtml(b.name)}" data-tip-desc="${escapeHtml(tipDesc)}">${isAuditioningBlock ? `${uiIcon('volume')} ` : ''}${escapeHtml(b.name)}</button>`;
     }).join('');
 
     return `<div class="studio-drum-seq">
@@ -1097,12 +1103,12 @@ export function renderStudioFretboardSvg(track, opts = {}) {
             <button type="button" class="${spb === 2 ? 'active' : ''}" data-action="drum-seq-res" data-spb="2">1/8 (${num * 2})</button>
             <button type="button" class="${spb === 4 ? 'active' : ''}" data-action="drum-seq-res" data-spb="4">1/16 (${num * 4})</button>
           </div>
-          <button type="button" class="studio-btn sm" data-action="drum-seq-copy-all" data-tip-name="Zastosuj na wszystkie takty" data-tip-desc="Kopiuje ułożoną siatkę perkusji z taktu ${mIdx + 1} do wszystkich taktów o tym samym metrum.">📋 Na wszystkie</button>
+          <button type="button" class="studio-btn sm" data-action="drum-seq-copy-all" data-tip-name="Zastosuj na wszystkie takty" data-tip-desc="Kopiuje ułożoną siatkę perkusji z taktu ${mIdx + 1} do wszystkich taktów o tym samym metrum.">${uiIcon('copy')} Na wszystkie</button>
           ${m.customDrumGrid ? `<button type="button" class="studio-btn sm" data-action="drum-seq-reset" data-tip-name="Przywróć automatyczny klocek" data-tip-desc="Usuwa ręczne modyfikacje i wraca do czystego presetu z Auto-Fill.">↺ Resetuj</button>` : ''}
         </div>
       </div>
       <div class="studio-drum-blocks-bar">
-        <span class="studio-drum-blocks-label">${isAuditionMode ? '🔊 Odsłuch klocka:' : '✏️ Wpisz klocek:'}</span>
+        <span class="studio-drum-blocks-label">${isAuditionMode ? `${uiIcon('volume')} Odsłuch klocka:` : `${uiIcon('edit')} Wpisz klocek:`}</span>
         ${blockChipsHtml}
       </div>
       <div class="studio-drum-seq-head">
@@ -1118,7 +1124,7 @@ export function renderStudioFretboardSvg(track, opts = {}) {
     const nextLabels = nextNotes.map(n => midiToNoteWithOctave(n.midi, accMode));
     return `<div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;padding:10px 12px;">
       <div>
-        <div style="font-size:12px;font-weight:800;color:var(--text);">🎹 Klawisze / Synth — zsynchronizowane z dolną klawiaturą MIDI</div>
+        <div style="font-size:12px;font-weight:800;color:var(--text);display:flex;align-items:center;gap:6px;">${uiIcon('keys')} Klawisze / Synth — zsynchronizowane z dolną klawiaturą MIDI</div>
         <div style="font-size:11.5px;color:var(--text-muted);">Graj na klawiaturze poniżej lub QWERTY — podświetlenie działa automatycznie.</div>
       </div>
       <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
@@ -1424,7 +1430,7 @@ export function renderStudioFretboardSvg(track, opts = {}) {
 }
 
 /**
- * Renderuje dolną matrycę aranżacji Ścieżki × Takty (Strefa D — Mini-DAW).
+ * Renderuje dolny widok globalny podglądu taktów i miksera ścieżek (Guitar Pro Global View — Strefa D).
  */
 export function renderArrangerMatrixHtml(song, opts = {}) {
   const tracks = song?.tracks || [];
@@ -1438,16 +1444,19 @@ export function renderArrangerMatrixHtml(song, opts = {}) {
   const selA = hasSel ? Math.min(Number(opts.selectionStart), Number(opts.selectionEnd ?? opts.selectionStart)) : -1;
   const selB = hasSel ? Math.max(Number(opts.selectionStart), Number(opts.selectionEnd ?? opts.selectionStart)) : -1;
   const numMeasures = Math.max(1, getMasterMeasureCount(song));
+  const masterVol = Number.isFinite(Number(opts.masterVolume)) ? Math.max(0, Math.min(1, Number(opts.masterVolume))) : 1.0;
+  const scoreAllTracks = Boolean(opts.scoreAllTracks);
 
   let headerCols = '';
   for (let m = 0; m < numMeasures; m++) {
-    const sec = tracks[0]?.measures?.[m]?.sectionMarker || '';
     const isPlayingCol = playMeasureIdx === m;
     const inLoop = loopEnabled && m >= loopStart && m <= loopEnd;
     const inSel = hasSel && m >= selA && m <= selB;
-    headerCols += `<th class="studio-bar-col-head ${isPlayingCol ? 'playing' : ''} ${inLoop ? 'in-loop' : ''} ${inSel ? 'selected-range' : ''}" data-action="select-bar" data-measure="${m}" title="Kliknij = skocz · Shift+Klik = zaznacz zakres taktów">
-      <div>${m + 1}</div>
-      ${sec ? `<div style="font-size:9px;color:var(--accent);">${escapeHtml(sec)}</div>` : ''}
+    const isCursorCol = cursorMeasureIdx === m;
+    const sec = tracks[0]?.measures?.[m]?.sectionMarker || '';
+    const barNumText = String(m + 1);
+    headerCols += `<th class="studio-bar-col-head studio-gp-bar-head ${isPlayingCol ? 'playing' : ''} ${isCursorCol ? 'cursor-col' : ''} ${inLoop ? 'in-loop' : ''} ${inSel ? 'selected-range' : ''}" data-action="select-bar" data-measure="${m}" title="Takt ${m + 1}${sec ? ` · ${escapeHtml(sec)}` : ''} · Kliknij = skocz · Shift+Klik = zaznacz zakres">
+      <span>${barNumText}</span>
     </th>`;
   }
 
@@ -1456,64 +1465,129 @@ export function renderArrangerMatrixHtml(song, opts = {}) {
     const isActive = tIdx === activeTrackIdx;
     const isDrum = tr.instrumentType === 'drums' || Boolean(tr.isPercussion);
     const isKeys = tr.instrumentType === 'keys';
-    const metaBadge = isDrum
-      ? 'Perkusja · GM Ch.10'
-      : (isKeys ? `Klawisze · ${tr.tonePreset || 'rhodes'}` : `${tr.openStringMidis?.length || tr.stringCount || 6} str. · ${tr.tonePreset || 'clean'}`);
+    const isVisible = tr.visible !== false;
+    const trColor = tr.color || '#dc4c3e';
 
     let cellsHtml = '';
     for (let m = 0; m < numMeasures; m++) {
       const meas = tr.measures?.[m];
       const isCursorCell = isActive && cursorMeasureIdx === m;
       const isPlayCell = playMeasureIdx === m;
+      const inSel = hasSel && m >= selA && m <= selB;
+      const inLoop = loopEnabled && m >= loopStart && m <= loopEnd;
+      let hasContent = false;
+      let tipInfo = `Takt ${m + 1}`;
       if (isDrum) {
         const blockId = meas?.drumBlockId || 'rock_8th';
-        const autoFillN = Number(tr.drumAutoFill) || 0;
-        const isFill = autoFillN > 0 && ((m + 1) % autoFillN === 0);
-        const options = DRUM_BLOCKS.map(b =>
-          `<option value="${escapeHtml(b.id)}" ${b.id === blockId ? 'selected' : ''}>${escapeHtml(b.name)}</option>`
-        ).join('');
-        cellsHtml += `<td class="studio-matrix-cell">
-          <select class="studio-drum-select" data-action="drum-block" data-track="${tIdx}" data-measure="${m}" title="Klocek perkusyjny dla taktu ${m + 1}">
-            ${options}
-          </select>
-          ${isFill ? `<div style="font-size:9px;color:var(--accent);font-weight:700;margin-top:2px;">✨ Auto-Fill</div>` : ''}
-        </td>`;
+        const hasCustomGrid = Boolean(meas?.customDrumGrid);
+        hasContent = Boolean(meas && (meas.drumBlockId || hasCustomGrid));
+        const bObj = getDrumBlockById(blockId);
+        tipInfo = `Takt ${m + 1} · ${bObj ? bObj.name : blockId}`;
       } else {
         const beats = meas?.beats || [];
         const noteCount = beats.reduce((acc, b) => acc + (!b.isRest ? (b.notes?.length || 0) : 0), 0);
         const firstSym = beats.find(b => b.chordSymbol)?.chordSymbol || '';
-        const text = noteCount > 0 ? (firstSym || `${noteCount} nut`) : '—';
-        const inSel = hasSel && m >= selA && m <= selB;
-        cellsHtml += `<td class="studio-matrix-cell" data-action="matrix-cell" data-track="${tIdx}" data-measure="${m}">
-          <div class="studio-cell-block ${noteCount > 0 ? 'filled' : ''} ${isCursorCell ? 'cursor-cell' : ''} ${isPlayCell ? 'playing-cell' : ''} ${inSel ? 'selected-range' : ''}">
-            ${escapeHtml(text)}
-          </div>
-        </td>`;
+        hasContent = noteCount > 0;
+        tipInfo = hasContent ? `Takt ${m + 1} · ${firstSym || `${noteCount} nut`}` : `Takt ${m + 1} (pusty)`;
       }
+      cellsHtml += `<td class="studio-matrix-cell studio-gp-bar-cell" data-action="matrix-cell" data-track="${tIdx}" data-measure="${m}">
+        <div class="studio-cell-block studio-gp-bar-block ${hasContent ? 'filled' : 'empty'} ${isCursorCell ? 'cursor-cell' : ''} ${isPlayCell ? 'playing-cell' : ''} ${inLoop ? 'in-loop' : ''} ${inSel ? 'selected-range' : ''}"
+             style="--track-color:${escapeHtml(trColor)};"
+             title="${escapeHtml(tr.name)} · ${escapeHtml(tipInfo)}">
+          ${isCursorCell ? '<span class="studio-gp-cursor-dot"></span>' : ''}
+        </div>
+      </td>`;
     }
 
+    const activeDrumMeas = tr.measures?.[cursorMeasureIdx] || tr.measures?.[0];
+    const activeDrumBlockId = activeDrumMeas?.drumBlockId || 'rock_8th';
+    const drumOptions = isDrum
+      ? DRUM_BLOCKS.map(b =>
+          `<option value="${escapeHtml(b.id)}" ${b.id === activeDrumBlockId ? 'selected' : ''}>${escapeHtml(b.name)}</option>`
+        ).join('')
+      : '';
+
+    const subTitleMeta = isDrum
+      ? `<select class="studio-drum-select studio-gp-drum-inline" data-action="drum-block" data-track="${tIdx}" data-measure="${cursorMeasureIdx}" title="Klocek perkusyjny aktywnego taktu">${drumOptions}</select>`
+      : '';
+
     rowsHtml += `<tr class="studio-matrix-track-row ${isActive ? 'active-track' : ''}">
-      <td class="studio-matrix-sticky">
-        <div class="studio-track-ctrl">
-          <button type="button" class="studio-track-name-btn" data-action="select-track" data-track="${tIdx}">
-            <span class="studio-track-dot" style="background:${escapeHtml(tr.color || '#f39237')};"></span>
-            <span>${escapeHtml(tr.name)}</span>
-          </button>
-          <div style="display:flex;align-items:center;gap:4px;">
-            <button type="button" class="studio-sm-btn solo ${tr.solo ? 'on' : ''}" data-action="toggle-solo" data-track="${tIdx}" title="Solo (S)">S</button>
-            <button type="button" class="studio-sm-btn mute ${tr.muted ? 'on' : ''}" data-action="toggle-mute" data-track="${tIdx}" title="Wycisz (M)">M</button>
-            ${tracks.length > 1 ? `<button type="button" class="studio-sm-btn" data-action="remove-track" data-track="${tIdx}" title="Usuń ścieżkę">✕</button>` : ''}
+      <td class="studio-matrix-sticky studio-gp-mixer-cell">
+        <div class="studio-gp-mixer-grid">
+          <div class="studio-gp-track-id">
+            <span class="studio-gp-inst-badge ${isActive ? 'active' : ''}" style="color:${escapeHtml(trColor)};">${instrumentIcon(isDrum ? 'drums' : (isKeys ? 'keys' : tr.instrumentType), { size: 13 })}</span>
+            <button type="button" class="studio-track-name-btn studio-gp-name-btn ${isActive ? 'active' : ''}" data-action="select-track" data-track="${tIdx}" title="${escapeHtml(tr.name)} (${escapeHtml(tr.tonePreset || 'clean')})">
+              ${isActive ? '<span class="studio-gp-active-dot" title="Aktywna ścieżka"></span>' : ''}
+              <span class="studio-gp-num">${tIdx + 1}.</span>
+              <span class="studio-gp-name-text">${escapeHtml(tr.name)}</span>
+            </button>
+            ${subTitleMeta}
           </div>
-        </div>
-        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:4px;">
-          <span style="font-size:10.5px;color:var(--text-muted);">${escapeHtml(metaBadge)}</span>
-          <input type="range" min="0" max="100" step="5" value="${Math.round((tr.volume ?? 0.85) * 100)}"
-                 data-action="track-volume" data-track="${tIdx}" style="width:72px;" title="Głośność ścieżki">
+          <button type="button" class="studio-sm-btn vis ${isVisible ? 'on' : ''}" data-action="toggle-track-visible" data-track="${tIdx}" title="${isVisible ? 'Ukryj ścieżkę w widoku wielościeżkowym' : 'Pokaż ścieżkę w widoku wielościeżkowym'}">${uiIcon(isVisible ? 'eye' : 'eye-off', { size: 12 })}</button>
+          <button type="button" class="studio-sm-btn mute ${tr.muted ? 'on' : ''}" data-action="toggle-mute" data-track="${tIdx}" title="Wycisz (M)">${uiIcon('volume-mute', { size: 12 })}</button>
+          <button type="button" class="studio-sm-btn solo ${tr.solo ? 'on' : ''}" data-action="toggle-solo" data-track="${tIdx}" title="Solo (S)">${uiIcon('headphones', { size: 12 })}</button>
+          <input type="range" class="studio-gp-slider vol" min="0" max="100" step="5" value="${Math.round((tr.volume ?? 0.85) * 100)}"
+                 data-action="track-volume" data-track="${tIdx}" title="Głośność (${Math.round((tr.volume ?? 0.85) * 100)}%)">
+          <input type="range" class="studio-gp-slider pan" min="-100" max="100" step="10" value="${Math.round((tr.pan ?? 0) * 100)}"
+                 data-action="track-pan" data-track="${tIdx}" title="Panorama (${Math.round((tr.pan ?? 0) * 100) === 0 ? 'Środek' : (tr.pan < 0 ? `L ${Math.abs(Math.round(tr.pan * 100))}%` : `R ${Math.round(tr.pan * 100)}%`)})">
+          ${tracks.length > 1
+            ? `<button type="button" class="studio-sm-btn remove" data-action="remove-track" data-track="${tIdx}" title="Usuń ścieżkę">✕</button>`
+            : '<span class="studio-gp-remove-spacer"></span>'}
         </div>
       </td>
       ${cellsHtml}
+      <td class="studio-gp-filler"></td>
     </tr>`;
   });
+
+  // Dolny wiersz: Główny (Master Volume) + znaczniki sekcji łączone spanem aż do kolejnej sekcji (jak GP8)
+  const sectionStarts = [];
+  for (let m = 0; m < numMeasures; m++) {
+    const sec = String(tracks[0]?.measures?.[m]?.sectionMarker || '').trim();
+    if (sec) sectionStarts.push({ m, sec });
+  }
+
+  let sectionCellsHtml = '';
+  if (sectionStarts.length === 0) {
+    sectionCellsHtml = `<td colspan="${numMeasures + 1}" class="studio-gp-section-cell empty"></td>`;
+  } else {
+    if (sectionStarts[0].m > 0) {
+      sectionCellsHtml += `<td colspan="${sectionStarts[0].m}" class="studio-gp-section-cell empty"></td>`;
+    }
+    for (let i = 0; i < sectionStarts.length; i++) {
+      const startM = sectionStarts[i].m;
+      const sec = sectionStarts[i].sec;
+      const endM = (i + 1 < sectionStarts.length) ? sectionStarts[i + 1].m : numMeasures;
+      const isLast = (i + 1 === sectionStarts.length);
+      const colSpan = (endM - startM) + (isLast ? 1 : 0);
+      const isPlayingSec = playMeasureIdx >= startM && playMeasureIdx < endM;
+      const barRangeLbl = (endM - 1 > startM) ? `T.${startM + 1}–${endM}` : `T.${startM + 1}`;
+      sectionCellsHtml += `<td colspan="${colSpan}" class="studio-gp-section-cell has-section ${isPlayingSec ? 'playing' : ''}${isLast ? ' is-last' : ''}">
+        <button type="button" class="studio-gp-section-tag" data-action="select-bar" data-measure="${startM}" title="${escapeHtml(sec)} (${barRangeLbl})">
+          ${uiIcon('bookmark', { size: 10 })}<span class="studio-gp-section-text">${escapeHtml(sec)}</span>
+        </button>
+      </td>`;
+    }
+  }
+
+  const masterRowHtml = `<tr class="studio-gp-master-row">
+    <td class="studio-matrix-sticky studio-gp-master-sticky">
+      <div class="studio-gp-mixer-grid master">
+        <div class="studio-gp-master-label">
+          <span>${uiIcon('sliders', { size: 12 })}</span>
+          <strong>Główny</strong>
+        </div>
+        <span></span>
+        <span></span>
+        <span></span>
+        <input type="range" class="studio-gp-slider master-vol" min="0" max="100" step="5" value="${Math.round(masterVol * 100)}"
+               data-action="master-volume" title="Głośność główna (Master: ${Math.round(masterVol * 100)}%)">
+        <span class="studio-gp-master-pct">${Math.round(masterVol * 100)}%</span>
+        <span></span>
+      </div>
+    </td>
+    ${sectionCellsHtml}
+  </tr>`;
 
   // Przyciski dokładania brakujących ról zespołu (max 5 ścieżek)
   const existingRoles = new Set(tracks.map(t => t.role));
@@ -1522,27 +1596,53 @@ export function renderArrangerMatrixHtml(song, opts = {}) {
     .map(p => `<button type="button" class="studio-btn sm" data-action="add-track" data-role="${escapeHtml(p.role)}" ${tracks.length >= MAX_STUDIO_TRACKS ? 'disabled' : ''}>+ ${escapeHtml(p.name.split(' (')[0])}</button>`)
     .join('');
 
+  const activeTrack = tracks[activeTrackIdx];
+  const barColDefs = Array.from({ length: numMeasures }, () => '<col class="studio-gp-col-bar">').join('');
+
   return `<div class="studio-arranger-head">
     <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-      <span class="section-label" style="margin:0;">MATRYCA ARANŻACJI (ŚCIEŻKI × TAKTY)</span>
-      <span style="font-size:11px;color:var(--text-muted);">${tracks.length}/${MAX_STUDIO_TRACKS} ścieżek · ${numMeasures} taktów</span>
+      <span class="studio-gp-active-pill">
+        <span class="studio-track-dot" style="background:${escapeHtml(activeTrack?.color || '#dc4c3e')};"></span>
+        <span>Aktywna: <strong>${escapeHtml(activeTrack?.name || '')}</strong></span>
+      </span>
+      ${scoreAllTracks ? '<span class="studio-pill-badge" style="padding:2px 7px;font-size:10.5px;">Widok: Wszystkie</span>' : ''}
     </div>
     <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
       ${addButtons}
-      ${tracks.length < MAX_STUDIO_TRACKS ? `<button type="button" class="studio-btn sm" data-action="duplicate-track">📋 Powiel ścieżkę</button>` : ''}
+      ${tracks.length < MAX_STUDIO_TRACKS ? `<button type="button" class="studio-btn sm" data-action="duplicate-track">${uiIcon('copy')} Powiel</button>` : ''}
+      <button type="button" class="studio-btn sm ${scoreAllTracks ? 'active' : ''}" data-action="toggle-all-tracks-score" title="Wyświetl widoczne ścieżki jedna pod drugą w partyturze">${uiIcon('users')} Wszystkie</button>
       <button type="button" class="studio-btn sm" data-action="add-measure">+ Takt</button>
-      ${numMeasures > 1 ? `<button type="button" class="studio-btn sm danger" data-action="remove-measure">− Usuń bieżący takt</button>` : ''}
+      ${numMeasures > 1 ? `<button type="button" class="studio-btn sm danger" data-action="remove-measure">− Usuń takt</button>` : ''}
     </div>
   </div>
-  <div class="studio-matrix-scroll">
-    <table class="studio-matrix-table">
+  <div class="studio-matrix-scroll studio-gp-scroll">
+    <table class="studio-matrix-table studio-gp-matrix">
+      <colgroup>
+        <col class="studio-gp-col-mixer">
+        ${barColDefs}
+        <col class="studio-gp-col-filler">
+      </colgroup>
       <thead>
         <tr>
-          <th class="studio-matrix-sticky" style="text-align:left;padding:6px 8px;color:var(--text-muted);font-size:11px;">ŚCIEŻKI ZESPOŁU</th>
+          <th class="studio-matrix-sticky studio-gp-mixer-head">
+            <div class="studio-gp-mixer-grid head">
+              <span>Ścieżki</span>
+              <span title="Widoczność w partyturze">${uiIcon('eye', { size: 12 })}</span>
+              <span title="Wyciszenie (Mute)">${uiIcon('volume-mute', { size: 12 })}</span>
+              <span title="Solo">${uiIcon('headphones', { size: 12 })}</span>
+              <span title="Głośność ścieżki">Gł.</span>
+              <span title="Panorama L/R">Pan.</span>
+              <span></span>
+            </div>
+          </th>
           ${headerCols}
+          <th class="studio-gp-filler"></th>
         </tr>
       </thead>
-      <tbody>${rowsHtml}</tbody>
+      <tbody>
+        ${rowsHtml}
+        ${masterRowHtml}
+      </tbody>
     </table>
   </div>`;
 }

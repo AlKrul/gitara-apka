@@ -1,7 +1,7 @@
 /**
- * Kontroler wejść i skrótów klawiaturowych dla 🎼 Studio TAB (Faza 2):
+ * Kontroler wejść i skrótów klawiaturowych dla Studio TAB:
  *  - Bufor dwucyfrowego wpisywania progów 0–24 w oknie 450 ms
- *  - Pełna mapa skrótów z docs/PLAN_STUDIO_TAB.md (Sekcja 5)
+ *  - Pełna mapa skrótów klawiaturowych Studio TAB
  *  - Obsługa kliknięć gryfu (edycja / odsłuch), dolnej klawiatury #midiFooter oraz palety Strefy B
  */
 import {

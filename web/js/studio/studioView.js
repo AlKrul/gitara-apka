@@ -1,5 +1,5 @@
 /**
- * Główny kontroler widoku 🎼 Studio TAB (Faza 1: Kompozytor + Player + Matryca Ścieżki × Takty).
+ * Główny kontroler widoku Studio TAB (Kompozytor + Player + Matryca Ścieżki × Takty).
  * Łączy studioModel.js, studioDrumBlocks.js, studioRenderer.js i studioPlayer.js z hostem aplikacji.
  */
 import {
@@ -73,6 +73,7 @@ import {
   renderStudioFretboardSvg,
   renderStudioTabSvg
 } from './studioRenderer.js';
+import { uiIcon } from '../uiIcons.js';
 
 const SPEED_PRESETS = [25, 50, 75, 90, 100, 125, 150];
 const GUITAR_TONE_OPTIONS = [
@@ -131,7 +132,8 @@ const studioUi = {
   cmdPalette: { open: false, query: '', selectedIdx: 0 },
   rightPanelTab: 'tools',
   metroPanelOpen: false,
-  arrangerOpen: false,
+  arrangerOpen: true,
+  masterVolume: 1.0,
   drumBrushLevel: 2,
   lastMetroBeatCol: -1,
   studioPrefs: { ...DEFAULT_STUDIO_PREFS },
@@ -438,19 +440,19 @@ function syncDrumPreviewUiState(snap) {
   const isMeasPrev = Boolean(snap?.drumPreviewActive && snap.drumPreviewMode === 'measure');
   if (btn) {
     btn.classList.toggle('primary', isMeasPrev);
-    btn.textContent = isMeasPrev ? '⏹ Stop odsłuchu' : `▶ Odsłuchaj perkusję (T.${mIdx + 1})`;
+    btn.innerHTML = isMeasPrev ? `${uiIcon('stop')} Stop odsłuchu` : `${uiIcon('play')} Odsłuchaj perkusję (T.${mIdx + 1})`;
   }
   document.querySelectorAll('.studio-pal-btn[data-action="drum-preview-toggle"]').forEach(palBtn => {
     palBtn.classList.toggle('active', isMeasPrev);
-    palBtn.textContent = isMeasPrev ? '⏹ Stop' : '▶ Takt';
+    palBtn.innerHTML = isMeasPrev ? `${uiIcon('stop')} Stop` : `${uiIcon('play')} Takt`;
   });
   const activeBlockId = (snap?.drumPreviewActive && snap.drumPreviewMode === 'block') ? snap.drumPreviewBlockId : '';
   document.querySelectorAll('.studio-drum-block-chip').forEach(chip => {
     const id = chip.getAttribute('data-block-id') || '';
     const isAud = Boolean(activeBlockId && id === activeBlockId);
     chip.classList.toggle('auditioning', isAud);
-    const baseName = chip.getAttribute('data-tip-name')?.replace(/^Klocek:\s*/, '') || chip.textContent.replace(/^🔊\s*/, '');
-    chip.textContent = isAud ? `🔊 ${baseName}` : baseName;
+    const baseName = chip.getAttribute('data-tip-name')?.replace(/^Klocek:\s*/, '') || chip.textContent.trim();
+    chip.innerHTML = isAud ? `${uiIcon('volume')} ${escapeHtml(baseName)}` : escapeHtml(baseName);
   });
 }
 
@@ -609,7 +611,7 @@ const player = createStudioPlayer({
     studioUi.speedPercent = snap.speedPercent;
     const playBtn = document.getElementById('studioPlayToggleBtn');
     if (playBtn) {
-      playBtn.textContent = (snap.isPlaying && !snap.isPaused) ? '⏸ Pauza' : '▶ Start';
+      playBtn.innerHTML = (snap.isPlaying && !snap.isPaused) ? `${uiIcon('pause')} Pauza` : `${uiIcon('play')} Start`;
     }
     const bpmBadge = document.getElementById('studioEffectiveBpmLabel');
     if (bpmBadge) {
@@ -622,7 +624,7 @@ const player = createStudioPlayer({
     syncDrumPreviewUiState(snap);
   },
   onAutoTempoBump: (ev) => {
-    showToast(`⚡ Auto-Tempo: ${ev.newBpm} BPM (${ev.newSpeedPercent}%)`);
+    showToast(`Auto-Tempo: ${ev.newBpm} BPM (${ev.newSpeedPercent}%)`);
     const slider = document.getElementById('studioSpeedSlider');
     if (slider) slider.value = String(ev.newSpeedPercent);
     document.querySelectorAll('.studio-speed-pill').forEach(btn => {
@@ -649,55 +651,9 @@ function renderInspectorHtml(ctx = {}) {
   ).join('');
 
   const topTabs = `<div class="studio-insp-tabs">
-    <button type="button" class="studio-insp-tab-btn ${studioUi.rightPanelTab !== 'settings' ? 'active' : ''}" data-action="set-right-tab" data-tab="tools" data-tip-name="Panel narzędzi" data-tip-desc="Kafelki rytmu, artykulacji, technik, struktury i schowka.">🎛 Narzędzia</button>
-    <button type="button" class="studio-insp-tab-btn ${studioUi.rightPanelTab === 'settings' ? 'active' : ''}" data-action="set-right-tab" data-tab="settings" data-tip-name="Ustawienia utworu i ścieżki" data-tip-desc="Brzmienie, strój, kapodaster, tonacja, SoundFont2 oraz zapis projektu.">⚙️ Ustawienia</button>
-    <button type="button" class="studio-btn sm" data-action="open-cmdk" data-tip-name="Szybka wyszukiwarka komend" data-tip-desc="Znajdź i uruchom dowolną akcję lub skrót Studia TAB." data-tip-kbd="Ctrl+K">🔍</button>
-  </div>`;
-
-  const tracks = studioUi.song.tracks || [];
-  const numMeasures = Math.max(1, getMasterMeasureCount(studioUi.song));
-  const existingRoles = new Set(tracks.map(t => t.role));
-  const addTrackBtns = Object.values(TRACK_ROLE_PRESETS)
-    .filter(p => !existingRoles.has(p.role))
-    .map(p => `<button type="button" class="studio-btn sm" data-action="add-track" data-role="${escapeHtml(p.role)}" ${tracks.length >= MAX_STUDIO_TRACKS ? 'disabled' : ''}>+ ${escapeHtml(p.name.split(' (')[0])}</button>`)
-    .join('');
-
-  const mixerRows = tracks.map((tr, tIdx) => {
-    const isAct = tIdx === studioUi.activeTrackIdx;
-    const isD = tr.instrumentType === 'drums' || Boolean(tr.isPercussion);
-    const isK = tr.instrumentType === 'keys';
-    const subMeta = isD ? 'Perkusja' : (isK ? 'Klawisze' : `${tr.openStringMidis?.length || tr.stringCount || 6} str.`);
-    return `<div class="studio-insp-mixer-row ${isAct ? 'active' : ''}">
-      <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
-        <button type="button" class="studio-track-name-btn" data-action="select-track" data-track="${tIdx}" style="flex:1;min-width:0;justify-content:flex-start;">
-          <span class="studio-track-dot" style="background:${escapeHtml(tr.color || '#f39237')};"></span>
-          <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtml(tr.name)}</span>
-        </button>
-        <div style="display:flex;align-items:center;gap:3px;flex-shrink:0;">
-          <button type="button" class="studio-sm-btn solo ${tr.solo ? 'on' : ''}" data-action="toggle-solo" data-track="${tIdx}" title="Solo">S</button>
-          <button type="button" class="studio-sm-btn mute ${tr.muted ? 'on' : ''}" data-action="toggle-mute" data-track="${tIdx}" title="Wycisz">M</button>
-          ${tracks.length > 1 ? `<button type="button" class="studio-sm-btn" data-action="remove-track" data-track="${tIdx}" title="Usuń ścieżkę">✕</button>` : ''}
-        </div>
-      </div>
-      <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;margin-top:3px;">
-        <span style="font-size:10px;color:var(--text-muted);">${escapeHtml(subMeta)} · ${escapeHtml(tr.tonePreset || 'clean')}</span>
-        <input type="range" min="0" max="100" step="5" value="${Math.round((tr.volume ?? 0.85) * 100)}"
-               data-action="track-volume" data-track="${tIdx}" style="width:74px;" title="Głośność ścieżki">
-      </div>
-    </div>`;
-  }).join('');
-
-  const teamMixerCard = `<div class="studio-insp-card">
-    <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
-      <div class="section-label" style="margin:0;">ŚCIEŻKI ZESPOŁU</div>
-      <span style="font-size:10.5px;color:var(--text-muted);">${tracks.length}/${MAX_STUDIO_TRACKS} · ${numMeasures} t.</span>
-    </div>
-    <div class="studio-insp-mixer-list">${mixerRows}</div>
-    <div style="display:flex;flex-wrap:wrap;gap:4px;margin-top:2px;">
-      ${addTrackBtns}
-      ${tracks.length < MAX_STUDIO_TRACKS ? `<button type="button" class="studio-btn sm" data-action="duplicate-track">📋 Powiel</button>` : ''}
-      <button type="button" class="studio-btn sm" data-action="add-measure">+ Takt</button>
-    </div>
+    <button type="button" class="studio-insp-tab-btn ${studioUi.rightPanelTab !== 'settings' ? 'active' : ''}" data-action="set-right-tab" data-tab="tools" data-tip-name="Panel narzędzi" data-tip-desc="Kafelki rytmu, artykulacji, technik, struktury i schowka.">${uiIcon('sliders')} Narzędzia</button>
+    <button type="button" class="studio-insp-tab-btn ${studioUi.rightPanelTab === 'settings' ? 'active' : ''}" data-action="set-right-tab" data-tab="settings" data-tip-name="Ustawienia utworu i ścieżki" data-tip-desc="Brzmienie, strój, kapodaster, tonacja, SoundFont2 oraz zapis projektu.">${uiIcon('settings')} Ustawienia</button>
+    <button type="button" class="studio-btn sm" data-action="open-cmdk" data-tip-name="Szybka wyszukiwarka komend" data-tip-desc="Znajdź i uruchom dowolną akcję lub skrót Studia TAB." data-tip-kbd="Ctrl+K">${uiIcon('search')}</button>
   </div>`;
 
   if (studioUi.rightPanelTab !== 'settings') {
@@ -720,7 +676,7 @@ function renderInspectorHtml(ctx = {}) {
       beatSelection: ctx.beatSelection || null,
       includeInlinePrompt: false
     });
-    return `<div class="studio-insp-wrap">${teamMixerCard}${topTabs}${railPalette}</div>`;
+    return `<div class="studio-insp-wrap">${topTabs}${railPalette}</div>`;
   }
 
   let instrumentCard = '';
@@ -775,7 +731,6 @@ function renderInspectorHtml(ctx = {}) {
   const sfSt = soundFontSynth.getStatus();
   const sfOn = studioUi.studioPrefs.soundMode === 'sf2' && sfSt.loaded;
   return `<div class="studio-insp-wrap">
-    ${teamMixerCard}
     ${topTabs}
     ${instrumentCard}
     <div class="studio-insp-card">
@@ -797,7 +752,7 @@ function renderInspectorHtml(ctx = {}) {
       <div class="studio-insp-row">
         <span>Silnik audio</span>
         <div style="display:flex;align-items:center;gap:4px;">
-          <button type="button" class="studio-btn sm" data-action="import-sf2-trigger" title="Wczytaj bank .sf2">🎹 ${sfSt.loaded ? escapeHtml(sfSt.name.slice(0, 10)) : '.SF2'}</button>
+          <button type="button" class="studio-btn sm" data-action="import-sf2-trigger" title="Wczytaj bank .sf2">${uiIcon('keys')} ${sfSt.loaded ? escapeHtml(sfSt.name.slice(0, 10)) : '.SF2'}</button>
           <div class="studio-engine-toggle">
             <button type="button" class="${!sfOn ? 'active' : ''}" data-action="set-sound-mode" data-mode="webaudio">WebAudio</button>
             <button type="button" class="${sfOn ? 'active' : ''}" data-action="set-sound-mode" data-mode="sf2" ${sfSt.loaded ? '' : 'disabled'}>SF2</button>
@@ -805,9 +760,9 @@ function renderInspectorHtml(ctx = {}) {
         </div>
       </div>
       <div style="display:flex;flex-wrap:wrap;gap:5px;margin-top:4px;padding-top:6px;border-top:1px dashed var(--border);">
-        <button type="button" class="studio-btn sm primary" data-action="save-project-local">💾 Zapisz</button>
-        <button type="button" class="studio-btn sm" data-action="save-project-as-new">📑 Jako nowy</button>
-        ${studioUi.savedProjectId ? `<button type="button" class="studio-btn sm danger" data-action="delete-project-local">🗑️ Usuń</button>` : ''}
+        <button type="button" class="studio-btn sm primary" data-action="save-project-local">${uiIcon('save')} Zapisz</button>
+        <button type="button" class="studio-btn sm" data-action="save-project-as-new">${uiIcon('copy')} Jako nowy</button>
+        ${studioUi.savedProjectId ? `<button type="button" class="studio-btn sm danger" data-action="delete-project-local">${uiIcon('trash')} Usuń</button>` : ''}
       </div>
     </div>
   </div>`;
@@ -933,11 +888,11 @@ function renderAllStudio() {
 
       selPosPanelHtml = `<div class="studio-sel-pos-panel">
         <div class="studio-sel-pos-row">
-          <span class="studio-sel-pos-title">📍 Ta sama oktawa (gryf 0–${curMaxFret}):</span>
+          <span class="studio-sel-pos-title">${uiIcon('pin')} Ta sama oktawa (gryf 0–${curMaxFret}):</span>
           ${sameHtml}
         </div>
         <div class="studio-sel-pos-row">
-          <span class="studio-sel-pos-title">⇅ Inne oktawy (wykryto ${octCount} ${octCount === 1 ? 'oktawę' : (octCount >= 2 && octCount <= 4 ? 'oktawy' : 'oktaw')}):</span>
+          <span class="studio-sel-pos-title">${uiIcon('arrows-v')} Inne oktawy (wykryto ${octCount} ${octCount === 1 ? 'oktawę' : (octCount >= 2 && octCount <= 4 ? 'oktawy' : 'oktaw')}):</span>
           ${octHtml}
         </div>
       </div>`;
@@ -972,10 +927,10 @@ function renderAllStudio() {
   const micPanelHtml = (track && track.instrumentType !== 'drums')
     ? `<div class="studio-mic-bar">
          <div class="studio-mic-row">
-           <button type="button" class="studio-btn sm ${micMode === 'step' ? 'active' : ''}" data-action="mic-mode" data-mic-mode="step" data-tip-name="Wprowadzanie krokowe (Step-Input)" data-tip-desc="Każda wykryta z mikrofonu nuta lub akord trafia automatycznie pod kursor i przesuwa go dalej.">🎙 Step-Input</button>
-           <button type="button" class="studio-btn sm ${micMode === 'rec' ? 'rec-active' : ''}" data-action="mic-mode" data-mic-mode="rec" data-tip-name="Nagraj do metronomu" data-tip-desc="Odtwarza metronom/podkład i zapisuje zagraną partię do TAB (tryb Offline lub Live).">${micMode === 'rec' ? '⏹ Stop + Rozpoznaj TAB' : '● Nagraj do metronomu'}</button>
-           <button type="button" class="studio-btn sm ${micMode === 'playalong' ? 'active' : ''}" data-action="mic-mode" data-mic-mode="playalong" data-tip-name="Graj razem (Play-Along)" data-tip-desc="Wycisza aktywną ścieżkę i zlicza trafienia granych nut względem partytury.">🎧 Graj razem</button>
-           <button type="button" class="studio-btn sm" data-action="insert-live-chord" data-tip-name="Wstaw akord z gryfu" data-tip-desc="Wpisuje aktualnie słyszane przez mikrofon lub podświetlone dźwięki jako akord w bieżącym slocie.">➕ Wstaw akord</button>
+           <button type="button" class="studio-btn sm ${micMode === 'step' ? 'active' : ''}" data-action="mic-mode" data-mic-mode="step" data-tip-name="Wprowadzanie krokowe (Step-Input)" data-tip-desc="Każda wykryta z mikrofonu nuta lub akord trafia automatycznie pod kursor i przesuwa go dalej.">${uiIcon('mic')} Step-Input</button>
+           <button type="button" class="studio-btn sm ${micMode === 'rec' ? 'rec-active' : ''}" data-action="mic-mode" data-mic-mode="rec" data-tip-name="Nagraj do metronomu" data-tip-desc="Odtwarza metronom/podkład i zapisuje zagraną partię do TAB (tryb Offline lub Live).">${micMode === 'rec' ? `${uiIcon('stop')} Stop + Rozpoznaj TAB` : `${uiIcon('circle-dot')} Nagraj do metronomu`}</button>
+           <button type="button" class="studio-btn sm ${micMode === 'playalong' ? 'active' : ''}" data-action="mic-mode" data-mic-mode="playalong" data-tip-name="Graj razem (Play-Along)" data-tip-desc="Wycisza aktywną ścieżkę i zlicza trafienia granych nut względem partytury.">${uiIcon('headphones')} Graj razem</button>
+           <button type="button" class="studio-btn sm" data-action="insert-live-chord" data-tip-name="Wstaw akord z gryfu" data-tip-desc="Wpisuje aktualnie słyszane przez mikrofon lub podświetlone dźwięki jako akord w bieżącym slocie.">${uiIcon('plus')} Wstaw akord</button>
            ${micMode === 'playalong' ? `<span id="studioPlayAlongStats" class="studio-playalong-badge">Trafienia: <strong>${paStats.hits}/${paStats.total} (${paStats.percent}%)</strong> · ${escapeHtml(paStats.lastFeedback)}</span>` : ''}
            <div style="margin-left:auto;display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
              <div class="studio-mic-slider-wrap" data-tip-name="Wrażliwość wykrywania nut" data-tip-desc="Sprawdzony próg domyślny (0) + szybka korekta od -5 do +5 tylko dla Studia TAB. Plus = wyższa czułość (cichsze nuty), minus = mniejsza czułość (mniej szumu).">
@@ -1020,8 +975,8 @@ function renderAllStudio() {
         ${tr.muted ? '<span class="studio-track-flag m">M</span>' : ''}
       </button>`;
     }).join('')}
-    <button type="button" class="studio-btn sm ${studioUi.scoreAllTracks ? 'active' : ''}" data-action="toggle-all-tracks-score" data-tip-name="Wszystkie ścieżki naraz" data-tip-desc="Wyświetla zsynchronizowane takty wszystkich ścieżek zespołu jedna pod drugą.">👥 Wszystkie</button>
-    <button type="button" class="studio-btn sm" style="margin-left:auto;" data-action="set-right-tab" data-tab="settings" data-tip-name="Ustawienia ścieżki i projektu" data-tip-desc="Otwiera ustawienia brzmienia, stroju, kapodastra, tonacji oraz zapisu projektu po prawej stronie.">⚙️ Ustawienia</button>
+    <button type="button" class="studio-btn sm ${studioUi.scoreAllTracks ? 'active' : ''}" data-action="toggle-all-tracks-score" data-tip-name="Wszystkie ścieżki naraz" data-tip-desc="Wyświetla zsynchronizowane takty wszystkich ścieżek zespołu jedna pod drugą.">${uiIcon('users')} Wszystkie</button>
+    <button type="button" class="studio-btn sm" style="margin-left:auto;" data-action="set-right-tab" data-tab="settings" data-tip-name="Ustawienia ścieżki i projektu" data-tip-desc="Otwiera ustawienia brzmienia, stroju, kapodastra, tonacji oraz zapisu projektu po prawej stronie.">${uiIcon('settings')} Ustawienia</button>
   </div>`;
 
   const matrixHtml = studioUi.arrangerOpen
@@ -1033,7 +988,9 @@ function renderAllStudio() {
         loopStart: studioUi.loopStart,
         loopEnd: studioUi.loopEnd,
         selectionStart: studioUi.selectionStart,
-        selectionEnd: studioUi.selectionEnd
+        selectionEnd: studioUi.selectionEnd,
+        masterVolume: studioUi.masterVolume,
+        scoreAllTracks: studioUi.scoreAllTracks
       })
     : '';
 
@@ -1071,7 +1028,7 @@ function renderAllStudio() {
       <option value="demo:blues_shuffle_a" ${selectedProjVal === 'demo:blues_shuffle_a' ? 'selected' : ''}>Demo: Blues Shuffle (A)</option>
     </optgroup>
     ${savedProjects.length > 0 ? `<optgroup label="Moje i wczytane (${savedProjects.length})">
-      ${savedProjects.map(pr => `<option value="saved:${escapeHtml(pr.id)}" ${selectedProjVal === `saved:${pr.id}` ? 'selected' : ''}>${pr.source === 'imported' ? '📥 ' : '💾 '}${escapeHtml(pr.name || pr.song?.title || 'Projekt')}</option>`).join('')}
+      ${savedProjects.map(pr => `<option value="saved:${escapeHtml(pr.id)}" ${selectedProjVal === `saved:${pr.id}` ? 'selected' : ''}>${pr.source === 'imported' ? '[Plik] ' : '[Zapis] '}${escapeHtml(pr.name || pr.song?.title || 'Projekt')}</option>`).join('')}
     </optgroup>` : ''}
   </select>`;
 
@@ -1080,18 +1037,18 @@ function renderAllStudio() {
     <div class="studio-zone-a">
       <div class="studio-zone-a-row">
         <div class="studio-group">
-          <button id="studioPlayToggleBtn" type="button" class="studio-btn sm primary" data-action="play-toggle" data-tip-name="Odtwarzanie" data-tip-desc="Uruchamia lub zatrzymuje (pauza) odtwarzanie wszystkich słyszalnych ścieżek." data-tip-kbd="Spacja">${playingNow ? '⏸ Pauza' : '▶ Start'}</button>
-          <button type="button" class="studio-btn sm" data-action="stop" data-tip-name="Stop" data-tip-desc="Zatrzymuje odtwarzanie i cofa kursor na początek pętli lub utworu.">⏹ Stop</button>
-          <button type="button" class="studio-btn sm ${studioUi.countInEnabled ? 'active' : ''}" data-action="toggle-countin" data-tip-name="Count-In (1-2-3-4)" data-tip-desc="Odlicza jeden pełny takt metronomem przed rozpoczęciem odtwarzania lub nagrywania.">⏱ 1-2-3-4</button>
-          <button type="button" class="studio-btn sm ${studioUi.metronomeEnabled ? 'active' : ''}" data-action="toggle-metronome" data-tip-name="Metronom" data-tip-desc="Włącza lub wyłącza klik metronomu podczas odtwarzania.">🔔 Metr.</button>
-          <button type="button" class="studio-btn sm ${studioUi.metroPanelOpen ? 'active' : ''}" data-action="toggle-metro-panel" data-tip-name="Klockowy metronom akcentów (A / B / C)" data-tip-desc="Rozwija siatkę ustawiania akcentów A/B/C dla każdej miary taktu oraz podpodziałów ×1–×4.">▦</button>
+          <button id="studioPlayToggleBtn" type="button" class="studio-btn sm primary" data-action="play-toggle" data-tip-name="Odtwarzanie" data-tip-desc="Uruchamia lub zatrzymuje (pauza) odtwarzanie wszystkich słyszalnych ścieżek." data-tip-kbd="Spacja">${playingNow ? `${uiIcon('pause')} Pauza` : `${uiIcon('play')} Start`}</button>
+          <button type="button" class="studio-btn sm" data-action="stop" data-tip-name="Stop" data-tip-desc="Zatrzymuje odtwarzanie i cofa kursor na początek pętli lub utworu.">${uiIcon('stop')} Stop</button>
+          <button type="button" class="studio-btn sm ${studioUi.countInEnabled ? 'active' : ''}" data-action="toggle-countin" data-tip-name="Count-In (1-2-3-4)" data-tip-desc="Odlicza jeden pełny takt metronomem przed rozpoczęciem odtwarzania lub nagrywania.">${uiIcon('clock')} 1-2-3-4</button>
+          <button type="button" class="studio-btn sm ${studioUi.metronomeEnabled ? 'active' : ''}" data-action="toggle-metronome" data-tip-name="Metronom" data-tip-desc="Włącza lub wyłącza klik metronomu podczas odtwarzania.">${uiIcon('metronome')} Metr.</button>
+          <button type="button" class="studio-btn sm ${studioUi.metroPanelOpen ? 'active' : ''}" data-action="toggle-metro-panel" data-tip-name="Klockowy metronom akcentów (A / B / C)" data-tip-desc="Rozwija siatkę ustawiania akcentów A/B/C dla każdej miary taktu oraz podpodziałów ×1–×4.">${uiIcon('grid')}</button>
           <span id="studioCountInBadge" class="studio-countin-badge" style="display:none;"></span>
         </div>
 
         ${isProUi ? `<div class="studio-group">
-          <button type="button" class="studio-btn sm ${studioUi.loopEnabled ? 'active' : ''}" data-action="toggle-loop" data-tip-name="Zapętl odtwarzanie (Pętla A–B)" data-tip-desc="Powtarza w kółko fragment między flagą startu (🚩) i końca (🏁)." data-tip-kbd="F9">🔁 Pętla</button>
-          <button type="button" class="studio-btn sm" data-action="set-loop-a" data-tip-name="Początek pętli" data-tip-desc="Ustawia start pętli (🚩) na bieżącym takcie." data-tip-kbd="[">🚩 T.${studioUi.loopStart + 1}</button>
-          <button type="button" class="studio-btn sm" data-action="set-loop-b" data-tip-name="Koniec pętli" data-tip-desc="Ustawia koniec pętli (🏁) na bieżącym takcie." data-tip-kbd="]">🏁 T.${studioUi.loopEnd + 1}</button>
+          <button type="button" class="studio-btn sm ${studioUi.loopEnabled ? 'active' : ''}" data-action="toggle-loop" data-tip-name="Zapętl odtwarzanie (Pętla A–B)" data-tip-desc="Powtarza w kółko fragment między flagą startu i końca." data-tip-kbd="F9">${uiIcon('repeat')} Pętla</button>
+          <button type="button" class="studio-btn sm" data-action="set-loop-a" data-tip-name="Początek pętli" data-tip-desc="Ustawia start pętli na bieżącym takcie." data-tip-kbd="[">${uiIcon('flag-start')} T.${studioUi.loopStart + 1}</button>
+          <button type="button" class="studio-btn sm" data-action="set-loop-b" data-tip-name="Koniec pętli" data-tip-desc="Ustawia koniec pętli na bieżącym takcie." data-tip-kbd="]">${uiIcon('flag-end')} T.${studioUi.loopEnd + 1}</button>
         </div>` : ''}
 
         <div class="studio-group" style="border-right:none;padding-right:0;">
@@ -1100,7 +1057,7 @@ function renderAllStudio() {
           ).join('')}
           <input id="studioSpeedSlider" type="range" min="25" max="150" step="5" value="${studioUi.speedPercent}" data-action="speed-slider" data-tip-name="Suwak tempa (25–150%)" data-tip-desc="Płynna zmiana prędkości odtwarzania bez zmiany wysokości dźwięku." style="width:72px;">
           <span id="studioEffectiveBpmLabel" class="studio-pill-badge" style="padding:3px 7px;font-size:11px;"><strong>${snap.effectiveBpm} BPM (${studioUi.speedPercent}%)</strong></span>
-          ${isProUi ? `<button type="button" class="studio-btn sm ${studioUi.autoTempoEnabled ? 'active' : ''}" data-action="toggle-autotempo" data-tip-name="Auto-Tempo pętli" data-tip-desc="Automatycznie zwiększa tempo o +${studioUi.autoTempoStep} BPM po każdym przejściu pętli A–B.">⚡ Auto</button>` : ''}
+          ${isProUi ? `<button type="button" class="studio-btn sm ${studioUi.autoTempoEnabled ? 'active' : ''}" data-action="toggle-autotempo" data-tip-name="Auto-Tempo pętli" data-tip-desc="Automatycznie zwiększa tempo o +${studioUi.autoTempoStep} BPM po każdym przejściu pętli A–B.">${uiIcon('bolt')} Auto</button>` : ''}
         </div>
         <div class="studio-uimode-switch" style="margin-left:auto;" data-tip-name="Tryb interfejsu Studia TAB" data-tip-desc="Uproszczony: prosty liniowy układ taktów bez pętli i zbędnych oznaczeń. Pro: pełne repetycje, pętla A–B i narzędzia notacyjne.">
           <button type="button" class="${!isProUi ? 'active' : ''}" data-action="set-studio-ui-mode" data-mode="simple">Uproszczony</button>
@@ -1113,35 +1070,35 @@ function renderAllStudio() {
         <div class="studio-group">
           <select data-action="set-timesig" data-tip-name="Metrum taktu" data-tip-desc="Ustawia metrum (np. 4/4, 3/4, 6/8) od bieżącego taktu.">${timeSigOptions}</select>
           ${isProUi ? `
-            <button type="button" class="studio-btn sm ${studioUi.viewMode === 'tab' ? 'active' : ''}" data-action="set-view-mode" data-mode="tab" data-tip-name="Widok TAB" data-tip-desc="Wyświetla samą tabulaturę gitarową/basową.">🎸 TAB</button>
-            <button type="button" class="studio-btn sm ${studioUi.viewMode === 'staff' ? 'active' : ''}" data-action="set-view-mode" data-mode="staff" data-tip-name="Widok Nuty (pięciolinia)" data-tip-desc="Przejrzysta pięciolinia bez TAB. Przy kilku instrumentach włącza widok całego zespołu naraz.">🎼 Nuty</button>
-            <button type="button" class="studio-btn sm ${studioUi.viewMode === 'staff_tab' ? 'active' : ''}" data-action="set-view-mode" data-mode="staff_tab" data-tip-name="Widok Nuty + TAB" data-tip-desc="Wyświetla pięciolinię w kluczu wiolinowym/basowym nad tabulaturą.">🎼 Nuty+TAB</button>
+            <button type="button" class="studio-btn sm ${studioUi.viewMode === 'tab' ? 'active' : ''}" data-action="set-view-mode" data-mode="tab" data-tip-name="Widok TAB" data-tip-desc="Wyświetla samą tabulaturę gitarową/basową.">${uiIcon('guitar')} TAB</button>
+            <button type="button" class="studio-btn sm ${studioUi.viewMode === 'staff' ? 'active' : ''}" data-action="set-view-mode" data-mode="staff" data-tip-name="Widok Nuty (pięciolinia)" data-tip-desc="Przejrzysta pięciolinia bez TAB. Przy kilku instrumentach włącza widok całego zespołu naraz.">${uiIcon('score')} Nuty</button>
+            <button type="button" class="studio-btn sm ${studioUi.viewMode === 'staff_tab' ? 'active' : ''}" data-action="set-view-mode" data-mode="staff_tab" data-tip-name="Widok Nuty + TAB" data-tip-desc="Wyświetla pięciolinię w kluczu wiolinowym/basowym nad tabulaturą.">${uiIcon('score')} Nuty+TAB</button>
             <button type="button" class="studio-btn sm ${studioUi.showScoreNoteNames ? 'active' : ''}" data-action="toggle-score-note-names" data-tip-name="Nazwy nut (A–G)" data-tip-desc="Pokazuje czytelne nazwy dźwięków nad pięciolinią.">ABC</button>
-            <button type="button" class="studio-btn sm ${showAutoChords ? 'active' : ''}" data-action="toggle-auto-chords" data-tip-name="Auto-akordy nad TAB" data-tip-desc="Automatycznie rozpoznaje i pokazuje akordy (z ChordNamer, A–G) nad wielodźwiękami oraz arpeggiami.">🔍 Auto-akordy</button>
+            <button type="button" class="studio-btn sm ${showAutoChords ? 'active' : ''}" data-action="toggle-auto-chords" data-tip-name="Auto-akordy nad TAB" data-tip-desc="Automatycznie rozpoznaje i pokazuje akordy (z ChordNamer, A–G) nad wielodźwiękami oraz arpeggiami.">${uiIcon('search')} Auto-akordy</button>
             <select data-action="set-bars-per-row" data-tip-name="Takty w wierszu" data-tip-desc="Liczba taktów przypadająca na jeden wiersz partytury.">
               <option value="auto" ${studioUi.barsPerRow === 'auto' ? 'selected' : ''}>Wiersz: Auto</option>
               <option value="2" ${String(studioUi.barsPerRow) === '2' ? 'selected' : ''}>2 takty</option>
               <option value="4" ${String(studioUi.barsPerRow) === '4' ? 'selected' : ''}>4 takty</option>
               <option value="6" ${String(studioUi.barsPerRow) === '6' ? 'selected' : ''}>6 taktów</option>
             </select>
-            <button type="button" class="studio-btn sm" data-action="detect-key" data-tip-name="Wykryj tonację" data-tip-desc="Analizuje zapisane nuty algorytmem Krumhansla-Schmucklera i ustawia skalę gryfu.">🔍 Tonacja</button>
+            <button type="button" class="studio-btn sm" data-action="detect-key" data-tip-name="Wykryj tonację" data-tip-desc="Analizuje zapisane nuty algorytmem Krumhansla-Schmucklera i ustawia skalę gryfu.">${uiIcon('search')} Tonacja</button>
           ` : `
-            <button type="button" class="studio-btn sm ${studioUi.viewMode === 'staff_tab' ? 'active' : ''}" data-action="toggle-simple-staff" data-tip-name="Przełącz TAB / Nuty+TAB" data-tip-desc="Szybkie przełączenie między samym TAB-em a widokiem Nuty+TAB.">${studioUi.viewMode === 'staff_tab' ? '🎼 Nuty+TAB' : '🎸 TAB'}</button>
-            <button type="button" class="studio-btn sm ${showAutoChords ? 'active' : ''}" data-action="toggle-auto-chords" data-tip-name="Auto-akordy nad TAB" data-tip-desc="Automatycznie rozpoznaje i pokazuje akordy (z ChordNamer, A–G) nad wielodźwiękami oraz arpeggiami.">🔍 Auto-akordy</button>
-            <button type="button" class="studio-btn sm" data-action="detect-key" data-tip-name="Wykryj tonację" data-tip-desc="Analizuje zapisane nuty algorytmem Krumhansla-Schmucklera i ustawia skalę gryfu.">🔍 Tonacja</button>
+            <button type="button" class="studio-btn sm ${studioUi.viewMode === 'staff_tab' ? 'active' : ''}" data-action="toggle-simple-staff" data-tip-name="Przełącz TAB / Nuty+TAB" data-tip-desc="Szybkie przełączenie między samym TAB-em a widokiem Nuty+TAB.">${studioUi.viewMode === 'staff_tab' ? `${uiIcon('score')} Nuty+TAB` : `${uiIcon('guitar')} TAB`}</button>
+            <button type="button" class="studio-btn sm ${showAutoChords ? 'active' : ''}" data-action="toggle-auto-chords" data-tip-name="Auto-akordy nad TAB" data-tip-desc="Automatycznie rozpoznaje i pokazuje akordy (z ChordNamer, A–G) nad wielodźwiękami oraz arpeggiami.">${uiIcon('search')} Auto-akordy</button>
+            <button type="button" class="studio-btn sm" data-action="detect-key" data-tip-name="Wykryj tonację" data-tip-desc="Analizuje zapisane nuty algorytmem Krumhansla-Schmucklera i ustawia skalę gryfu.">${uiIcon('search')} Tonacja</button>
           `}
         </div>
 
         <div class="studio-group" style="border-right:none;padding-right:0;">
           ${projectSelectHtml}
-          <button type="button" class="studio-btn sm" data-action="new-song" data-tip-name="Nowy projekt" data-tip-desc="Tworzy czysty projekt z jedną ścieżką gitary i perkusją.">📄 Nowy</button>
-          <button type="button" class="studio-btn sm primary" data-action="save-project-local" data-tip-name="Zapisz w bibliotece lokalnej" data-tip-desc="Zapisuje ten utwór trwale w lokalnym folderze user_library/studio/.">💾 Zapisz</button>
-          <button type="button" class="studio-btn sm" data-action="export-json" data-tip-name="Eksportuj plik .gitara-studio.json" data-tip-desc="Pobiera plik projektu gotowy do wysłania znajomym.">📤 Eksportuj</button>
-          <button type="button" class="studio-btn sm" data-action="import-json-trigger" data-tip-name="Wczytaj plik na stałe" data-tip-desc="Wczytuje plik projektu (lub paczkę) i zapisuje go na stałe w lokalnej bibliotece.">📂 Wczytaj</button>
-          <button type="button" class="studio-btn sm" data-action="export-gp5" data-tip-name="Eksportuj Guitar Pro 5" data-tip-desc="Generuje binarny plik .GP5 ze wszystkimi ścieżkami, technikami, markerami i perkusją GM.">⬇ .GP5</button>
+          <button type="button" class="studio-btn sm" data-action="new-song" data-tip-name="Nowy projekt" data-tip-desc="Tworzy czysty projekt z jedną ścieżką gitary i perkusją.">${uiIcon('file-plus')} Nowy</button>
+          <button type="button" class="studio-btn sm primary" data-action="save-project-local" data-tip-name="Zapisz w bibliotece lokalnej" data-tip-desc="Zapisuje ten utwór trwale w lokalnym folderze user_library/studio/.">${uiIcon('save')} Zapisz</button>
+          <button type="button" class="studio-btn sm" data-action="export-json" data-tip-name="Eksportuj plik .gitara-studio.json" data-tip-desc="Pobiera plik projektu gotowy do wysłania znajomym.">${uiIcon('upload')} Eksportuj</button>
+          <button type="button" class="studio-btn sm" data-action="import-json-trigger" data-tip-name="Wczytaj plik na stałe" data-tip-desc="Wczytuje plik projektu (lub paczkę) i zapisuje go na stałe w lokalnej bibliotece.">${uiIcon('folder')} Wczytaj</button>
+          <button type="button" class="studio-btn sm" data-action="export-gp5" data-tip-name="Eksportuj Guitar Pro 5" data-tip-desc="Generuje binarny plik .GP5 ze wszystkimi ścieżkami, technikami, markerami i perkusją GM.">${uiIcon('download')} .GP5</button>
           ${isProUi ? `
-            <button type="button" class="studio-btn sm" data-action="export-mid" data-tip-name="Eksportuj Standard MIDI" data-tip-desc="Generuje wielościeżkowy plik .MID (Format 1) z tempem, tonacją i kanałem perkusji 10.">⬇ .MID</button>
-            <button type="button" class="studio-btn sm" data-action="import-sf2-trigger" data-tip-name="Wczytaj SoundFont2 (.sf2)" data-tip-desc="Ładuje lokalny bank brzmień .sf2 (bank 0 + perkusja 128) do odtwarzania offline w WebAudio.">🎹 ${sfStatus.loaded ? escapeHtml(sfStatus.name.slice(0, 14)) : '.SF2'}</button>
+            <button type="button" class="studio-btn sm" data-action="export-mid" data-tip-name="Eksportuj Standard MIDI" data-tip-desc="Generuje wielościeżkowy plik .MID (Format 1) z tempem, tonacją i kanałem perkusji 10.">${uiIcon('download')} .MID</button>
+            <button type="button" class="studio-btn sm" data-action="import-sf2-trigger" title="Wczytaj SoundFont2 (.sf2)" data-tip-name="Wczytaj SoundFont2 (.sf2)" data-tip-desc="Ładuje lokalny bank brzmień .sf2 (bank 0 + perkusja 128) do odtwarzania offline w WebAudio.">${uiIcon('keys')} ${sfStatus.loaded ? escapeHtml(sfStatus.name.slice(0, 14)) : '.SF2'}</button>
             <div class="studio-engine-toggle" data-tip-name="Silnik dźwięku" data-tip-desc="Przełącza syntezę pomiędzy wbudowanym WebAudio a wczytanym bankiem SoundFont2 (.sf2).">
               <button type="button" class="${!sfEnabled ? 'active' : ''}" data-action="set-sound-mode" data-mode="webaudio">WebAudio</button>
               <button type="button" class="${sfEnabled ? 'active' : ''}" data-action="set-sound-mode" data-mode="sf2" ${sfStatus.loaded ? '' : 'disabled'}>.SF2</button>
@@ -1168,7 +1125,7 @@ function renderAllStudio() {
         </div>
         <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
           <div class="studio-zoom-pill" data-tip-name="Skalowanie tabulatury (Zoom)" data-tip-desc="Powiększa lub zmniejsza widok partytury i TAB-u (70%–160%).">
-            <span>🔍 TAB</span>
+            <span>${uiIcon('search')} TAB</span>
             <button type="button" class="studio-zoom-btn" data-action="tab-zoom-step" data-delta="-10" ${tabZoom <= 70 ? 'disabled' : ''}>−</button>
             <button type="button" class="studio-zoom-val" data-action="tab-zoom-reset" title="Przywróć zoom TAB 100%">${tabZoom}%</button>
             <button type="button" class="studio-zoom-btn" data-action="tab-zoom-step" data-delta="10" ${tabZoom >= 160 ? 'disabled' : ''}>+</button>
@@ -1189,15 +1146,15 @@ function renderAllStudio() {
           <span class="section-label" style="margin:0;">${isDrumTrack ? 'SEKWENCER PERKUSJI (STREFA E)' : (isKeysTrack ? 'KLAWISZE / SYNTH (STREFA E)' : 'GRYF (STREFA E)')}</span>
           <button type="button" class="studio-btn sm ${studioUi.fretInputMode === 'edit' ? 'active' : ''}" data-action="set-fret-mode" data-mode="edit"
                   data-tip-name="${isDrumTrack ? 'Tryb perkusji: Wpisuj' : (isKeysTrack ? 'Tryb klawiatury: Wpisuj' : 'Tryb gryfu: Wpisuj')}"
-                  data-tip-desc="${isDrumTrack ? 'Kliknięcie kratki lub klocka perkusyjnego wpisuje go do aktywnego taktu i odtwarza brzmienie.' : (isKeysTrack ? 'Kliknięcie klawisza wpisuje nutę i ją odsłuchuje.' : 'Kliknięcie progu na gryfie wpisuje nutę w aktualnym slocie i ją odsłuchuje.')}">✏️ Wpisuj</button>
+                  data-tip-desc="${isDrumTrack ? 'Kliknięcie kratki lub klocka perkusyjnego wpisuje go do aktywnego taktu i odtwarza brzmienie.' : (isKeysTrack ? 'Kliknięcie klawisza wpisuje nutę i ją odsłuchuje.' : 'Kliknięcie progu na gryfie wpisuje nutę w aktualnym slocie i ją odsłuchuje.')}">${uiIcon('edit')} Wpisuj</button>
           <button type="button" class="studio-btn sm ${studioUi.fretInputMode === 'audition' ? 'active' : ''}" data-action="set-fret-mode" data-mode="audition"
                   data-tip-name="${isDrumTrack ? 'Tryb perkusji: Tylko odsłuch' : (isKeysTrack ? 'Tryb klawiatury: Tylko odsłuch' : 'Tryb gryfu: Tylko odsłuch')}"
-                  data-tip-desc="${isDrumTrack ? 'Kliknięcie komórki lub klocka jedynie odsłuchuje dźwięk / próbkę bez modyfikacji taktu.' : (isKeysTrack ? 'Kliknięcie jedynie odsłuchuje dźwięk bez modyfikacji partytury.' : 'Kliknięcie progu jedynie odsłuchuje dźwięk bez modyfikacji partytury.')}">🔊 Odsłuch</button>
-          ${isDrumTrack ? `<button id="studioDrumPreviewBtn" type="button" class="studio-btn sm ${isDrumMeasurePreview ? 'primary' : ''}" data-action="drum-preview-toggle" data-tip-name="Odsłuch samej perkusji" data-tip-desc="Odtwarza w pętli wyłącznie układany takt perkusji (${studioUi.cursor.measureIdx + 1}) bez gitar i basu oraz bez zmiany przycisków Solo/Mute.">${isDrumMeasurePreview ? '⏹ Stop odsłuchu' : `▶ Odsłuchaj perkusję (T.${studioUi.cursor.measureIdx + 1})`}</button>` : ''}
+                  data-tip-desc="${isDrumTrack ? 'Kliknięcie komórki lub klocka jedynie odsłuchuje dźwięk / próbkę bez modyfikacji taktu.' : (isKeysTrack ? 'Kliknięcie jedynie odsłuchuje dźwięk bez modyfikacji partytury.' : 'Kliknięcie progu jedynie odsłuchuje dźwięk bez modyfikacji partytury.')}">${uiIcon('volume')} Odsłuch</button>
+          ${isDrumTrack ? `<button id="studioDrumPreviewBtn" type="button" class="studio-btn sm ${isDrumMeasurePreview ? 'primary' : ''}" data-action="drum-preview-toggle" data-tip-name="Odsłuch samej perkusji" data-tip-desc="Odtwarza w pętli wyłącznie układany takt perkusji (${studioUi.cursor.measureIdx + 1}) bez gitar i basu oraz bez zmiany przycisków Solo/Mute.">${isDrumMeasurePreview ? `${uiIcon('stop')} Stop odsłuchu` : `${uiIcon('play')} Odsłuchaj perkusję (T.${studioUi.cursor.measureIdx + 1})`}</button>` : ''}
           ${!isDrumTrack ? `<button type="button" class="studio-btn sm ${studioUi.showScaleHints ? 'active' : ''}" data-action="toggle-scale-hints" data-tip-name="Podpowiedzi skali" data-tip-desc="Pokazuje na podglądzie stopnie wybranej tonacji utworu.">Skala: ${studioUi.showScaleHints ? 'Wł.' : 'Wył.'}</button>` : ''}
           ${octaveControlsHtml}
           ${isFretboardTrack ? `<div class="studio-zoom-pill" data-tip-name="Skalowanie gryfu (Zoom)" data-tip-desc="Zsynchronizowane z globalnym ustawieniem rozmiaru gryfu (75%–150%).">
-            <span>🔍 Gryf</span>
+            <span>${uiIcon('search')} Gryf</span>
             <button type="button" class="studio-zoom-btn" data-action="fb-zoom-step" data-delta="-5" ${fbZoom <= 75 ? 'disabled' : ''}>−</button>
             <button type="button" class="studio-zoom-val" data-action="fb-zoom-reset" title="Przywróć zoom gryfu 100%">${fbZoom}%</button>
             <button type="button" class="studio-zoom-btn" data-action="fb-zoom-step" data-delta="5" ${fbZoom >= 150 ? 'disabled' : ''}>+</button>
@@ -1219,10 +1176,10 @@ function renderAllStudio() {
       ${micPanelHtml}
     </div>
 
-    <!-- Strefa D: Dolna matryca aranżacji Ścieżki × Takty (zwijana domyślnie) -->
+    <!-- Strefa D: Dolny podgląd taktów i mikser ścieżek (Global View) -->
     <div class="studio-card">
       <button type="button" class="studio-arranger-toggle" data-action="toggle-arranger">
-        <span>📊 Matryca aranżacji (${tracks.length}/${MAX_STUDIO_TRACKS} ścieżek × ${numMeasures} taktów)</span>
+        <span style="display:inline-flex;align-items:center;gap:6px;">${uiIcon('layers')} Podgląd taktów i ścieżki (${tracks.length}/${MAX_STUDIO_TRACKS} ścieżek × ${numMeasures} taktów)</span>
         <span>${studioUi.arrangerOpen ? 'Zwiń ▴' : 'Rozwiń ▾'}</span>
       </button>
       ${matrixHtml}
@@ -1255,6 +1212,7 @@ function pushUndoSnapshot() {
 
 function reloadPlayerFromSong(preservePlayback = false) {
   player.loadSong(studioUi.song, studioUi.activeTrackIdx, { preservePlayback });
+  player.setMasterVolume?.(studioUi.masterVolume);
   if (!preservePlayback) {
     player.setSpeedPercent(studioUi.speedPercent);
     player.setCountIn(studioUi.countInEnabled);
@@ -2272,6 +2230,15 @@ function handleStageAction(target, eventType, origEvent = null) {
         }
         return;
       }
+      case 'toggle-track-visible': {
+        const tIdx = Number(actionEl.getAttribute('data-track')) || 0;
+        const tr = studioUi.song.tracks[tIdx];
+        if (tr) {
+          tr.visible = (tr.visible === false);
+          renderAllStudio();
+        }
+        return;
+      }
       case 'add-track': {
         const role = actionEl.getAttribute('data-role') || 'guitar2';
         pushUndoSnapshot();
@@ -2346,6 +2313,20 @@ function handleStageAction(target, eventType, origEvent = null) {
       const tIdx = Number(actionEl.getAttribute('data-track')) || 0;
       const tr = studioUi.song.tracks[tIdx];
       if (tr) tr.volume = Math.max(0, Math.min(1, Number(actionEl.value) / 100));
+      return;
+    }
+    if (action === 'track-pan') {
+      const tIdx = Number(actionEl.getAttribute('data-track')) || 0;
+      const tr = studioUi.song.tracks[tIdx];
+      if (tr) tr.pan = Math.max(-1, Math.min(1, Number(actionEl.value) / 100));
+      return;
+    }
+    if (action === 'master-volume') {
+      const vol = Math.max(0, Math.min(1, Number(actionEl.value) / 100));
+      studioUi.masterVolume = vol;
+      player.setMasterVolume?.(vol);
+      const pctEl = document.querySelector('.studio-gp-master-pct');
+      if (pctEl) pctEl.textContent = `${Math.round(vol * 100)}%`;
       return;
     }
     if (action === 'studio-sensitivity') {

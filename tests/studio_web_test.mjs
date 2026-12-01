@@ -334,9 +334,18 @@ import {
   const drumPadsHtml = renderStudioFretboardSvg(demo.tracks[3], { activeHits: ['kick'], nextHits: ['snare'] });
   assert.ok(drumPadsHtml.includes('studio-drum-pad active') && drumPadsHtml.includes('studio-drum-pad next'));
 
-  const matrixHtml = renderArrangerMatrixHtml(demo, { activeTrackIdx: 0 });
+  demo.tracks[0].measures[0].sectionMarker = 'Intro';
+  const matrixHtml = renderArrangerMatrixHtml(demo, {
+    activeTrackIdx: 0,
+    cursor: { measureIdx: 0 },
+    masterVolume: 0.75
+  });
   assert.ok(matrixHtml.includes('Gitara 1') && matrixHtml.includes('Bas (4-str.') && matrixHtml.includes('studio-drum-select'));
-  console.log('[OK] Test 6: Renderer SVG TAB, Nuty+TAB, Gryf z nextNotes i Matryca');
+  assert.ok(matrixHtml.includes('Główny') && matrixHtml.includes('data-action="master-volume"') && matrixHtml.includes('75%'));
+  assert.ok(matrixHtml.includes('data-action="track-pan"') && matrixHtml.includes('data-action="toggle-track-visible"'));
+  assert.ok(matrixHtml.includes('studio-gp-bar-block') && matrixHtml.includes('studio-gp-cursor-dot'));
+  assert.ok(matrixHtml.includes('Intro'), 'Missing bottom section marker row');
+  console.log('[OK] Test 6: Renderer SVG TAB, Nuty+TAB, Gryf z nextNotes i Matryca (Global View)');
 }
 
 // 7. Player WebAudio (zegar, Count-In, prędkość 50/150%, Solo/Mute, pętla A-B + Auto-Tempo)
@@ -426,8 +435,25 @@ import {
   player.stepSchedulerForTest(fakeNowSec);
   assert.equal(autoBumps.length, 1, 'Expected Auto-Tempo bump after completing loop');
   assert.equal(autoBumps[0].newBpm, 126);
+
+  // Test skalowania głośności głównej (Master Volume)
+  player.stop();
+  triggered.length = 0;
+  player.setLoop({ enabled: false, start: 0, end: 0 });
+  player.setMasterVolume(1.0);
+  fakeNowSec = 40.0;
+  player.play();
+  const fullGain = triggered.find(e => e.type === 'guitar')?.gain || 0;
+  player.stop();
+  triggered.length = 0;
+  player.setMasterVolume(0.4);
+  fakeNowSec = 50.0;
+  player.play();
+  const scaledGain = triggered.find(e => e.type === 'guitar')?.gain || 0;
+  assert.ok(fullGain > 0 && Math.abs(scaledGain - fullGain * 0.4) < 1e-6, 'Master volume must scale output gain');
+
   player.destroy();
-  console.log('[OK] Test 7: Player WebAudio (Count-In, prędkość, Solo/Mute, pętla A-B + Auto-Tempo)');
+  console.log('[OK] Test 7: Player WebAudio (Count-In, prędkość, Solo/Mute, Master Volume, pętla A-B + Auto-Tempo)');
 }
 
 // 8. Faza 2: Wpisywanie wielodźwięków, insertMidiNoteAt i bufor dwucyfrowy 0-24 (450 ms)
@@ -1991,7 +2017,7 @@ await (async () => {
     measure: proDemo.tracks[0].measures[0],
     cursor: { measureIdx: 0, beatIdx: 0, stringIdx: 0 }
   });
-  assert.ok(palPro.includes('struct:repeatOpen') && palPro.includes('🔁|:') && palPro.includes(':||🔁'));
+  assert.ok(palPro.includes('struct:repeatOpen') && palPro.includes('prompt:repeatClose'));
 
   const serSimple = serializeStudioSong(linearSong, { uiMode: 'simple' }, { proBackup: { song: proDemo, sourceMap } });
   const deserSimple = deserializeStudioSong(serSimple);
@@ -2323,7 +2349,7 @@ await (async () => {
   });
   assert.ok(drumSeqHtml.includes('data-action="drum-preset-chip"'), 'Sekwencer perkusji renderuje klikalne kafelki klocków');
   assert.ok(drumSeqHtml.includes('studio-drum-block-chip auditioning'), 'Odsłuchiwany klocek otrzymuje wyróżnienie auditioning');
-  assert.ok(drumSeqHtml.includes('🔊 Odsłuch klocka:') && drumSeqHtml.includes('Tryb Odsłuch:'));
+  assert.ok(drumSeqHtml.includes('Odsłuch klocka:') && drumSeqHtml.includes('Tryb Odsłuch:'));
 
   // Dedykowany odsłuch samej perkusji bez grania gitar i bez ruszania Solo/Mute w mikserze
   let fakeTime = 0;

@@ -637,6 +637,27 @@ std::string handleVoicingsApi(std::string_view query) {
     int scaleRootPc = getQueryInt(query, "scaleRootPc", rootPc);
     std::string scaleId = getQueryParam(query, "scaleId", "major");
     int capo = std::clamp(getQueryInt(query, "capo", 0), 0, 12);
+    int minFret = std::clamp(getQueryInt(query, "minFret", 0), 0, 24);
+    int maxFret = std::clamp(getQueryInt(query, "maxFret", 24), minFret, 24);
+    std::string maskLeftStr = getQueryParam(query, "maskLeft");
+    std::string maskRightStr = getQueryParam(query, "maskRight");
+
+    auto parseCsvInts = [](std::string_view csv) {
+        std::vector<int> out;
+        std::size_t pos = 0;
+        while (pos < csv.size()) {
+            std::size_t comma = csv.find(',', pos);
+            std::string_view tok = (comma == std::string_view::npos)
+                ? csv.substr(pos)
+                : csv.substr(pos, comma - pos);
+            if (!tok.empty()) {
+                out.push_back(std::atoi(std::string(tok).c_str()));
+            }
+            if (comma == std::string_view::npos) break;
+            pos = comma + 1;
+        }
+        return out;
+    };
 
     VoicingSharpness sharpness = VoicingSharpness::Mild;
     if (sharpnessStr == "sharp") sharpness = VoicingSharpness::Sharp;
@@ -644,6 +665,20 @@ std::string handleVoicingsApi(std::string_view query) {
     const int maxStrings = (group == "triad") ? 3 : 0;
 
     Fretboard fb{resolveRequestedTuning(query), 24};
+    std::vector<int> leftVec = parseCsvInts(maskLeftStr);
+    std::vector<int> rightVec = parseCsvInts(maskRightStr);
+    bool useMask = false;
+    FretboardMask mask{fb.stringCount(), 24};
+    for (int s = 0; s < fb.stringCount(); ++s) {
+        int ml = std::clamp(s < static_cast<int>(leftVec.size()) ? leftVec[static_cast<std::size_t>(s)] : minFret, 0, 24);
+        int mr = std::clamp(s < static_cast<int>(rightVec.size()) ? rightVec[static_cast<std::size_t>(s)] : maxFret, ml, 24);
+        if (ml > 0 || mr < 24) {
+            useMask = true;
+        }
+        for (int f = 0; f <= 24; ++f) {
+            mask.setAllowed(s, f, f >= ml && f <= mr);
+        }
+    }
 
     const auto* scaleDef = findScaleDefinition(scaleId);
     if (!scaleDef) scaleDef = findScaleDefinition("major");
@@ -733,7 +768,7 @@ std::string handleVoicingsApi(std::string_view query) {
             Chord shapeCh{shapeRoot, d, std::nullopt};
             shapeSym = shapeCh.symbol(false, mode);
         }
-        auto list = fb.generateChordVoicings(ch, sharpness != VoicingSharpness::Mild, nullptr, sharpness, maxStrings, capo);
+        auto list = fb.generateChordVoicings(ch, sharpness != VoicingSharpness::Mild, useMask ? &mask : nullptr, sharpness, maxStrings, capo);
         std::size_t limit = (!allTypes || defs.size() == 1)
             ? std::min<std::size_t>(28, list.size())
             : std::min<std::size_t>(defs.size() <= 4 ? 6 : 4, list.size());
@@ -791,13 +826,14 @@ std::string handleVoicingsApi(std::string_view query) {
 
 std::string handleHarmonicsApi(std::string_view query) {
     int stringIdx = getQueryInt(query, "stringIdx", -1);
+    int maxFret = std::clamp(getQueryInt(query, "maxFret", 24), 1, 24);
     AccidentalMode mode = toAccMode(getQueryInt(query, "accMode", 2));
 
     Fretboard fb{resolveRequestedTuning(query), 24};
     std::optional<int> optStr = (stringIdx >= 0 && stringIdx < fb.stringCount())
         ? std::optional<int>(stringIdx)
         : std::nullopt;
-    auto list = fb.computeNaturalHarmonics(optStr, 0.0, 12.0, 15, mode);
+    auto list = fb.computeNaturalHarmonics(optStr, 0.0, static_cast<double>(maxFret), 15, mode);
 
     std::ostringstream oss;
     oss << "{\"harmonics\":[";
@@ -861,7 +897,9 @@ std::string handleSearchApi(std::string_view query) {
                 pcs << cNotes[n].pitchClass();
             }
             oss << "{\"symbol\":\"" << jsonEscape(c.symbol(true, mode))
-                << "\",\"name\":\"" << jsonEscape(c.definition->polishName)
+                << "\",\"rootPc\":" << c.root.pitchClass()
+                << ",\"chordId\":\"" << jsonEscape(c.definition->id) << "\""
+                << ",\"name\":\"" << jsonEscape(c.definition->polishName)
                 << "\",\"notes\":\"" << jsonEscape(notesStr)
                 << "\",\"chordPcs\":[" << pcs.str() << "]}";
         }

@@ -1,5 +1,5 @@
 /**
- * Silnik odtwarzania wielościeżkowego WebAudio dla 🎼 Studio TAB:
+ * Silnik odtwarzania wielościeżkowego WebAudio dla Studio TAB:
  *  - Lookahead scheduler (120 ms naprzód) na zegarze AudioContext (lub clockFn w testach)
  *  - Count-In (1-2-3-4), Metronom, Pętla A-B, Prędkość 25%-150% + Auto-Tempo
  *  - Obsługa Solo / Mute oraz obliczanie nut aktywnych i następnych (gryf Strefy E)
@@ -126,6 +126,7 @@ export function createStudioPlayer({
   let song = null;
   let activeTrackIdx = 0;
   let useSoundFont = Boolean(soundFontEnabled);
+  let masterVolume = 1.0;
 
   let isPlaying = false;
   let isPaused = false;
@@ -348,7 +349,7 @@ export function createStudioPlayer({
     const tr = (drumPreviewMode === 'measure' && song?.tracks?.[drumPreviewTrackIdx])
       ? song.tracks[drumPreviewTrackIdx]
       : drumPreviewTrackRef;
-    const trackGain = Math.max(0.15, Math.min(1.2, tr?.volume ?? 0.9));
+    const trackGain = Math.max(0, Math.min(1.2, (tr?.volume ?? 0.9) * masterVolume));
 
     let nowQ = (nowSec - drumPreviewEpochSec) / secPerQ;
     const horizonQ = nowQ + LOOKAHEAD_SEC / secPerQ;
@@ -638,7 +639,7 @@ export function createStudioPlayer({
     const sfReady = useSoundFont && soundFontSynth && typeof soundFontSynth.playNote === 'function' && soundFontSynth.isLoaded?.();
 
     if (ev.kind === 'drum') {
-      const gain = Math.max(0.1, Math.min(1.2, track.volume ?? 0.85));
+      const gain = Math.max(0, Math.min(1.2, (track.volume ?? 0.85) * masterVolume));
       for (const hit of ev.hits) {
         if (sfReady) {
           const midi = GM_DRUM_MIDI[hit.kind] ?? 36;
@@ -666,7 +667,7 @@ export function createStudioPlayer({
     const notes = ev.notes || [];
     const dynMulMap = { 1: 0.42, 2: 0.54, 3: 0.68, 4: 0.80, 5: 0.92, 6: 1.0, 7: 1.15 };
     const dynMul = dynMulMap[ev.beatDynamic ?? 6] ?? 1.0;
-    const polyScale = ((track.volume ?? 0.85) * dynMul) / Math.sqrt(Math.max(1, notes.length));
+    const polyScale = ((track.volume ?? 0.85) * masterVolume * dynMul) / Math.sqrt(Math.max(1, notes.length));
     const a4 = getA4Hz();
 
     for (const n of notes) {
@@ -1236,6 +1237,11 @@ export function createStudioPlayer({
     emitState();
   }
 
+  function setMasterVolume(vol) {
+    const v = Number(vol);
+    masterVolume = Number.isFinite(v) ? Math.max(0, Math.min(1, v)) : 1.0;
+  }
+
   function setMetronomePattern(pattern) {
     if (!song) return;
     const maxNum = (song.tracks?.[0]?.measures || []).reduce((mx, m) => Math.max(mx, Number(m?.numerator) || 4), 4);
@@ -1260,6 +1266,8 @@ export function createStudioPlayer({
     setAutoTempo,
     setSoundFontEnabled,
     getSoundFontEnabled: () => useSoundFont,
+    setMasterVolume,
+    getMasterVolume: () => masterVolume,
     auditionFret,
     auditionBeat,
     auditionDrumHit: (kind, vel = 0.9, gain = 0.9) => triggerDrumHitDirect(kind, vel, undefined, gain),

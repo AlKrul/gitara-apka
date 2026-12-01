@@ -133,6 +133,13 @@ const harnessSrc = `
     state.earMode = 'identify';
     renderStageAndInspector();
     out.configHtml = stage.innerHTML;
+    out.modeTabCount = (out.configHtml.match(/class="et-mode-tab/g) || []).length;
+
+    setEarIntervalSubMode('play');
+    setEarTopic('chords');
+    setEarTopic('intervals');
+    out.restoredIntervalSubMode = state.earMode;
+    setEarIntervalSubMode('identify');
 
     // Zakazana nazwa 'H' nie może pojawić się przy formatowaniu żadnej nuty (oba tryby znaków przygodnych)
     state.accMode = 2;
@@ -364,6 +371,9 @@ assert.equal(testResults.hasLetterHInNotes, false, 'Strict A-G naming must never
 assert.ok(testResults.configHtml.includes('Losowe ćwiczenie'), 'Top bar must offer honest Losowe ćwiczenie');
 assert.equal(testResults.configHtml.includes('Zaskocz mnie'), false, 'Config must not show Zaskocz mnie');
 assert.equal(testResults.configHtml.includes('Zrzut'), false, 'Config must not reference Zrzuty');
+assert.equal(testResults.modeTabCount, 7, 'Ear Training must consolidate the 3 interval modes into 1 topic tab (7 total)');
+assert.ok(testResults.configHtml.includes('Quiz (Rozpoznaj)') && testResults.configHtml.includes('Odsłuch i nauka') && testResults.configHtml.includes('Zagraj na gitarze'), 'Intervals card must expose the 3 exercise sub-modes');
+assert.equal(testResults.restoredIntervalSubMode, 'play', 'Switching away and back to intervals must remember active interval sub-mode');
 assert.equal(testResults.diatonicCount, 8);
 assert.equal(testResults.rockCount, 7);
 assert.equal(testResults.triadsCount, 4);
