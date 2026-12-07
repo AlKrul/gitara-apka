@@ -92,6 +92,7 @@ export class GuitarEventTracker {
     this.retriggerCooldownMs = options.retriggerCooldownMs ?? 85;
     this.enableThinHybridBoost = options.enableThinHybridBoost ?? true;
     this.autoAdapt = options.autoAdapt !== false;
+    this.onsetMode = options.onsetMode ?? 1;
     this.reset();
   }
 
@@ -120,6 +121,9 @@ export class GuitarEventTracker {
     }
     if (typeof cfg.autoAdapt === 'boolean') {
       this.autoAdapt = cfg.autoAdapt;
+    }
+    if (typeof cfg.onsetMode === 'number' && Number.isFinite(cfg.onsetMode)) {
+      this.onsetMode = Math.max(1, Math.min(3, Math.round(cfg.onsetMode)));
     }
     if (!this.emaLowPeak) this.emaLowPeak = this.thresholdOn / 0.68;
     if (!this.emaHighPeak) this.emaHighPeak = this.highThresholdOn / 0.58;
@@ -175,7 +179,8 @@ export class GuitarEventTracker {
       maxActiveNotes: this.maxActiveNotes,
       retriggerCooldownMs: this.retriggerCooldownMs,
       enableThinHybridBoost: this.enableThinHybridBoost,
-      autoAdapt: this.autoAdapt
+      autoAdapt: this.autoAdapt,
+      onsetMode: this.onsetMode
     };
   }
 
@@ -326,26 +331,93 @@ export class GuitarEventTracker {
       }
     }
 
-    const isHighOvertoneGhost = (midi) => {
-      if (midi < 70) return false;
+    const getProbAt = (m) => {
+      if (!probs) return 0;
+      const i = m - LOWEST_PP_MIDI;
+      return (i >= 0 && i < PP_KEY_COUNT) ? probs[i] : 0;
+    };
+
+    // Łączy silne nuty bieżącej ramki z już brzmiącymi nutami (także gdy f0 lekko opadnie w sustainie)
+    const lowerRefMap = new Map();
+    if (probs) {
+      for (let idx = loIdx; idx <= hiIdx; idx++) {
+        const p = probs[idx];
+        if (p >= 0.50) {
+          lowerRefMap.set(idx + LOWEST_PP_MIDI, p);
+        }
+      }
+    } else {
       for (let i = 0; i < strongNotes.length; i++) {
-        const s = strongNotes[i];
-        if (s.midi >= midi || s.prob < 0.64) continue;
+        lowerRefMap.set(strongNotes[i].midi, strongNotes[i].prob);
+      }
+    }
+    for (const [aMidi, aNote] of this.activeMap.entries()) {
+      const pCur = probs ? getProbAt(aMidi) : (noteProbMap ? (noteProbMap.get(aMidi) ?? 0) : 0);
+      const refP = Math.max(pCur, aNote.prob || 0);
+      if (refP >= 0.48) {
+        lowerRefMap.set(aMidi, Math.max(lowerRefMap.get(aMidi) || 0, refP));
+      }
+    }
+    const lowerRefNotes = [];
+    for (const [midi, prob] of lowerRefMap.entries()) {
+      lowerRefNotes.push({ midi, prob });
+    }
+
+    const hasPcm = !!(pcmBuf && pcmBuf.length >= 256);
+    const gMagCache = hasPcm ? new Map() : null;
+    const getGoertzelMag = (m) => {
+      if (!hasPcm) return 0;
+      let v = gMagCache.get(m);
+      if (v === undefined) {
+        v = goertzelHannMag(pcmBuf, sampleRate, this.midiToHz(m));
+        gMagCache.set(m, v);
+      }
+      return v;
+    };
+    const getPcmMagRatio = (hiMidi, loMidi) => {
+      if (!hasPcm) return -1;
+      const mLo = getGoertzelMag(loMidi);
+      if (mLo <= 1e-6) return 999;
+      return getGoertzelMag(hiMidi) / mLo;
+    };
+
+    const isHighOvertoneGhost = (midi) => {
+      for (let i = 0; i < lowerRefNotes.length; i++) {
+        const s = lowerRefNotes[i];
+        if (s.midi >= midi || s.prob < 0.62) continue;
         const diff = midi - s.midi;
-        // 5., 6. i 8. harmoniczna (+28, +31, +36 półt.) bardzo głośnej grubej struny
-        if (diff === 28 || diff === 31 || diff === 36) return true;
+        if (diff !== 24 && diff !== 28 && diff !== 31 && diff !== 34 && diff !== 36 && diff !== 38 && diff !== 40) continue;
+        // Ignoruj niższy duch intermodulacji bez realnej energii f0 w PCM (np. 52 przy przesterowanym B4+E5 [71,76], ratio ~98)
+        if (hasPcm && getPcmMagRatio(midi, s.midi) > 12.0) continue;
+        if (diff !== 24) return true;
+        // +24 (4. harmoniczna = 2 oktawy w górę): blokuj, gdy pośrednia oktawa +12 nie brzmi silnie (pojedyncza struna),
+        // natomiast przepuść realne 6-strunowe akordy (np. Em 40..52..64, G 43..55..67).
+        if (getProbAt(midi - 12) < 0.78) return true;
       }
       return false;
     };
 
-    const isOctaveOrTwelfthOfStrongLower = (midi) => {
-      for (let i = 0; i < strongNotes.length; i++) {
-        const s = strongNotes[i];
-        if (s.midi >= midi || s.prob < 0.78) continue;
+    const analyzeOctaveOrTwelfth = (midi) => {
+      let isWeakHarmonic = false;
+      let hasStrongLower = false;
+      let diffMatched = 0;
+      let maxRatio = 0;
+      for (let i = 0; i < lowerRefNotes.length; i++) {
+        const s = lowerRefNotes[i];
+        if (s.midi >= midi || s.prob < 0.72) continue;
         const diff = midi - s.midi;
-        if (diff === 12 || diff === 19) return true;
+        if (diff !== 12 && diff !== 19) continue;
+        if (s.prob >= 0.78) hasStrongLower = true;
+        if (hasPcm) {
+          const ratio = getPcmMagRatio(midi, s.midi);
+          if (ratio > maxRatio) maxRatio = ratio;
+          if ((diff === 12 && ratio < 0.92) || (diff === 19 && ratio < 0.85)) {
+            isWeakHarmonic = true;
+            if (!diffMatched || diff === 19) diffMatched = diff;
+          }
+        }
       }
-      return false;
+      return { isWeakHarmonic, hasStrongLower, diff: diffMatched, ratio: maxRatio };
     };
 
     let cachedPcmRms = -1;
@@ -363,20 +435,29 @@ export class GuitarEventTracker {
       return cachedPcmRms;
     };
 
-    const isThinConfirmedByGoertzel = (midi, p) => {
+    const isThinConfirmedByGoertzel = (midi, p, prevP = 1) => {
       if (!this.enableThinHybridBoost || !pcmBuf || midi < THIN_STRING_SPLIT_MIDI || p < 0.24) return false;
       if (isHighOvertoneGhost(midi)) return false;
+      const octInfo = analyzeOctaveOrTwelfth(midi);
+      if (octInfo.isWeakHarmonic) return false;
+      if (octInfo.hasStrongLower && prevP < 0.24) return false;
       const frameRms = getPcmRms();
       if (frameRms < 1e-4) return false;
       const g = measureThinStringF0Sharpness(pcmBuf, sampleRate, midi, this.a4Hz);
       const relMag = g.mag / frameRms;
-      const isOctOfLower = strongNotes.some(s => (s.midi === midi - 12 || s.midi === midi - 19) && s.prob >= 0.70);
-      const needRatio = isOctOfLower ? 2.8 : 2.25;
-      const needRelMag = isOctOfLower ? 0.16 : 0.10;
-      return g.ratio >= needRatio && relMag >= needRelMag;
+      if (octInfo.hasStrongLower) {
+        if (hasPcm && octInfo.diff === 12 && octInfo.ratio < 1.05) return false;
+        return g.ratio >= 2.8 && relMag >= 0.16;
+      }
+      return g.ratio >= 2.25 && relMag >= 0.10;
     };
 
     // 2. Aktualizuj istniejące nuty (NoteOff / Sustain / Re-trigger)
+    const mode = this.onsetMode || 1;
+    const effRetriggerCooldownMs = mode >= 3
+      ? Math.max(this.retriggerCooldownMs, 145)
+      : (mode === 2 ? Math.max(this.retriggerCooldownMs, 115) : this.retriggerCooldownMs);
+
     for (const [midi, note] of Array.from(this.activeMap.entries())) {
       const idx = midi - LOWEST_PP_MIDI;
       const outOfRange = midi < this.minMidi || midi > this.maxMidi;
@@ -387,8 +468,15 @@ export class GuitarEventTracker {
       const offThr = this.thresholdOffForMidi(midi);
       const onThr = this.thresholdOnForMidi(midi);
 
-      const keptByThinF0 = !outOfRange && p < offThr && p >= 0.24 && isThinConfirmedByGoertzel(midi, p);
-      if (outOfRange || (p < offThr && !keptByThinF0)) {
+      const isTransientOvertoneLeak =
+        !outOfRange &&
+        probs &&
+        note.peakProb < 0.78 &&
+        p < 0.65 &&
+        (isHighOvertoneGhost(midi) || analyzeOctaveOrTwelfth(midi).isWeakHarmonic);
+
+      const keptByThinF0 = !outOfRange && p < offThr && p >= 0.24 && isThinConfirmedByGoertzel(midi, p, 1);
+      if (outOfRange || isTransientOvertoneLeak || (p < offThr && !keptByThinF0)) {
         events.push({
           type: 'noteOff',
           midiNote: note.midiNote,
@@ -410,14 +498,23 @@ export class GuitarEventTracker {
       if (p < note.minProbSincePeak) note.minProbSincePeak = p;
 
       const sinceTrigger = timestampMs - note.lastTriggerTimeMs;
-      if (sinceTrigger >= this.retriggerCooldownMs) {
+      if (sinceTrigger >= effRetriggerCooldownMs) {
+        const dipReq = mode >= 3 ? 0.28 : (mode === 2 ? 0.22 : 0.16);
+        const riseReq = mode >= 3 ? 0.28 : (mode === 2 ? 0.22 : 0.17);
+        const dipAttackOk = mode >= 3
+          ? (currentRms === null || rmsJumpRatio >= 1.45 || (p - prevP) >= 0.18)
+          : (mode === 2
+              ? (currentRms === null || rmsJumpRatio >= 1.25 || (p - prevP) >= 0.12)
+              : true);
         const probDipRebound =
-          note.minProbSincePeak <= (note.peakProb - 0.16) &&
-          (p - note.minProbSincePeak) >= 0.17 &&
-          p >= onThr;
+          note.minProbSincePeak <= (note.peakProb - dipReq) &&
+          (p - note.minProbSincePeak) >= riseReq &&
+          p >= onThr &&
+          dipAttackOk;
+        const rmsJumpReq = mode >= 3 ? 1.95 : 1.85;
         const rmsRetrigger =
           currentRms !== null &&
-          rmsJumpRatio >= 1.85 &&
+          rmsJumpRatio >= rmsJumpReq &&
           currentRms >= this.noiseGateRms * 2.5 &&
           p >= onThr &&
           (this.activeMap.size === 1 || p >= prevP + 0.03);
@@ -449,7 +546,10 @@ export class GuitarEventTracker {
             velocity: note.velocity,
             timestampMs,
             durationMs: 0,
-            isRetrigger: true
+            isRetrigger: true,
+            prob: p,
+            deltaP: p - prevP,
+            rmsJumpRatio
           });
         }
       }
@@ -462,33 +562,72 @@ export class GuitarEventTracker {
         const midi = idx + LOWEST_PP_MIDI;
         if (this.activeMap.has(midi)) continue;
         const p = probs[idx];
+        const prevP = this.prevProbs[idx];
+        const deltaP = p - prevP;
         const isLocalMax = p >= (idx > 0 ? probs[idx - 1] : 0) && p >= (idx + 1 < PP_KEY_COUNT ? probs[idx + 1] : 0);
 
         let effThr = this.thresholdOnForMidi(midi);
-        // Obniżony próg cienkich strun dotyczy niezależnych dźwięków — nie fałszywych oktaw (+12/+19) głośnego basu!
-        if (effThr < this.thresholdOn && isOctaveOrTwelfthOfStrongLower(midi)) {
-          effThr = this.thresholdOn;
+        const octInfo = analyzeOctaveOrTwelfth(midi);
+        if (octInfo.isWeakHarmonic) {
+          // Słaby alikwot (+12/+19) w PCM względem głośnej niższej struny: wymagaj silnej pewności CNN lub 2 ramek
+          effThr = Math.max(effThr, octInfo.diff === 19 ? 0.88 : 0.84);
+          if (prevP < 0.65 && p < 0.95) effThr = 0.99;
+        } else if (octInfo.hasStrongLower) {
+          // Realna oktawa/duodecyma albo głośny E2+12: wyrównaj próg do thresholdOn i wymagaj 2 ramek przeciw 1-ramkowemu miganiu
+          if (effThr < this.thresholdOn) effThr = this.thresholdOn;
+          if (prevP < 0.42 && p < 0.85) effThr = 0.99;
         }
         if (!isLocalMax) effThr = Math.max(effThr, this.thresholdOn + 0.08);
-        if (isHighOvertoneGhost(midi)) effThr = Math.max(effThr, 0.93);
+        if (isHighOvertoneGhost(midi)) effThr = Math.max(effThr, 0.96);
+
+        // Podharmoniczna (-12 i -24, oktawa/2 oktawy w dół): blokuj 1-ramkowe szpile ataku i intermodulację bez energii f0 w PCM
+        if (midi + 12 <= this.maxMidi && getProbAt(midi + 12) >= 0.85) {
+          if (hasPcm && getPcmMagRatio(midi, midi + 12) < 0.25) {
+            effThr = Math.max(effThr, 0.95);
+          } else if (prevP < 0.65 && p < 0.88) {
+            effThr = Math.max(effThr, 0.88);
+          }
+        }
+        if (hasPcm && midi + 24 <= this.maxMidi && getProbAt(midi + 24) >= 0.70) {
+          if (getPcmMagRatio(midi, midi + 24) < 0.15) {
+            effThr = Math.max(effThr, 0.96);
+          }
+        }
 
         let accepted = p >= effThr;
-        const deltaP = p - this.prevProbs[idx];
-        if (!accepted && isLocalMax && midi >= THIN_STRING_SPLIT_MIDI &&
-            ((deltaP >= 0.18 && p >= 0.26) || isThinConfirmedByGoertzel(midi, p))) {
-          if (!isHighOvertoneGhost(midi) && isThinConfirmedByGoertzel(midi, p)) {
-            accepted = true;
+        if (mode === 2 && accepted && this.activeMap.size > 0) {
+          const onsetClear = deltaP >= 0.10 || (currentRms !== null && rmsJumpRatio >= 1.25) || p >= Math.max(effThr + 0.10, 0.78);
+          if (!onsetClear) accepted = false;
+        } else if (mode >= 3 && accepted) {
+          const onsetStrict = deltaP >= 0.14 || (currentRms !== null && rmsJumpRatio >= 1.40) || p >= 0.86;
+          if (!onsetStrict) accepted = false;
+        }
+
+        if (!accepted && isLocalMax && midi >= THIN_STRING_SPLIT_MIDI) {
+          if (mode === 1) {
+            if (((deltaP >= 0.18 && p >= 0.26) || isThinConfirmedByGoertzel(midi, p, prevP)) &&
+                !isHighOvertoneGhost(midi) && isThinConfirmedByGoertzel(midi, p, prevP)) {
+              accepted = true;
+            }
+          } else if (mode === 2) {
+            if (deltaP >= 0.16 && p >= 0.34 && !isHighOvertoneGhost(midi) && isThinConfirmedByGoertzel(midi, p, prevP)) {
+              accepted = true;
+            }
+          } else if (mode >= 3) {
+            if (deltaP >= 0.20 && p >= 0.42 && !isHighOvertoneGhost(midi) && isThinConfirmedByGoertzel(midi, p, prevP)) {
+              accepted = true;
+            }
           }
         }
         if (accepted) {
-          newCandidates.push({ midi, prob: p });
+          newCandidates.push({ midi, prob: p, deltaP });
         }
       }
       this.prevProbs.set(probs);
     } else if (noteProbMap) {
       for (const [midi, p] of noteProbMap.entries()) {
         if (!this.activeMap.has(midi) && p >= this.thresholdOnForMidi(midi)) {
-          newCandidates.push({ midi, prob: p });
+          newCandidates.push({ midi, prob: p, deltaP: p });
         }
       }
     }
@@ -543,7 +682,10 @@ export class GuitarEventTracker {
         velocity: vel,
         timestampMs,
         durationMs: 0,
-        isRetrigger: false
+        isRetrigger: false,
+        prob: c.prob,
+        deltaP: c.deltaP ?? c.prob,
+        rmsJumpRatio
       });
     }
 
@@ -569,7 +711,8 @@ export function createGuitarPitchDetector(options = {}) {
     highThresholdOn: options.highThresholdOn ?? defT.highOn,
     thresholdOff: options.thresholdOff ?? defT.off,
     noiseGateRms: options.noiseGateRms ?? 0.0020,
-    enableThinHybridBoost: options.ampPreEq !== false
+    enableThinHybridBoost: options.ampPreEq !== false,
+    onsetMode: options.onsetMode ?? 1
   });
 
   const assetBaseUrl = options.assetBaseUrl ?? new URL('../../vendor/pitchplease/', import.meta.url).href;

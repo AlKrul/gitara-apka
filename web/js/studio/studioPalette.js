@@ -8,94 +8,144 @@ import { uiIcon } from '../uiIcons.js';
 
 export const STUDIO_COMMANDS = Object.freeze([
   // Rytm & Łuki
-  { id: 'dur:-2', label: 'Cała nuta (1/1)', shortLabel: '1/1', category: 'Rytm', shortcut: 'Alt+1', keywords: 'whole cala rytm dlugosc' },
-  { id: 'dur:-1', label: 'Półnuta (1/2)', shortLabel: '1/2', category: 'Rytm', shortcut: 'Alt+2', keywords: 'half polnuta rytm' },
-  { id: 'dur:0',  label: 'Ćwierćnuta (1/4)', shortLabel: '1/4', category: 'Rytm', shortcut: 'Alt+3', keywords: 'quarter cwiercnuta rytm' },
-  { id: 'dur:1',  label: 'Ósemka (1/8)', shortLabel: '1/8', category: 'Rytm', shortcut: 'Alt+4', keywords: 'eighth osemka rytm' },
-  { id: 'dur:2',  label: 'Szesnastka (1/16)', shortLabel: '1/16', category: 'Rytm', shortcut: 'Alt+5', keywords: 'sixteenth szesnastka rytm' },
-  { id: 'dur:3',  label: 'Trzydziestodwójka (1/32)', shortLabel: '1/32', category: 'Rytm', shortcut: 'Alt+6', keywords: '32nd rytm' },
-  { id: 'dur:4',  label: 'Sześćdziesięcioczwórka (1/64)', shortLabel: '1/64', category: 'Rytm', shortcut: 'Alt+7', keywords: '64th rytm' },
+  { id: 'dur:-2', label: 'Cała nuta (1/1)', shortLabel: '1/1', category: 'Rytm', shortcut: 'Alt+1', keySpec: { key: '1', alt: true, code: 'Digit1' }, keywords: 'whole cala rytm dlugosc' },
+  { id: 'dur:-1', label: 'Półnuta (1/2)', shortLabel: '1/2', category: 'Rytm', shortcut: 'Alt+2', keySpec: { key: '2', alt: true, code: 'Digit2' }, keywords: 'half polnuta rytm' },
+  { id: 'dur:0',  label: 'Ćwierćnuta (1/4)', shortLabel: '1/4', category: 'Rytm', shortcut: 'Alt+3', keySpec: { key: '3', alt: true, code: 'Digit3' }, keywords: 'quarter cwiercnuta rytm' },
+  { id: 'dur:1',  label: 'Ósemka (1/8)', shortLabel: '1/8', category: 'Rytm', shortcut: 'Alt+4', keySpec: { key: '4', alt: true, code: 'Digit4' }, keywords: 'eighth osemka rytm' },
+  { id: 'dur:2',  label: 'Szesnastka (1/16)', shortLabel: '1/16', category: 'Rytm', shortcut: 'Alt+5', keySpec: { key: '5', alt: true, code: 'Digit5' }, keywords: 'sixteenth szesnastka rytm' },
+  { id: 'dur:3',  label: 'Trzydziestodwójka (1/32)', shortLabel: '1/32', category: 'Rytm', shortcut: 'Alt+6', keySpec: { key: '6', alt: true, code: 'Digit6' }, keywords: '32nd rytm' },
+  { id: 'dur:4',  label: 'Sześćdziesięcioczwórka (1/64)', shortLabel: '1/64', category: 'Rytm', shortcut: 'Alt+7', keySpec: { key: '7', alt: true, code: 'Digit7' }, keywords: '64th rytm' },
   { id: 'dot:1',  label: 'Kropka rytmiczna (×1.5)', shortLabel: '|.', category: 'Rytm', shortcut: '.', keywords: 'dotted kropka' },
-  { id: 'dot:2',  label: 'Podwójna kropka (×1.75)', shortLabel: '|..', category: 'Rytm', shortcut: '', keywords: 'double dot podwojna kropka' },
-  { id: 'rest',   label: 'Wstaw pauzę w uderzeniu', shortLabel: 'Pauza', category: 'Rytm', shortcut: 'R / Ins', keywords: 'rest pauza cisza' },
-  { id: 'tuplet:3:2', label: 'Triola (3:2)', shortLabel: '└3┘', category: 'Rytm', shortcut: 'Alt+T', keywords: 'triplet triola tuplet' },
-  { id: 'tuplet:5:4', label: 'Kwintola (5:4)', shortLabel: '5:4', category: 'Rytm', shortcut: '', keywords: 'quintuplet kwintola tuplet' },
-  { id: 'tuplet:6:4', label: 'Sekstola (6:4)', shortLabel: '6:4', category: 'Rytm', shortcut: '', keywords: 'sextuplet sekstola sweep tuplet' },
-  { id: 'effect:tied', label: 'Ligatura / Tie (przetrzymaj dźwięk)', shortLabel: '⌣ Tie', category: 'Rytm', shortcut: 'L', keywords: 'tie ligatura luk' },
-  { id: 'beat:fermata', label: 'Fermata (𝄐)', shortLabel: '𝄐', category: 'Rytm', shortcut: '', keywords: 'fermata hold' },
+  { id: 'dot:2',  label: 'Podwójna kropka (×1.75)', shortLabel: '|..', category: 'Rytm', shortcut: 'Ctrl+.', keySpec: { key: '.', ctrl: true }, keywords: 'double dot podwojna kropka' },
+  { id: 'rest',   label: 'Wstaw pauzę w uderzeniu', shortLabel: 'Pauza', category: 'Rytm', shortcut: 'R / Ins', keySpec: [{ key: 'r' }, { key: 'Insert' }], keywords: 'rest pauza cisza' },
+  { id: 'edit:insertBeat', label: 'Wstaw nowe uderzenie (pauzę) po kursorze', shortLabel: '+ Uderzenie', category: 'Rytm', shortcut: 'Alt+Enter', keySpec: { key: 'Enter', alt: true }, keywords: 'insert beat dodaj uderzenie' },
+  { id: 'tuplet:3:2', label: 'Triola (3:2)', shortLabel: '└3┘', category: 'Rytm', shortcut: 'Alt+T', keySpec: { key: 't', alt: true }, keywords: 'triplet triola tuplet' },
+  { id: 'tuplet:5:4', label: 'Kwintola (5:4)', shortLabel: '5:4', category: 'Rytm', shortcut: 'Alt+Q', keySpec: { key: 'q', alt: true }, keywords: 'quintuplet kwintola tuplet' },
+  { id: 'tuplet:6:4', label: 'Sekstola (6:4)', shortLabel: '6:4', category: 'Rytm', shortcut: 'Alt+W', keySpec: { key: 'w', alt: true }, keywords: 'sextuplet sekstola sweep tuplet' },
+  { id: 'effect:tied', label: 'Ligatura / Tie (przetrzymaj dźwięk)', shortLabel: '⌣ Tie', category: 'Rytm', shortcut: 'L', keySpec: { key: 'l' }, keywords: 'tie ligatura luk' },
+  { id: 'beat:fermata', label: 'Fermata (𝄐)', shortLabel: '𝄐', category: 'Rytm', shortcut: 'F', keySpec: { key: 'f' }, keywords: 'fermata hold' },
 
   // Artykulacja & Flażolety
-  { id: 'effect:ghostNote', label: 'Ghost Note (nuta w nawiasie)', shortLabel: '(0)', category: 'Artykulacja', shortcut: 'G', keywords: 'ghost duch nawias' },
-  { id: 'effect:accented', label: 'Akcent (>)', shortLabel: '>', category: 'Artykulacja', shortcut: '', keywords: 'accent akcent' },
-  { id: 'effect:heavyAccented', label: 'Mocny akcent (Marcato ^)', shortLabel: '^', category: 'Artykulacja', shortcut: '', keywords: 'marcato heavy accent' },
-  { id: 'effect:staccato', label: 'Staccato (krótka nuta)', shortLabel: 'Stacc.', category: 'Artykulacja', shortcut: '', keywords: 'staccato krotko' },
-  { id: 'effect:letRing', label: 'Let Ring (niech wybrzmiewa)', shortLabel: 'let ring', category: 'Artykulacja', shortcut: '', keywords: 'let ring sustain' },
-  { id: 'effect:palmMute', label: 'Palm Mute (P.M.)', shortLabel: 'P.M.', category: 'Artykulacja', shortcut: 'P', keywords: 'palm mute pm tlumienie' },
-  { id: 'effect:deadNote', label: 'Dead Note (tłumione -X-)', shortLabel: '-X-', category: 'Artykulacja', shortcut: 'X', keywords: 'dead note mute x' },
-  { id: 'harmonic:1', label: 'Flażolet naturalny (◇)', shortLabel: '◇ Nat.', category: 'Artykulacja', shortcut: 'O', keywords: 'harmonic flazolet natural' },
-  { id: 'harmonic:2', label: 'Flażolet sztuczny / Pinch (◆)', shortLabel: '◆ Pinch', category: 'Artykulacja', shortcut: '', keywords: 'pinch artificial harmonic' },
+  { id: 'effect:ghostNote', label: 'Ghost Note (nuta w nawiasie)', shortLabel: '(0)', category: 'Artykulacja', shortcut: 'G', keySpec: { key: 'g' }, keywords: 'ghost duch nawias' },
+  { id: 'effect:accented', label: 'Akcent (>)', shortLabel: '>', category: 'Artykulacja', shortcut: ';', keySpec: { key: ';' }, keywords: 'accent akcent' },
+  { id: 'effect:heavyAccented', label: 'Mocny akcent (Marcato ^)', shortLabel: '^', category: 'Artykulacja', shortcut: "'", keySpec: { key: "'" }, keywords: 'marcato heavy accent' },
+  { id: 'effect:staccato', label: 'Staccato (krótka nuta)', shortLabel: 'Stacc.', category: 'Artykulacja', shortcut: 'K', keySpec: { key: 'k' }, keywords: 'staccato krotko' },
+  { id: 'effect:letRing', label: 'Let Ring (niech wybrzmiewa)', shortLabel: 'let ring', category: 'Artykulacja', shortcut: 'I', keySpec: { key: 'i' }, keywords: 'let ring sustain' },
+  { id: 'effect:palmMute', label: 'Palm Mute (P.M.)', shortLabel: 'P.M.', category: 'Artykulacja', shortcut: 'P', keySpec: { key: 'p' }, keywords: 'palm mute pm tlumienie' },
+  { id: 'effect:deadNote', label: 'Dead Note (tłumione -X-)', shortLabel: '-X-', category: 'Artykulacja', shortcut: 'X', keySpec: { key: 'x' }, keywords: 'dead note mute x' },
+  { id: 'harmonic:1', label: 'Flażolet naturalny (◇)', shortLabel: '◇ Nat.', category: 'Artykulacja', shortcut: 'O', keySpec: { key: 'o' }, keywords: 'harmonic flazolet natural' },
+  { id: 'harmonic:2', label: 'Flażolet sztuczny / Pinch (◆)', shortLabel: '◆ Pinch', category: 'Artykulacja', shortcut: 'Shift+O', keySpec: { key: 'o', shift: true }, keywords: 'pinch artificial harmonic' },
 
   // Legato, Slide, Bend, Kostkowanie
-  { id: 'effect:hammerOn', label: 'Hammer-On / Pull-Off (0⌒1)', shortLabel: '0⌒1 H/P', category: 'Legato & Bend', shortcut: 'H', keywords: 'hammer pull legato hp' },
-  { id: 'slide:shift', label: 'Shift Slide (0/1)', shortLabel: '0/1', category: 'Legato & Bend', shortcut: 'S', keywords: 'shift slide' },
-  { id: 'slide:legato', label: 'Legato Slide (0⌒/1)', shortLabel: '0⌒/1', category: 'Legato & Bend', shortcut: '', keywords: 'legato slide' },
-  { id: 'slide:in_below', label: 'Slide-in od dołu (/0)', shortLabel: '/0', category: 'Legato & Bend', shortcut: '', keywords: 'slide in' },
-  { id: 'slide:out_down', label: 'Slide-out w dół (0\\)', shortLabel: '0\\', category: 'Legato & Bend', shortcut: '', keywords: 'slide out' },
-  { id: 'bend:full', label: 'Bend +1 ton (↗)', shortLabel: '↗ +1', category: 'Legato & Bend', shortcut: 'B', keywords: 'bend podciagniecie' },
-  { id: 'bend:half', label: 'Bend +1/2 tonu', shortLabel: '↗ +½', category: 'Legato & Bend', shortcut: '', keywords: 'half bend pol tonu' },
+  { id: 'effect:hammerOn', label: 'Hammer-On / Pull-Off (0⌒1)', shortLabel: '0⌒1 H/P', category: 'Legato & Bend', shortcut: 'H', keySpec: { key: 'h' }, keywords: 'hammer pull legato hp' },
+  { id: 'slide:shift', label: 'Shift Slide (0/1)', shortLabel: '0/1', category: 'Legato & Bend', shortcut: 'S', keySpec: { key: 's' }, keywords: 'shift slide' },
+  { id: 'slide:legato', label: 'Legato Slide (0⌒/1)', shortLabel: '0⌒/1', category: 'Legato & Bend', shortcut: 'Shift+S', keySpec: { key: 's', shift: true }, keywords: 'legato slide' },
+  { id: 'slide:in_below', label: 'Slide-in od dołu (/0)', shortLabel: '/0', category: 'Legato & Bend', shortcut: 'Alt+S', keySpec: { key: 's', alt: true }, keywords: 'slide in' },
+  { id: 'slide:out_down', label: 'Slide-out w dół (0\\)', shortLabel: '0\\', category: 'Legato & Bend', shortcut: 'Alt+Shift+S', keySpec: { key: 's', alt: true, shift: true }, keywords: 'slide out' },
+  { id: 'bend:full', label: 'Bend +1 ton (↗)', shortLabel: '↗ +1', category: 'Legato & Bend', shortcut: 'B', keySpec: { key: 'b' }, keywords: 'bend podciagniecie' },
+  { id: 'bend:half', label: 'Bend +1/2 tonu', shortLabel: '↗ +½', category: 'Legato & Bend', shortcut: 'Shift+B', keySpec: { key: 'b', shift: true }, keywords: 'half bend pol tonu' },
   { id: 'bend:one_half', label: 'Bend +1½ tonu', shortLabel: '↗ +1½', category: 'Legato & Bend', shortcut: '', keywords: 'bend 1.5' },
   { id: 'bend:bend_release', label: 'Bend + Release', shortLabel: '↗ B+R', category: 'Legato & Bend', shortcut: '', keywords: 'bend release' },
   { id: 'bend:pre_bend', label: 'Pre-bend', shortLabel: '↗ Pre', category: 'Legato & Bend', shortcut: '', keywords: 'pre bend' },
-  { id: 'whammy:dive_full', label: 'Wajcha Dive -1 ton (↘W)', shortLabel: '↘W -1', category: 'Legato & Bend', shortcut: 'W', keywords: 'whammy wajcha tremolo bar dive' },
+  { id: 'whammy:dive_full', label: 'Wajcha Dive -1 ton (↘W)', shortLabel: '↘W -1', category: 'Legato & Bend', shortcut: 'W', keySpec: { key: 'w' }, keywords: 'whammy wajcha tremolo bar dive' },
   { id: 'whammy:dive_bomb', label: 'Wajcha Dive Bomb -2½', shortLabel: '↘W -2½', category: 'Legato & Bend', shortcut: '', keywords: 'whammy wajcha dive bomb' },
   { id: 'whammy:dip_full', label: 'Wajcha Dip v -1', shortLabel: 'v-1', category: 'Legato & Bend', shortcut: '', keywords: 'whammy wajcha dip' },
   { id: 'whammy:scoop', label: 'Wajcha Scoop /-1→0', shortLabel: '/-1', category: 'Legato & Bend', shortcut: '', keywords: 'whammy wajcha scoop' },
   { id: 'whammy:raise_half', label: 'Wajcha Pull Up +½', shortLabel: '↗W +½', category: 'Legato & Bend', shortcut: '', keywords: 'whammy wajcha pull up raise' },
-  { id: 'effect:vibrato', label: 'Vibrato (~)', shortLabel: '~ Vib', category: 'Legato & Bend', shortcut: 'V', keywords: 'vibrato wibrato' },
-  { id: 'effect:wideVibrato', label: 'Szerokie Vibrato (w)', shortLabel: 'w~', category: 'Legato & Bend', shortcut: '', keywords: 'wide vibrato szerokie' },
-  { id: 'pick:1', label: 'Kostkowanie w dół (⊓)', shortLabel: '⊓ Dół', category: 'Legato & Bend', shortcut: '', keywords: 'downstroke kostka dol' },
-  { id: 'pick:2', label: 'Kostkowanie w górę (∨)', shortLabel: '∨ Góra', category: 'Legato & Bend', shortcut: '', keywords: 'upstroke kostka gora' },
-  { id: 'brush:down', label: 'Rozbicie akordu w dół/górę (↓↑)', shortLabel: '↓↑', category: 'Legato & Bend', shortcut: '', keywords: 'brush arpeggiate akord' },
-  { id: 'effect:tap', label: 'Tapping (TAP)', shortLabel: 'TAP', category: 'Legato & Bend', shortcut: '', keywords: 'tap tapping' },
-  { id: 'effect:graceNote', label: 'Przednutka (Grace Note)', shortLabel: '♪ Przedn.', category: 'Legato & Bend', shortcut: '', keywords: 'grace note przednutka' },
-  { id: 'effect:tremoloPicking', label: 'Tremolo Picking (///)', shortLabel: '/// Trem', category: 'Legato & Bend', shortcut: '', keywords: 'tremolo picking' },
-  { id: 'effect:trill', label: 'Trill (tr)', shortLabel: 'tr', category: 'Legato & Bend', shortcut: '', keywords: 'trill tryl' },
+  { id: 'effect:vibrato', label: 'Vibrato (~)', shortLabel: '~ Vib', category: 'Legato & Bend', shortcut: 'V', keySpec: { key: 'v' }, keywords: 'vibrato wibrato' },
+  { id: 'effect:wideVibrato', label: 'Szerokie Vibrato (w)', shortLabel: 'w~', category: 'Legato & Bend', shortcut: 'Shift+V', keySpec: { key: 'v', shift: true }, keywords: 'wide vibrato szerokie' },
+  { id: 'pick:1', label: 'Kostkowanie w dół (⊓)', shortLabel: '⊓ Dół', category: 'Legato & Bend', shortcut: 'Shift+D', keySpec: { key: 'd', shift: true }, keywords: 'downstroke kostka dol' },
+  { id: 'pick:2', label: 'Kostkowanie w górę (∨)', shortLabel: '∨ Góra', category: 'Legato & Bend', shortcut: 'Shift+U', keySpec: { key: 'u', shift: true }, keywords: 'upstroke kostka gora' },
+  { id: 'brush:down', label: 'Rozbicie akordu w dół/górę (↓↑)', shortLabel: '↓↑', category: 'Legato & Bend', shortcut: 'E', keySpec: { key: 'e' }, keywords: 'brush arpeggiate akord' },
+  { id: 'effect:tap', label: 'Tapping (TAP)', shortLabel: 'TAP', category: 'Legato & Bend', shortcut: 'Y', keySpec: { key: 'y' }, keywords: 'tap tapping' },
+  { id: 'effect:graceNote', label: 'Przednutka (Grace Note)', shortLabel: '♪ Przedn.', category: 'Legato & Bend', shortcut: 'U', keySpec: { key: 'u' }, keywords: 'grace note przednutka' },
+  { id: 'effect:tremoloPicking', label: 'Tremolo Picking (///)', shortLabel: '/// Trem', category: 'Legato & Bend', shortcut: 'J', keySpec: { key: 'j' }, keywords: 'tremolo picking' },
+  { id: 'effect:trill', label: 'Trill (tr)', shortLabel: 'tr', category: 'Legato & Bend', shortcut: 'N', keySpec: { key: 'n' }, keywords: 'trill tryl' },
 
   // Struktura
-  { id: 'struct:repeatOpen', label: 'Początek repetycji (||:)', shortLabel: '||:', category: 'Struktura', shortcut: '', keywords: 'repeat open repetycja' },
-  { id: 'prompt:repeatClose', label: 'Koniec repetycji (:|| ×N)', shortLabel: ':|| ×N', category: 'Struktura', shortcut: '', keywords: 'repeat close repetycja' },
-  { id: 'struct:volta:1', label: 'Volta 1. zakończenie (┌1.)', shortLabel: '┌1', category: 'Struktura', shortcut: '', keywords: 'volta 1 zakonczenie' },
-  { id: 'struct:volta:2', label: 'Volta 2. zakończenie (┌2.)', shortLabel: '┌2', category: 'Struktura', shortcut: '', keywords: 'volta 2 zakonczenie' },
-  { id: 'struct:addBefore', label: 'Dodaj takt przed bieżącym (+▬)', shortLabel: '+▬', category: 'Struktura', shortcut: '', keywords: 'add measure before dodaj takt' },
-  { id: 'struct:addAfter', label: 'Dodaj takt po bieżącym (▬+)', shortLabel: '▬+', category: 'Struktura', shortcut: '', keywords: 'add measure after dodaj takt' },
-  { id: 'prompt:section', label: 'Znacznik sekcji (Intro / Riff / Refren)', shortLabel: 'sect.', category: 'Struktura', shortcut: 'M', keywords: 'section sekcja marker intro refren solo' },
-  { id: 'prompt:text', label: 'Tekst nad uderzeniem (TXT)', shortLabel: 'TXT', category: 'Struktura', shortcut: 'T', keywords: 'text tekst adnotacja' },
-  { id: 'prompt:chord', label: 'Symbol akordu nad uderzeniem ([A])', shortLabel: '[A]', category: 'Struktura', shortcut: '', keywords: 'chord symbol akord' },
+  { id: 'struct:repeatOpen', label: 'Początek repetycji (||:)', shortLabel: '||:', category: 'Struktura', shortcut: 'Ctrl+[', keySpec: { key: '[', ctrl: true }, keywords: 'repeat open repetycja' },
+  { id: 'prompt:repeatClose', label: 'Koniec repetycji (:|| ×N)', shortLabel: ':|| ×N', category: 'Struktura', shortcut: 'Ctrl+]', keySpec: { key: ']', ctrl: true }, keywords: 'repeat close repetycja' },
+  { id: 'struct:volta:1', label: 'Volta 1. zakończenie (┌1.)', shortLabel: '┌1', category: 'Struktura', shortcut: 'Ctrl+1', keySpec: { key: '1', ctrl: true, code: 'Digit1' }, keywords: 'volta 1 zakonczenie' },
+  { id: 'struct:volta:2', label: 'Volta 2. zakończenie (┌2.)', shortLabel: '┌2', category: 'Struktura', shortcut: 'Ctrl+2', keySpec: { key: '2', ctrl: true, code: 'Digit2' }, keywords: 'volta 2 zakonczenie' },
+  { id: 'struct:addBefore', label: 'Dodaj takt przed bieżącym (+▬)', shortLabel: '+▬', category: 'Struktura', shortcut: 'Ctrl+Ins', keySpec: { key: 'Insert', ctrl: true }, keywords: 'add measure before dodaj takt' },
+  { id: 'struct:addAfter', label: 'Dodaj takt po bieżącym (▬+)', shortLabel: '▬+', category: 'Struktura', shortcut: 'Shift+Ins', keySpec: { key: 'Insert', shift: true }, keywords: 'add measure after dodaj takt' },
+  { id: 'prompt:section', label: 'Znacznik sekcji (Intro / Riff / Refren)', shortLabel: 'sect.', category: 'Struktura', shortcut: 'M', keySpec: { key: 'm' }, keywords: 'section sekcja marker intro refren solo' },
+  { id: 'prompt:text', label: 'Tekst nad uderzeniem (TXT)', shortLabel: 'TXT', category: 'Struktura', shortcut: 'T', keySpec: { key: 't' }, keywords: 'text tekst adnotacja' },
+  { id: 'prompt:chord', label: 'Symbol akordu nad uderzeniem ([A])', shortLabel: '[A]', category: 'Struktura', shortcut: 'A', keySpec: { key: 'a' }, keywords: 'chord symbol akord' },
 
   // Przekształcenia, schowek i kasowanie
-  { id: 'transform:strUp', label: 'Przenieś na wyższą strunę (ta sama wysokość)', shortLabel: 'Str ↑', category: 'Przekształcenia', shortcut: 'Alt+↑', keywords: 'string up struna wysokosc' },
-  { id: 'transform:strDown', label: 'Przenieś na niższą strunę (ta sama wysokość)', shortLabel: 'Str ↓', category: 'Przekształcenia', shortcut: 'Alt+↓', keywords: 'string down struna wysokosc' },
-  { id: 'transform:semiUp', label: 'Pół tonu w górę (+1 próg)', shortLabel: '+1 półt.', category: 'Przekształcenia', shortcut: 'Shift+→', keywords: 'semitone up pol tonu' },
-  { id: 'transform:semiDown', label: 'Pół tonu w dół (-1 próg)', shortLabel: '-1 półt.', category: 'Przekształcenia', shortcut: 'Shift+←', keywords: 'semitone down pol tonu' },
-  { id: 'transform:octUp', label: 'Oktawa w górę (+12)', shortLabel: '+Okt', category: 'Przekształcenia', shortcut: 'Shift+↑', keywords: 'octave up oktawa' },
-  { id: 'transform:octDown', label: 'Oktawa w dół (-12)', shortLabel: '-Okt', category: 'Przekształcenia', shortcut: 'Shift+↓', keywords: 'octave down oktawa' },
-  { id: 'transform:moveBeatLeft', label: 'Przesuń uderzenie w lewo', shortLabel: '← Beat', category: 'Przekształcenia', shortcut: '', keywords: 'move beat left' },
-  { id: 'transform:moveBeatRight', label: 'Przesuń uderzenie w prawo', shortLabel: 'Beat →', category: 'Przekształcenia', shortcut: '', keywords: 'move beat right' },
-  { id: 'prompt:transpose', label: 'Transpozycja zakresu taktów (A⇅)', shortLabel: 'A⇅', category: 'Przekształcenia', shortcut: '', keywords: 'transpose transpozycja' },
+  { id: 'transform:strUp', label: 'Przenieś na wyższą strunę (ta sama wysokość)', shortLabel: 'Str ↑', category: 'Przekształcenia', shortcut: 'Alt+↑', keySpec: { key: 'ArrowUp', alt: true }, keywords: 'string up struna wysokosc' },
+  { id: 'transform:strDown', label: 'Przenieś na niższą strunę (ta sama wysokość)', shortLabel: 'Str ↓', category: 'Przekształcenia', shortcut: 'Alt+↓', keySpec: { key: 'ArrowDown', alt: true }, keywords: 'string down struna wysokosc' },
+  { id: 'transform:semiUp', label: 'Pół tonu w górę (+1 próg)', shortLabel: '+1 półt.', category: 'Przekształcenia', shortcut: 'Shift+→', keySpec: { key: 'ArrowRight', shift: true }, keywords: 'semitone up pol tonu' },
+  { id: 'transform:semiDown', label: 'Pół tonu w dół (-1 próg)', shortLabel: '-1 półt.', category: 'Przekształcenia', shortcut: 'Shift+←', keySpec: { key: 'ArrowLeft', shift: true }, keywords: 'semitone down pol tonu' },
+  { id: 'transform:octUp', label: 'Oktawa w górę (+12)', shortLabel: '+Okt', category: 'Przekształcenia', shortcut: 'Shift+↑', keySpec: { key: 'ArrowUp', shift: true }, keywords: 'octave up oktawa' },
+  { id: 'transform:octDown', label: 'Oktawa w dół (-12)', shortLabel: '-Okt', category: 'Przekształcenia', shortcut: 'Shift+↓', keySpec: { key: 'ArrowDown', shift: true }, keywords: 'octave down oktawa' },
+  { id: 'transform:moveBeatLeft', label: 'Przesuń uderzenie w lewo', shortLabel: '← Beat', category: 'Przekształcenia', shortcut: 'Alt+←', keySpec: { key: 'ArrowLeft', alt: true }, keywords: 'move beat left' },
+  { id: 'transform:moveBeatRight', label: 'Przesuń uderzenie w prawo', shortLabel: 'Beat →', category: 'Przekształcenia', shortcut: 'Alt+→', keySpec: { key: 'ArrowRight', alt: true }, keywords: 'move beat right' },
+  { id: 'prompt:transpose', label: 'Transpozycja zakresu taktów (A⇅)', shortLabel: 'A⇅', category: 'Przekształcenia', shortcut: 'Shift+T', keySpec: { key: 't', shift: true }, keywords: 'transpose transpozycja' },
 
-  { id: 'clip:cut', label: 'Wytnij takty do schowka', shortLabel: 'Wytnij', category: 'Schowek', shortcut: '', keywords: 'cut wytnij' },
+  { id: 'clip:cut', label: 'Wytnij takty do schowka', shortLabel: 'Wytnij', category: 'Schowek', shortcut: 'Ctrl+X', keywords: 'cut wytnij' },
   { id: 'clip:copy', label: 'Kopiuj takty do schowka', shortLabel: 'Kopiuj', category: 'Schowek', shortcut: 'Ctrl+C', keywords: 'copy kopiuj' },
   { id: 'clip:paste', label: 'Wklej takty ze schowka', shortLabel: 'Wklej', category: 'Schowek', shortcut: 'Ctrl+V', keywords: 'paste wklej' },
-  { id: 'clip:dup1', label: 'Duplikuj bieżący takt / blok (×1)', shortLabel: '×1', category: 'Schowek', shortcut: 'D', keywords: 'duplicate duplikuj' },
-  { id: 'clip:dup2', label: 'Duplikuj ×2', shortLabel: '×2', category: 'Schowek', shortcut: '', keywords: 'duplicate x2' },
+  { id: 'clip:dup1', label: 'Duplikuj bieżący takt / blok (×1)', shortLabel: '×1', category: 'Schowek', shortcut: 'D', keySpec: { key: 'd' }, keywords: 'duplicate duplikuj' },
+  { id: 'clip:dup2', label: 'Duplikuj ×2', shortLabel: '×2', category: 'Schowek', shortcut: 'Ctrl+D', keySpec: { key: 'd', ctrl: true }, keywords: 'duplicate x2' },
   { id: 'clip:dup4', label: 'Duplikuj ×4', shortLabel: '×4', category: 'Schowek', shortcut: '', keywords: 'duplicate x4' },
 
   { id: 'del:note', label: 'Usuń nutę pod kursorem (NOTE)', shortLabel: 'NOTE', category: 'Kasowanie', shortcut: 'Del', keywords: 'delete note usun nute' },
   { id: 'del:beat', label: 'Usuń uderzenie (BEAT)', shortLabel: 'BEAT', category: 'Kasowanie', shortcut: 'Ctrl+Del', keywords: 'delete beat usun uderzenie' },
   { id: 'del:barClear', label: 'Wyczyść zawartość taktu (BAR)', shortLabel: 'BAR', category: 'Kasowanie', shortcut: 'Shift+Del', keywords: 'clear bar wyczysc takt' },
-  { id: 'del:barRemove', label: 'Usuń takt z utworu', shortLabel: '− Takt', category: 'Kasowanie', shortcut: 'Ctrl+Shift+Del', keywords: 'remove measure usun takt' },
-  { id: 'edit:insertBeat', label: 'Wstaw nowe uderzenie (pauzę) po kursorze', shortLabel: '+ Uderzenie', category: 'Rytm', shortcut: '', keywords: 'insert beat dodaj uderzenie' }
+  { id: 'del:barRemove', label: 'Usuń takt z utworu', shortLabel: '− Takt', category: 'Kasowanie', shortcut: 'Ctrl+Shift+Del', keywords: 'remove measure usun takt' }
 ]);
+
+export const STUDIO_COMMAND_BY_ID = new Map(STUDIO_COMMANDS.map(cmd => [cmd.id, cmd]));
+
+export const STUDIO_ACTION_SHORTCUTS = Object.freeze({
+  'play-toggle': 'Spacja',
+  'stop': 'Home',
+  'toggle-countin': 'Alt+C',
+  'toggle-metronome': 'Alt+M',
+  'toggle-loop': 'F9',
+  'set-loop-a': '[',
+  'set-loop-b': ']',
+  'save-project-local': 'Ctrl+S',
+  'import-json-trigger': 'Ctrl+O',
+  'undo': 'Ctrl+Z',
+  'redo': 'Ctrl+Y',
+  'open-cmdk': 'Ctrl+K',
+  'open-shortcuts': 'F1'
+});
+
+export function getStudioCommandShortcut(cmdId) {
+  return STUDIO_COMMAND_BY_ID.get(cmdId)?.shortcut || '';
+}
+
+function matchSingleKeySpec(e, spec) {
+  if (!e || !spec) return false;
+  const ctrl = Boolean(e.ctrlKey || e.metaKey);
+  const alt = Boolean(e.altKey);
+  const shift = Boolean(e.shiftKey);
+  if (Boolean(spec.ctrl) !== ctrl) return false;
+  if (Boolean(spec.alt) !== alt) return false;
+  if (Boolean(spec.shift) !== shift) return false;
+  const rawKey = String(e.key || '');
+  const lowKey = rawKey.toLowerCase();
+  const targetKey = String(spec.key || '').toLowerCase();
+  if (rawKey === spec.key || lowKey === targetKey) return true;
+  if (spec.code && e.code === spec.code) return true;
+  return false;
+}
+
+export function matchStudioCommandShortcut(e) {
+  if (!e) return null;
+  for (const cmd of STUDIO_COMMANDS) {
+    if (!cmd.keySpec) continue;
+    const specs = Array.isArray(cmd.keySpec) ? cmd.keySpec : [cmd.keySpec];
+    for (const sp of specs) {
+      if (matchSingleKeySpec(e, sp)) return cmd.id;
+    }
+  }
+  return null;
+}
 
 function normalizeSearch(s) {
   return String(s || '')
@@ -118,10 +168,13 @@ export function filterStudioCommands(query) {
 function palBtn(cmd, symbol, active = false, tipName = '', tipDesc = '', shortcut = '', extraCls = '', rawHtml = false) {
   const cls = ['studio-pal-btn', active ? 'active' : '', extraCls].filter(Boolean).join(' ');
   const nm = tipName || (rawHtml ? '' : symbol);
-  const kbdAttr = shortcut ? ` data-tip-kbd="${escapeHtml(shortcut)}"` : '';
+  const resolvedShortcut = getStudioCommandShortcut(cmd) || shortcut || '';
+  const kbdAttr = resolvedShortcut ? ` data-tip-kbd="${escapeHtml(resolvedShortcut)}"` : '';
   const descAttr = tipDesc ? ` data-tip-desc="${escapeHtml(tipDesc)}"` : '';
+  const titleText = resolvedShortcut ? (nm ? `${nm} (${resolvedShortcut})` : resolvedShortcut) : nm;
+  const titleAttr = titleText ? ` title="${escapeHtml(titleText)}"` : '';
   const content = rawHtml ? symbol : escapeHtml(symbol);
-  return `<button type="button" class="${cls}" data-action="palette-cmd" data-cmd="${escapeHtml(cmd)}" data-tip-name="${escapeHtml(nm)}"${descAttr}${kbdAttr} aria-label="${escapeHtml(nm)}">${content}</button>`;
+  return `<button type="button" class="${cls}" data-action="palette-cmd" data-cmd="${escapeHtml(cmd)}" data-tip-name="${escapeHtml(nm)}"${descAttr}${kbdAttr}${titleAttr} aria-label="${escapeHtml(nm)}">${content}</button>`;
 }
 
 export function renderInlinePromptBar(inlinePrompt) {
@@ -477,6 +530,67 @@ export function renderCommandPaletteHtml({ open = false, query = '', selectedIdx
         <button type="button" class="studio-btn sm" data-action="cmdk-close">Esc</button>
       </div>
       <div class="studio-cmdk-list">${listHtml}</div>
+    </div>
+  </div>`;
+}
+
+export function renderStudioShortcutsModalHtml() {
+  const groups = [
+    {
+      title: 'Transport, pliki i nawigacja',
+      items: [
+        { label: 'Odtwarzanie / Pauza', shortcut: STUDIO_ACTION_SHORTCUTS['play-toggle'] },
+        { label: 'Stop / Początek utworu', shortcut: STUDIO_ACTION_SHORTCUTS.stop },
+        { label: 'Koniec utworu', shortcut: 'End' },
+        { label: 'Count-In (1-2-3-4)', shortcut: STUDIO_ACTION_SHORTCUTS['toggle-countin'] },
+        { label: 'Metronom wł. / wył.', shortcut: STUDIO_ACTION_SHORTCUTS['toggle-metronome'] },
+        { label: 'Pętla A–B wł. / wył.', shortcut: STUDIO_ACTION_SHORTCUTS['toggle-loop'] },
+        { label: 'Początek / koniec pętli A–B', shortcut: `${STUDIO_ACTION_SHORTCUTS['set-loop-a']} / ${STUDIO_ACTION_SHORTCUTS['set-loop-b']}` },
+        { label: 'Zapisz w bibliotece', shortcut: STUDIO_ACTION_SHORTCUTS['save-project-local'] },
+        { label: 'Importuj pliki (JSON/TAB/MID)', shortcut: STUDIO_ACTION_SHORTCUTS['import-json-trigger'] },
+        { label: 'Cofnij / Ponów', shortcut: `${STUDIO_ACTION_SHORTCUTS.undo} / ${STUDIO_ACTION_SHORTCUTS.redo}` },
+        { label: 'Wyszukiwarka akcji', shortcut: STUDIO_ACTION_SHORTCUTS['open-cmdk'] },
+        { label: 'Wpisywanie progów (0–24)', shortcut: '0–9' },
+        { label: 'Kursor (uderzenie / struna / takt)', shortcut: '← → ↑ ↓ / Ctrl+← →' },
+        { label: 'Szybka zmiana długości nuty', shortcut: '+ / −' },
+        { label: 'Zaznacz takt / całą ścieżkę', shortcut: 'Ctrl+A' }
+      ]
+    }
+  ];
+
+  const seenCats = new Set();
+  for (const cmd of STUDIO_COMMANDS) {
+    if (!cmd.shortcut) continue;
+    if (!seenCats.has(cmd.category)) {
+      seenCats.add(cmd.category);
+      groups.push({ title: cmd.category, items: [] });
+    }
+    const grp = groups.find(g => g.title === cmd.category);
+    if (grp) grp.items.push({ label: cmd.label, shortcut: cmd.shortcut });
+  }
+
+  const sectionsHtml = groups.map(g => `
+    <div class="studio-shortcuts-group">
+      <div class="studio-shortcuts-group-title">${escapeHtml(g.title)}</div>
+      <div class="studio-shortcuts-rows">
+        ${g.items.map(it => `
+          <div class="studio-shortcuts-row">
+            <span>${escapeHtml(it.label)}</span>
+            <kbd class="studio-cmdk-kbd">${escapeHtml(it.shortcut)}</kbd>
+          </div>
+        `).join('')}
+      </div>
+    </div>
+  `).join('');
+
+  return `<div class="studio-cmdk-backdrop" data-action="shortcuts-backdrop">
+    <div class="studio-shortcuts-dialog">
+      <div class="studio-cmdk-head">
+        <span>${uiIcon('book')}</span>
+        <strong style="font-size:14px;flex:1;">Skróty klawiszowe Studia TAB (styl Guitar Pro 8)</strong>
+        <button type="button" class="studio-btn sm" data-action="shortcuts-close">Esc</button>
+      </div>
+      <div class="studio-shortcuts-grid">${sectionsHtml}</div>
     </div>
   </div>`;
 }

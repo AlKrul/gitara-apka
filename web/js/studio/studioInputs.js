@@ -65,7 +65,7 @@ import {
 } from './studioModel.js';
 import { GuitarEventTracker, analyzePitchPlease } from '../dsp/pitchPleaseBridge.js';
 import { computeActiveAndNextNotes } from './studioPlayer.js';
-import { filterStudioCommands } from './studioPalette.js';
+import { filterStudioCommands, matchStudioCommandShortcut } from './studioPalette.js';
 
 export function createFretInputBuffer(windowMs = 450, nowFn = null) {
   const getNow = typeof nowFn === 'function'
@@ -789,6 +789,50 @@ export function createStudioInputController(deps) {
       return false;
     }
 
+    if (ui.shortcutsModalOpen) {
+      if (key === 'Escape' || key === 'F1') {
+        e.preventDefault?.();
+        if (deps.onToggleShortcuts) deps.onToggleShortcuts();
+        else {
+          ui.shortcutsModalOpen = false;
+          deps.onRender();
+        }
+        return true;
+      }
+      return false;
+    }
+
+    if (key === 'F1') {
+      e.preventDefault?.();
+      if (deps.onToggleShortcuts) deps.onToggleShortcuts();
+      else {
+        ui.shortcutsModalOpen = !ui.shortcutsModalOpen;
+        deps.onRender();
+      }
+      return true;
+    }
+
+    if (ctrl && !alt && !shift && low === 's') {
+      e.preventDefault?.();
+      deps.onSave?.();
+      return true;
+    }
+    if (ctrl && !alt && !shift && low === 'o') {
+      e.preventDefault?.();
+      deps.onImport?.();
+      return true;
+    }
+    if (alt && !ctrl && !shift && low === 'm') {
+      e.preventDefault?.();
+      deps.onToggleMetronome?.();
+      return true;
+    }
+    if (alt && !ctrl && !shift && low === 'c') {
+      e.preventDefault?.();
+      deps.onToggleCountIn?.();
+      return true;
+    }
+
     if (ctrl && low === 'k') {
       e.preventDefault?.();
       ui.cmdPalette = { open: true, query: '', selectedIdx: 0 };
@@ -838,7 +882,7 @@ export function createStudioInputController(deps) {
       deps.onSetLoop?.({ enabled: !ui.loopEnabled, start: ui.loopStart, end: ui.loopEnd });
       return true;
     }
-    if (key === '[') {
+    if (!ctrl && !alt && !shift && key === '[') {
       if (ui.studioPrefs?.uiMode === 'simple') return false;
       e.preventDefault?.();
       const start = ui.cursor.measureIdx;
@@ -846,7 +890,7 @@ export function createStudioInputController(deps) {
       deps.onSetLoop?.({ enabled: true, start, end });
       return true;
     }
-    if (key === ']') {
+    if (!ctrl && !alt && !shift && key === ']') {
       if (ui.studioPrefs?.uiMode === 'simple') return false;
       e.preventDefault?.();
       const end = ui.cursor.measureIdx;
@@ -856,7 +900,7 @@ export function createStudioInputController(deps) {
     }
 
     // Undo / Redo
-    if (ctrl && low === 'z') {
+    if (ctrl && !shift && low === 'z') {
       e.preventDefault?.();
       const prev = ui.history.undo(ui.song);
       if (prev) {
@@ -867,7 +911,7 @@ export function createStudioInputController(deps) {
       }
       return true;
     }
-    if (ctrl && low === 'y') {
+    if ((ctrl && low === 'y') || (ctrl && shift && low === 'z')) {
       e.preventDefault?.();
       const next = ui.history.redo(ui.song);
       if (next) {
@@ -917,39 +961,29 @@ export function createStudioInputController(deps) {
     }
     if (ctrl && low === 'c') {
       e.preventDefault?.();
-      return executeCommand('clip:copy', shift ? 'all' : undefined);
+      const ok = executeCommand('clip:copy', shift ? 'all' : undefined);
+      if (ok) deps.onShortcutFlash?.('clip:copy');
+      return ok;
     }
     if (ctrl && low === 'v') {
       e.preventDefault?.();
-      return executeCommand('clip:paste', shift ? 'insert' : undefined);
+      const ok = executeCommand('clip:paste', shift ? 'insert' : undefined);
+      if (ok) deps.onShortcutFlash?.('clip:paste');
+      return ok;
     }
     if (ctrl && low === 'x') {
       e.preventDefault?.();
-      return executeCommand('clip:cut', shift ? 'all' : undefined);
+      const ok = executeCommand('clip:cut', shift ? 'all' : undefined);
+      if (ok) deps.onShortcutFlash?.('clip:cut');
+      return ok;
     }
 
-    // Przekształcenia: Alt+Up/Down (struna bez zmiany wysokości), Shift+Arrows (półton/oktawa)
-    if (alt && (key === 'ArrowUp' || key === 'ArrowDown')) {
-      e.preventDefault?.();
-      return executeCommand(key === 'ArrowUp' ? 'transform:strUp' : 'transform:strDown');
-    }
-    if (shift && !ctrl && !alt && (key === 'ArrowRight' || key === 'ArrowLeft' || key === 'ArrowUp' || key === 'ArrowDown')) {
-      e.preventDefault?.();
-      const map = {
-        ArrowRight: 'transform:semiUp',
-        ArrowLeft: 'transform:semiDown',
-        ArrowUp: 'transform:octUp',
-        ArrowDown: 'transform:octDown'
-      };
-      return executeCommand(map[key]);
-    }
-
-    // Nawigacja między ścieżkami / taktami / uderzeniami / strunami
+    // Nawigacja między ścieżkami / taktami / uderzeniami / strunami (wyłącznie bez kolidujących modyfikatorów)
     const tr = ui.song.tracks[ui.activeTrackIdx];
     if (!tr) return false;
     const maxM = Math.max(0, tr.measures.length - 1);
 
-    if (ctrl && shift && (key === 'ArrowUp' || key === 'ArrowDown')) {
+    if (ctrl && shift && !alt && (key === 'ArrowUp' || key === 'ArrowDown')) {
       e.preventDefault?.();
       clearAllSelection(ui);
       ui.activeTrackIdx = key === 'ArrowUp'
@@ -960,7 +994,7 @@ export function createStudioInputController(deps) {
       deps.onRender();
       return true;
     }
-    if (ctrl && (key === 'ArrowLeft' || key === 'ArrowRight')) {
+    if (ctrl && !shift && !alt && (key === 'ArrowLeft' || key === 'ArrowRight')) {
       e.preventDefault?.();
       clearAllSelection(ui);
       ui.cursor.measureIdx = key === 'ArrowLeft'
@@ -972,19 +1006,19 @@ export function createStudioInputController(deps) {
       deps.onRender();
       return true;
     }
-    if (key === 'ArrowRight') {
+    if (!ctrl && !alt && !shift && key === 'ArrowRight') {
       e.preventDefault?.();
       clearAllSelection(ui);
       moveCursorNext(true);
       return true;
     }
-    if (key === 'ArrowLeft') {
+    if (!ctrl && !alt && !shift && key === 'ArrowLeft') {
       e.preventDefault?.();
       clearAllSelection(ui);
       moveCursorPrev();
       return true;
     }
-    if (key === 'ArrowUp' || key === 'ArrowDown') {
+    if (!ctrl && !alt && !shift && (key === 'ArrowUp' || key === 'ArrowDown')) {
       e.preventDefault?.();
       clearAllSelection(ui);
       const maxS = Math.max(0, (tr.openStringMidis?.length || 6) - 1);
@@ -999,10 +1033,13 @@ export function createStudioInputController(deps) {
     // 3-poziomowe kasowanie: Del / Ctrl+Del / Shift+Del / Ctrl+Shift+Del
     if (key === 'Delete' || key === 'Backspace') {
       e.preventDefault?.();
-      if (ctrl && shift) return executeCommand('del:barRemove');
-      if (ctrl) return executeCommand('del:beat');
-      if (shift) return executeCommand('del:barClear');
-      return executeCommand('del:note');
+      let cmd = 'del:note';
+      if (ctrl && shift) cmd = 'del:barRemove';
+      else if (ctrl) cmd = 'del:beat';
+      else if (shift) cmd = 'del:barClear';
+      const ok = executeCommand(cmd);
+      if (ok) deps.onShortcutFlash?.(cmd);
+      return ok;
     }
 
     // Wpisywanie progów 0–24 (dwucyfrowe w oknie 450 ms)
@@ -1020,11 +1057,7 @@ export function createStudioInputController(deps) {
       return true;
     }
 
-    // Długości nut: Alt+1..7 oraz + / - / .
-    if (alt && /^[1-7]$/.test(key)) {
-      e.preventDefault?.();
-      return executeCommand(`dur:${Number(key) - 3}`);
-    }
+    // Szybkie długości nut + / - / .
     if (!ctrl && !alt && (key === '+' || key === '=')) {
       e.preventDefault?.();
       deps.pushUndo();
@@ -1057,38 +1090,17 @@ export function createStudioInputController(deps) {
       cycleBeatDots(ui.song, ui.activeTrackIdx, ui.cursor.measureIdx, ui.cursor.beatIdx, null);
       deps.onSongChanged(true);
       deps.onRender();
+      deps.onShortcutFlash?.('dot:1');
       return true;
     }
-    if (alt && low === 't') {
-      e.preventDefault?.();
-      return executeCommand('tuplet:3:2');
-    }
 
-    // Pojedyncze skróty literowe z Sekcji 5
-    if (!ctrl && !alt) {
-      if (low === 'r' || key === 'Insert') {
-        e.preventDefault?.();
-        return executeCommand('rest');
-      }
-      const letterCmdMap = {
-        l: 'effect:tied',
-        p: 'effect:palmMute',
-        h: 'effect:hammerOn',
-        s: 'slide:shift',
-        b: 'bend:full',
-        w: 'whammy:dive_full',
-        v: 'effect:vibrato',
-        x: 'effect:deadNote',
-        o: 'harmonic:1',
-        g: 'effect:ghostNote',
-        d: 'clip:dup1',
-        m: 'prompt:section',
-        t: 'prompt:text'
-      };
-      if (letterCmdMap[low]) {
-        e.preventDefault?.();
-        return executeCommand(letterCmdMap[low]);
-      }
+    // Jedno źródło prawdy ze wspólnej mapy skrótów GP8 (STUDIO_COMMANDS)
+    const matchedCmd = matchStudioCommandShortcut(e);
+    if (matchedCmd) {
+      e.preventDefault?.();
+      const ok = executeCommand(matchedCmd);
+      if (ok) deps.onShortcutFlash?.(matchedCmd);
+      return ok;
     }
     return false;
   }
@@ -1338,10 +1350,13 @@ export function quantizeTimedNotesToMeasures(timedEvents = [], opts = {}) {
  * Przelicza surowe ramki PitchPlease (z nagrania Offline lub bufora) na nuty i takty Studio TAB.
  */
 export function recomputeOfflineRecordedFrames(frames = [], opts = {}) {
-  const sens = Number.isFinite(Number(opts.sensitivity)) ? Number(opts.sensitivity) : 0.58;
+  const sens = Number.isFinite(Number(opts.sensitivity)) ? Number(opts.sensitivity) : 0.66;
   const highThr = Number.isFinite(Number(opts.highThresholdOn))
     ? Number(opts.highThresholdOn)
     : Math.max(0.32, Math.round((sens - 0.16) * 100) / 100);
+  const onsetMode = Number.isFinite(Number(opts.onsetMode))
+    ? Math.max(1, Math.min(3, Math.round(Number(opts.onsetMode))))
+    : 2;
   const minDurMs = Number.isFinite(Number(opts.minDurationMs)) ? Number(opts.minDurationMs) : 80;
   const track = opts.track || { openStringMidis: [40, 45, 50, 55, 59, 64], capo: 0 };
 
@@ -1358,6 +1373,7 @@ export function recomputeOfflineRecordedFrames(frames = [], opts = {}) {
     maxMidi,
     thresholdOn: sens,
     highThresholdOn: highThr,
+    onsetMode,
     autoAdapt: false
   });
   const gate = createDurationGate(minDurMs);
@@ -1439,7 +1455,8 @@ export function createStudioMicController(deps) {
     const highOn = prefs.detectHighThresholdOn !== null
       ? prefs.detectHighThresholdOn
       : Math.max(0.32, Math.min(on, Math.round((on - 0.16) * 100) / 100));
-    return { thresholdOn: on, highThresholdOn: highOn };
+    const onsetMode = prefs.detectMode || 2;
+    return { thresholdOn: on, highThresholdOn: highOn, onsetMode };
   }
 
   function applyStudioOverride() {
@@ -1449,8 +1466,8 @@ export function createStudioMicController(deps) {
       savedGlobalConfig = det.getConfig();
     }
     const prefs = getPrefs();
-    const { thresholdOn, highThresholdOn } = resolveThresholds(prefs);
-    det.updateConfig({ thresholdOn, highThresholdOn });
+    const { thresholdOn, highThresholdOn, onsetMode } = resolveThresholds(prefs);
+    det.updateConfig({ thresholdOn, highThresholdOn, onsetMode });
     stepGate.setMinDurationMs(prefs.minNoteDurationMs);
     liveRecGate.setMinDurationMs(prefs.minNoteDurationMs);
     return true;
@@ -1686,10 +1703,11 @@ export function createStudioMicController(deps) {
           sampleRate: offlineSampleRate,
           events: []
         };
-        const { thresholdOn, highThresholdOn } = resolveThresholds(prefs);
+        const { thresholdOn, highThresholdOn, onsetMode } = resolveThresholds(prefs);
         const res = recomputeOfflineRecordedFrames(frames, {
           sensitivity: thresholdOn,
           highThresholdOn,
+          onsetMode,
           minDurationMs: prefs.minNoteDurationMs,
           tempoBpm: bpm,
           numerator: curM.numerator,
@@ -1733,10 +1751,11 @@ export function createStudioMicController(deps) {
     const bpm = Number(ui.song.tempoBpm) || 120;
 
     if (lastRecording.mode === 'offline' && Array.isArray(lastRecording.frames)) {
-      const { thresholdOn, highThresholdOn } = resolveThresholds(prefs);
+      const { thresholdOn, highThresholdOn, onsetMode } = resolveThresholds(prefs);
       const res = recomputeOfflineRecordedFrames(lastRecording.frames, {
         sensitivity: thresholdOn,
         highThresholdOn,
+        onsetMode,
         minDurationMs: prefs.minNoteDurationMs,
         tempoBpm: bpm,
         numerator: curM.numerator,

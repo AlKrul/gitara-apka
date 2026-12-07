@@ -88,10 +88,14 @@ import {
   validateMeasureMeter
 } from '../web/js/studio/studioModel.js';
 import {
+  STUDIO_ACTION_SHORTCUTS,
   STUDIO_COMMANDS,
   filterStudioCommands,
+  getStudioCommandShortcut,
+  matchStudioCommandShortcut,
   renderCommandPaletteHtml,
-  renderStudioPaletteHtml
+  renderStudioPaletteHtml,
+  renderStudioShortcutsModalHtml
 } from '../web/js/studio/studioPalette.js';
 import {
   createDurationGate,
@@ -132,6 +136,14 @@ import {
   parseImportText,
   sanitizeItemId
 } from '../web/js/userLibrary.js';
+import {
+  collectLibraryFolders,
+  convertExerciseTabToStudioSong,
+  filterStudioLibraryProjects,
+  parseMidiToStudioSong,
+  renderStudioLibraryPanelHtml,
+  resolveDropCatalogAction
+} from '../web/js/studio/studioLibrary.js';
 
 // 1. Nazewnictwo nut A-G (bez H) i konwersje MIDI z kapodastrem oraz basem 4-str.
 {
@@ -2408,4 +2420,286 @@ await (async () => {
   console.log('[OK] Test 35: Czysty UI perkusji, tryby Wpisuj/Odsłuch klocków i dedykowany odsłuch samej perkusji');
 }
 
-console.log('\nWszystkie testy Studio TAB (35/35) zakończone sukcesem!');
+// 36. Biblioteka Studia TAB: pole folder w userLibrary, import TAB/MIDI i katalogowanie Drag & Drop
+{
+  const storageMap = new Map();
+  const store36 = createUserLibraryStore({
+    fetchFn: null,
+    storage: {
+      getItem: (k) => storageMap.get(k) || null,
+      setItem: (k, v) => storageMap.set(k, v)
+    },
+    storageKey: 'test_lib_36'
+  });
+  await store36.load();
+
+  const demoA = createDemoSong('rock_riff_em');
+  const demoB = createDemoSong('blues_shuffle_a');
+  const savedA = await store36.saveItem('studio', {
+    id: 'stu_riff_a',
+    name: 'Riff A',
+    folder: 'Riffy Metal',
+    song: demoA
+  });
+  const savedB = await store36.saveItem('studio', {
+    id: 'stu_blues_b',
+    name: 'Shuffle B',
+    song: demoB
+  });
+  const savedC = await store36.saveItem('studio', {
+    id: 'stu_etude_c',
+    name: 'Etiuda C',
+    song: createEmptySong({ title: 'Etiuda C', bpm: 110 })
+  });
+  assert.equal(savedA.folder, 'Riffy Metal');
+  assert.equal(savedB.folder, '');
+
+  const packJson = JSON.stringify(exportItemPayload('studio', savedA));
+  const parsedBack = parseImportText(packJson, 'studio');
+  assert.equal(parsedBack.entries[0].item.folder, 'Riffy Metal', 'Eksport/import zachowuje nazwę katalogu');
+
+  const curItems = store36.getItems('studio');
+  assert.deepEqual(collectLibraryFolders(curItems, ['Pusty Katalog']), ['Pusty Katalog', 'Riffy Metal']);
+  assert.equal(filterStudioLibraryProjects(curItems, { folder: 'Riffy Metal' }).length, 1);
+  assert.equal(filterStudioLibraryProjects(curItems, { folder: '__uncat__' }).length, 2);
+  assert.equal(filterStudioLibraryProjects(curItems, { query: 'shuffle' }).length, 1);
+
+  // Drag & Drop 1: upuszczenie na istniejący katalog
+  const r1 = resolveDropCatalogAction(curItems, ['Pusty Katalog'], {
+    draggedId: 'stu_blues_b',
+    targetKind: 'folder',
+    targetFolder: 'Riffy Metal'
+  });
+  assert.equal(r1.action, 'move');
+  assert.deepEqual(r1.updates, [{ id: 'stu_blues_b', folder: 'Riffy Metal' }]);
+
+  // Drag & Drop 2: upuszczenie do „Bez katalogu”
+  const r2 = resolveDropCatalogAction(curItems, [], {
+    draggedId: 'stu_riff_a',
+    targetKind: 'uncat'
+  });
+  assert.equal(r2.action, 'move');
+  assert.deepEqual(r2.updates, [{ id: 'stu_riff_a', folder: '' }]);
+
+  // Drag & Drop 3: wspólne pole „+ Nowy katalog”
+  const r3 = resolveDropCatalogAction(curItems, [], {
+    draggedId: 'stu_blues_b',
+    targetKind: 'new-folder'
+  });
+  assert.equal(r3.action, 'create-and-move');
+  assert.equal(r3.createdFolder, 'Katalog 1');
+  assert.deepEqual(r3.updates, [{ id: 'stu_blues_b', folder: 'Katalog 1' }]);
+
+  // Drag & Drop 4: upuszczenie utworu B bez katalogu na utwór C bez katalogu -> tworzy wspólny katalog dla OBU
+  const r4 = resolveDropCatalogAction(curItems, ['Katalog 1'], {
+    draggedId: 'stu_blues_b',
+    targetKind: 'project',
+    targetProjectId: 'stu_etude_c'
+  });
+  assert.equal(r4.action, 'create-and-move');
+  assert.equal(r4.createdFolder, 'Katalog 2');
+  assert.deepEqual(r4.updates, [
+    { id: 'stu_etude_c', folder: 'Katalog 2' },
+    { id: 'stu_blues_b', folder: 'Katalog 2' }
+  ]);
+
+  // Konwerter ćwiczenia TAB (.gitara-tab.json) -> StudioSong
+  const convSong = convertExerciseTabToStudioSong({
+    title: 'Pentatonika E-moll',
+    tempoBpm: 108,
+    timeSigNum: 4,
+    timeSigDen: 4,
+    recordedEvents: [
+      { s: 0, f: 0, midi: 40, dur: 0, rest: 0, tech: '-' },
+      { s: 0, f: 3, midi: 43, dur: 1, rest: 0, tech: 'H' },
+      { s: 1, f: 0, midi: 45, dur: 1, rest: 0, tech: '-' },
+      { s: 1, f: 2, midi: 47, dur: 0, rest: 0, tech: '-' }
+    ]
+  });
+  assert.equal(convSong.title, 'Pentatonika E-moll');
+  assert.equal(convSong.tempoBpm, 108);
+  assert.equal(validateMeasureMeter(convSong.tracks[0].measures[0]).status, 'ok');
+  assert.equal(convSong.tracks[0].measures[0].beats[0].notes[0].fret, 0);
+  assert.equal(convSong.tracks[0].measures[0].beats[1].notes[0].hammerOn, true);
+
+  // Parser binarny Standard MIDI (.mid, Format 1: ślad melodyczny ch0 + perkusja ch9)
+  const buildMinimalMidi = () => {
+    const mthd = new Uint8Array([
+      0x4D, 0x54, 0x68, 0x64, 0x00, 0x00, 0x00, 0x06,
+      0x00, 0x01, 0x00, 0x02, 0x01, 0xE0 // Format 1, 2 tracks, 480 TPQ
+    ]);
+    // Track 0: tempo 140 BPM (428571 us) + 2 quarter notes E3(52), G3(55) on ch 0
+    const tr0Data = [
+      0x00, 0xFF, 0x51, 0x03, 0x06, 0x8A, 0x1B,
+      0x00, 0x90, 52, 100,
+      0x83, 0x60, 0x80, 52, 0,
+      0x00, 0x90, 55, 110,
+      0x83, 0x60, 0x80, 55, 0,
+      0x00, 0xFF, 0x2F, 0x00
+    ];
+    // Track 1: kick (36) on ch 9
+    const tr1Data = [
+      0x00, 0x99, 36, 115,
+      0x83, 0x60, 0x89, 36, 0,
+      0x00, 0xFF, 0x2F, 0x00
+    ];
+    const mkTrk = (arr) => {
+      const b = new Uint8Array(8 + arr.length);
+      b.set([0x4D, 0x54, 0x72, 0x6B], 0);
+      new DataView(b.buffer).setUint32(4, arr.length, false);
+      b.set(arr, 8);
+      return b;
+    };
+    const t0 = mkTrk(tr0Data);
+    const t1 = mkTrk(tr1Data);
+    const out = new Uint8Array(mthd.length + t0.length + t1.length);
+    out.set(mthd, 0);
+    out.set(t0, mthd.length);
+    out.set(t1, mthd.length + t0.length);
+    return out.buffer;
+  };
+  const midiSong = parseMidiToStudioSong(buildMinimalMidi(), 'Test Riff MIDI');
+  assert.equal(midiSong.tempoBpm, 140);
+  assert.equal(midiSong.tracks.length, 2);
+  assert.equal(midiSong.tracks[0].instrumentType, 'guitar');
+  assert.equal(midiSong.tracks[1].instrumentType, 'drums');
+  assert.equal(midiSong.tracks[1].measures[0].customDrumGrid.lanes.kick[0], 3);
+
+  const libHtml = renderStudioLibraryPanelHtml({
+    projects: curItems,
+    customFolders: ['Pusty Katalog'],
+    activeFolder: '__all__',
+    query: '',
+    activeProjectId: 'stu_riff_a'
+  });
+  assert.ok(libHtml.includes('id="studioLibraryPanel"'));
+  assert.ok(libHtml.includes('data-lib-drop-kind="new-folder"'));
+  assert.ok(libHtml.includes('data-lib-drop-kind="folder" data-folder="Riffy Metal"'));
+  assert.ok(libHtml.includes('draggable="true"'));
+  assert.ok(libHtml.includes('Riff A'));
+
+  console.log('[OK] Test 36: Biblioteka Studia TAB, import plików TAB/MIDI oraz katalogowanie Drag & Drop');
+}
+
+// =========================================================================
+// Test 37: Jedno źródło prawdy skrótów GP8 (paleta, dymki, dispatcher, modal F1)
+// =========================================================================
+{
+  const song = createDemoSong('rock_riff_em');
+  const proPal = renderStudioPaletteHtml({
+    uiMode: 'pro',
+    track: song.tracks[0],
+    measure: song.tracks[0].measures[0],
+    beat: song.tracks[0].measures[0].beats[0],
+    note: song.tracks[0].measures[0].beats[0].notes[0],
+    cursor: { measureIdx: 0, beatIdx: 0, stringIdx: 0 }
+  });
+
+  // Sprawdź 100% synchronizację przycisków palety z mapą skrótów STUDIO_COMMANDS
+  for (const m of proPal.matchAll(/data-cmd="([^"]+)"([^>]*)/g)) {
+    const cmdId = m[1];
+    const attrs = m[2].replace(/&#39;/g, "'").replace(/&amp;/g, '&');
+    const expected = getStudioCommandShortcut(cmdId);
+    if (expected) {
+      assert.ok(
+        attrs.includes(`data-tip-kbd="${expected}"`),
+        `Przycisk ${cmdId} powinien mieć data-tip-kbd="${expected}", atrybuty: ${attrs}`
+      );
+      assert.ok(attrs.includes('title='), `Przycisk ${cmdId} powinien mieć atrybut title z podpowiedzią`);
+    }
+  }
+
+  assert.equal(matchStudioCommandShortcut({ key: 'i' }), 'effect:letRing');
+  assert.equal(matchStudioCommandShortcut({ key: 'n' }), 'effect:trill');
+  assert.equal(matchStudioCommandShortcut({ key: ';' }), 'effect:accented');
+  assert.equal(matchStudioCommandShortcut({ key: "'" }), 'effect:heavyAccented');
+  assert.equal(matchStudioCommandShortcut({ key: 'k' }), 'effect:staccato');
+  assert.equal(matchStudioCommandShortcut({ key: 'a' }), 'prompt:chord');
+  assert.equal(matchStudioCommandShortcut({ key: 'f' }), 'beat:fermata');
+  assert.equal(matchStudioCommandShortcut({ key: 'O', shiftKey: true }), 'harmonic:2');
+  assert.equal(matchStudioCommandShortcut({ key: 'S', shiftKey: true }), 'slide:legato');
+  assert.equal(matchStudioCommandShortcut({ key: 'D', shiftKey: true }), 'pick:1');
+  assert.equal(matchStudioCommandShortcut({ key: 'U', shiftKey: true }), 'pick:2');
+  assert.equal(matchStudioCommandShortcut({ key: '[', ctrlKey: true }), 'struct:repeatOpen');
+  assert.equal(matchStudioCommandShortcut({ key: '1', ctrlKey: true, code: 'Digit1' }), 'struct:volta:1');
+
+  const ui = {
+    song,
+    activeTrackIdx: 0,
+    cursor: { measureIdx: 0, beatIdx: 0, stringIdx: 0 },
+    studioPrefs: { uiMode: 'pro' },
+    history: createStudioHistory(50),
+    inlinePrompt: null,
+    cmdPalette: { open: false, query: '', selectedIdx: 0 },
+    shortcutsModalOpen: false,
+    selectionStart: null,
+    selectionEnd: null,
+    beatSelection: null,
+    clipboard: null,
+    clipboardScope: 'track',
+    clipboardPasteMode: 'overwrite'
+  };
+  let savedCount = 0;
+  let metroCount = 0;
+  let shortcutsToggleCount = 0;
+  const flashed = [];
+
+  const ctrl = createStudioInputController({
+    getState: () => ui,
+    pushUndo: () => ui.history.push(ui.song),
+    onSongChanged: () => {},
+    onRender: () => {},
+    onSave: () => { savedCount++; },
+    onToggleMetronome: () => { metroCount++; },
+    onToggleShortcuts: () => { shortcutsToggleCount++; ui.shortcutsModalOpen = !ui.shortcutsModalOpen; },
+    onShortcutFlash: (id) => { flashed.push(id); }
+  });
+
+  const hadRepeatOpen = Boolean(ui.song.tracks[0].measures[0].repeatOpen);
+  const kEv = (key, extra = {}) => ({ key, ctrlKey: false, metaKey: false, altKey: false, shiftKey: false, preventDefault() {}, ...extra });
+  assert.equal(ctrl.handleKeyDown(kEv('i')), true);
+  assert.equal(ctrl.handleKeyDown(kEv('k')), true);
+  assert.equal(ctrl.handleKeyDown(kEv('n')), true);
+  assert.equal(ctrl.handleKeyDown(kEv(';')), true);
+  assert.equal(ctrl.handleKeyDown(kEv("'")), true);
+  assert.equal(ctrl.handleKeyDown(kEv('f')), true);
+  assert.equal(ctrl.handleKeyDown(kEv('O', { shiftKey: true })), true);
+  assert.equal(ctrl.handleKeyDown(kEv('D', { shiftKey: true })), true);
+  assert.equal(ctrl.handleKeyDown(kEv('[', { ctrlKey: true })), true);
+  assert.equal(ctrl.handleKeyDown(kEv('1', { ctrlKey: true, code: 'Digit1' })), true);
+
+  const b0 = ui.song.tracks[0].measures[0].beats[0];
+  const n0 = b0.notes[0];
+  assert.equal(n0.letRing, true);
+  assert.equal(n0.staccato, true);
+  assert.equal(n0.trill, true);
+  assert.equal(n0.accented, true);
+  assert.equal(n0.heavyAccented, true);
+  assert.equal(n0.harmonicType, 2);
+  assert.equal(b0.fermata, true);
+  assert.equal(b0.pickStroke, 1);
+  assert.equal(Boolean(ui.song.tracks[0].measures[0].repeatOpen), !hadRepeatOpen);
+  assert.equal(ui.song.tracks[0].measures[0].voltaMask, 1);
+
+  assert.ok(flashed.includes('effect:letRing'));
+  assert.ok(flashed.includes('struct:repeatOpen'));
+
+  assert.equal(ctrl.handleKeyDown(kEv('s', { ctrlKey: true })), true);
+  assert.equal(savedCount, 1);
+  assert.equal(ctrl.handleKeyDown(kEv('m', { altKey: true })), true);
+  assert.equal(metroCount, 1);
+  assert.equal(ctrl.handleKeyDown(kEv('F1')), true);
+  assert.equal(shortcutsToggleCount, 1);
+  assert.equal(ui.shortcutsModalOpen, true);
+  assert.equal(ctrl.handleKeyDown(kEv('Escape')), true);
+  assert.equal(ui.shortcutsModalOpen, false);
+
+  const modalHtml = renderStudioShortcutsModalHtml();
+  assert.ok(modalHtml.includes('studio-shortcuts-dialog'));
+  assert.ok(modalHtml.includes(STUDIO_ACTION_SHORTCUTS['save-project-local']));
+  assert.ok(modalHtml.includes('Let Ring'));
+
+  console.log('[OK] Test 37: Jedno źródło prawdy skrótów GP8 (paleta, dymki, dispatcher, modal F1)');
+}
+
+console.log('\nWszystkie testy Studio TAB (37/37) zakończone sukcesem!');

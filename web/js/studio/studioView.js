@@ -29,6 +29,7 @@ import {
   createTabNote,
   deserializeStudioSong,
   detectKeyFromSongJs,
+  detectModeToThresholds,
   duplicateTrack,
   expandSongToLinearMeasures,
   findFretCandidatesForMidi,
@@ -53,6 +54,7 @@ import {
   setMeasureTimeSignature,
   setTrackTuning,
   thresholdToSensitivityOffset,
+  thresholdsToDetectMode,
   validateMeasureMeter
 } from './studioModel.js';
 import { DRUM_BLOCKS, DRUM_GRID_LANES, drumBlockToGridPattern } from './studioDrumBlocks.js';
@@ -60,10 +62,12 @@ import { computeActiveAndNextNotes, createStudioPlayer } from './studioPlayer.js
 import { createStudioInputController, createStudioMicController } from './studioInputs.js';
 import { createSoundFontSynth } from './studioSoundFont.js';
 import {
+  STUDIO_ACTION_SHORTCUTS,
   filterStudioCommands,
   renderCommandPaletteHtml,
   renderInlinePromptBar,
-  renderStudioPaletteHtml
+  renderStudioPaletteHtml,
+  renderStudioShortcutsModalHtml
 } from './studioPalette.js';
 import {
   computePlayheadXForMeasure,
@@ -73,6 +77,15 @@ import {
   renderStudioFretboardSvg,
   renderStudioTabSvg
 } from './studioRenderer.js';
+import {
+  collectLibraryFolders,
+  convertExerciseTabToStudioSong,
+  generateNextFolderName,
+  normalizeFolderName,
+  parseMidiToStudioSong,
+  renderStudioLibraryPanelHtml,
+  resolveDropCatalogAction
+} from './studioLibrary.js';
 import { uiIcon } from '../uiIcons.js';
 
 const SPEED_PRESETS = [25, 50, 75, 90, 100, 125, 150];
@@ -94,6 +107,26 @@ const KEYBOARD_TONE_OPTIONS = [
 
 const boundContainers = new WeakSet();
 
+const STUDIO_CUSTOM_FOLDERS_KEY = 'apka_gitara_studio_folders_v1';
+
+function loadCustomStudioFolders() {
+  if (typeof localStorage === 'undefined') return [];
+  try {
+    const arr = JSON.parse(localStorage.getItem(STUDIO_CUSTOM_FOLDERS_KEY) || '[]');
+    if (!Array.isArray(arr)) return [];
+    return collectLibraryFolders([], arr);
+  } catch (_) {
+    return [];
+  }
+}
+
+function persistCustomStudioFolders(folders) {
+  if (typeof localStorage === 'undefined') return;
+  try {
+    localStorage.setItem(STUDIO_CUSTOM_FOLDERS_KEY, JSON.stringify(collectLibraryFolders([], folders)));
+  } catch (_) {}
+}
+
 function getHost() {
   return (typeof window !== 'undefined' && window.__gitaraStudioHost) ? window.__gitaraStudioHost : null;
 }
@@ -102,6 +135,11 @@ const studioUi = {
   song: createDemoSong('rock_riff_em'),
   demoId: 'rock_riff_em',
   savedProjectId: null,
+  libraryOpen: false,
+  libraryFolder: '__all__',
+  libraryQuery: '',
+  libraryCustomFolders: loadCustomStudioFolders(),
+  libraryRenamingFolder: null,
   history: createStudioHistory(50),
   activeTrackIdx: 0,
   cursor: { measureIdx: 0, beatIdx: 0, stringIdx: 0 },
@@ -130,6 +168,7 @@ const studioUi = {
   showScoreNoteNames: true,
   inlinePrompt: null,
   cmdPalette: { open: false, query: '', selectedIdx: 0 },
+  shortcutsModalOpen: false,
   rightPanelTab: 'tools',
   metroPanelOpen: false,
   arrangerOpen: true,
@@ -245,10 +284,8 @@ function syncTrackWithGlobalTuning(track) {
   return true;
 }
 
-function formatSensitivityOffsetLabel(offset) {
-  const off = Math.max(-5, Math.min(5, Math.round(Number(offset) || 0)));
-  if (off === 0) return 'Domyślna';
-  return off > 0 ? `+${off} (czulsza)` : `${off} (mniej czuła)`;
+function formatDetectModeLabel(mode) {
+  return detectModeToThresholds(mode).shortLabel;
 }
 
 function enterSimpleModeProjection() {
@@ -406,6 +443,8 @@ function buildFretboardRenderOpts(track, {
 }
 
 function updateLiveFretboard() {
+  const hostState = getHost()?.getState?.();
+  if (hostState && hostState.mainView !== 'studio') return;
   const mount = document.getElementById('studioFretboardMount');
   if (!mount) return;
   const track = studioUi.song.tracks[studioUi.activeTrackIdx];
@@ -653,7 +692,8 @@ function renderInspectorHtml(ctx = {}) {
   const topTabs = `<div class="studio-insp-tabs">
     <button type="button" class="studio-insp-tab-btn ${studioUi.rightPanelTab !== 'settings' ? 'active' : ''}" data-action="set-right-tab" data-tab="tools" data-tip-name="Panel narzędzi" data-tip-desc="Kafelki rytmu, artykulacji, technik, struktury i schowka.">${uiIcon('sliders')} Narzędzia</button>
     <button type="button" class="studio-insp-tab-btn ${studioUi.rightPanelTab === 'settings' ? 'active' : ''}" data-action="set-right-tab" data-tab="settings" data-tip-name="Ustawienia utworu i ścieżki" data-tip-desc="Brzmienie, strój, kapodaster, tonacja, SoundFont2 oraz zapis projektu.">${uiIcon('settings')} Ustawienia</button>
-    <button type="button" class="studio-btn sm" data-action="open-cmdk" data-tip-name="Szybka wyszukiwarka komend" data-tip-desc="Znajdź i uruchom dowolną akcję lub skrót Studia TAB." data-tip-kbd="Ctrl+K">${uiIcon('search')}</button>
+    <button type="button" class="studio-btn sm" data-action="open-cmdk" data-tip-name="Szybka wyszukiwarka komend" data-tip-desc="Znajdź i uruchom dowolną akcję lub skrót Studia TAB." data-tip-kbd="${STUDIO_ACTION_SHORTCUTS['open-cmdk']}" title="Szybka wyszukiwarka (${STUDIO_ACTION_SHORTCUTS['open-cmdk']})">${uiIcon('search')}</button>
+    <button type="button" class="studio-btn sm ${studioUi.shortcutsModalOpen ? 'active' : ''}" data-action="open-shortcuts" data-tip-name="Lista skrótów (styl Guitar Pro 8)" data-tip-desc="Otwiera pełną tabelę skrótów zsynchronizowaną z przyciskami edytora." data-tip-kbd="${STUDIO_ACTION_SHORTCUTS['open-shortcuts']}" title="Skróty klawiszowe (${STUDIO_ACTION_SHORTCUTS['open-shortcuts']})">?</button>
   </div>`;
 
   if (studioUi.rightPanelTab !== 'settings') {
@@ -769,6 +809,8 @@ function renderInspectorHtml(ctx = {}) {
 }
 
 function renderAllStudio() {
+  const hostState = getHost()?.getState?.();
+  if (hostState && hostState.mainView !== 'studio') return;
   const stageEl = studioUi.lastStageEl;
   const inspEl = studioUi.lastInspEl;
   if (!stageEl) return;
@@ -834,6 +876,7 @@ function renderAllStudio() {
     ...studioUi.cmdPalette,
     results: studioUi.cmdPalette.open ? filterStudioCommands(studioUi.cmdPalette.query) : []
   });
+  const shortcutsModalHtml = studioUi.shortcutsModalOpen ? renderStudioShortcutsModalHtml() : '';
 
   const selCtx = resolveSelectedNoteContext();
   const cands = selCtx ? findFretCandidatesForMidi(track, selCtx.midi, 0, curMaxFret) : [];
@@ -854,10 +897,11 @@ function renderAllStudio() {
     : '';
 
   const micMode = micCtrl.getMode();
-  const sensOffset = (studioUi.studioPrefs.detectSensitivityOffset !== undefined && studioUi.studioPrefs.detectSensitivityOffset !== null)
-    ? Math.max(-5, Math.min(5, Math.round(Number(studioUi.studioPrefs.detectSensitivityOffset) || 0)))
-    : thresholdToSensitivityOffset(studioUi.studioPrefs.detectSensitivity);
-  const sensLabel = formatSensitivityOffsetLabel(sensOffset);
+  const detectMode = (studioUi.studioPrefs.detectMode !== undefined && studioUi.studioPrefs.detectMode !== null)
+    ? Math.max(1, Math.min(3, Math.round(Number(studioUi.studioPrefs.detectMode) || 2)))
+    : thresholdsToDetectMode(studioUi.studioPrefs.detectSensitivity, studioUi.studioPrefs.detectSensitivityOffset);
+  const detectModeInfo = detectModeToThresholds(detectMode);
+  const sensLabel = detectModeInfo.shortLabel;
   const minDurMs = studioUi.studioPrefs.minNoteDurationMs || 80;
   const recMode = studioUi.studioPrefs.liveRecMode || 'offline';
   const gridVal = studioUi.studioPrefs.quantizeGrid ?? 1;
@@ -933,13 +977,10 @@ function renderAllStudio() {
            <button type="button" class="studio-btn sm" data-action="insert-live-chord" data-tip-name="Wstaw akord z gryfu" data-tip-desc="Wpisuje aktualnie słyszane przez mikrofon lub podświetlone dźwięki jako akord w bieżącym slocie.">${uiIcon('plus')} Wstaw akord</button>
            ${micMode === 'playalong' ? `<span id="studioPlayAlongStats" class="studio-playalong-badge">Trafienia: <strong>${paStats.hits}/${paStats.total} (${paStats.percent}%)</strong> · ${escapeHtml(paStats.lastFeedback)}</span>` : ''}
            <div style="margin-left:auto;display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
-             <div class="studio-mic-slider-wrap" data-tip-name="Wrażliwość wykrywania nut" data-tip-desc="Sprawdzony próg domyślny (0) + szybka korekta od -5 do +5 tylko dla Studia TAB. Plus = wyższa czułość (cichsze nuty), minus = mniejsza czułość (mniej szumu).">
-               <span>Wrażliwość</span>
-               <button type="button" class="studio-zoom-btn" data-action="studio-sens-step" data-delta="-1" ${sensOffset <= -5 ? 'disabled' : ''} title="Mniejsza czułość">−</button>
-               <input id="studioSensitivitySlider" type="range" min="-5" max="5" step="1" value="${sensOffset}" data-action="studio-sensitivity" style="width:74px;">
-               <button type="button" class="studio-zoom-btn" data-action="studio-sens-step" data-delta="1" ${sensOffset >= 5 ? 'disabled' : ''} title="Większa czułość">+</button>
-               <strong id="studioSensitivityVal" style="min-width:66px;text-align:center;">${escapeHtml(sensLabel)}</strong>
-               ${sensOffset !== 0 ? `<button type="button" class="studio-zoom-btn" data-action="studio-sens-reset" title="Przywróć sprawdzoną wartość domyślną">↺</button>` : ''}
+             <div class="studio-mic-slider-wrap" data-tip-name="Tryb czułości wykrywania (1–3)" data-tip-desc="Tryb 1: Najczulszy (łapie najcichsze nuty, jak w Skalach). Tryb 2: Domyślny dla TAB (odcina pogłos poprzednich strun i skupia się na atakach). Tryb 3: Ścisły (wyłącznie wyraźne ataki).">
+               <span>Czułość</span>
+               <input id="studioDetectModeSlider" type="range" min="1" max="3" step="1" value="${detectMode}" data-action="studio-detect-mode" style="width:60px;">
+               <strong id="studioDetectModeVal" style="min-width:92px;text-align:center;">${escapeHtml(sensLabel)}</strong>
              </div>
              <label class="studio-mic-slider-wrap" data-tip-name="Minimalny czas nuty" data-tip-desc="Bramka czasu trwania odfiltrowująca krótkie trzaski i uderzenia krótsze niż próg.">
                <span>Min.</span>
@@ -1022,33 +1063,66 @@ function renderAllStudio() {
   const selectedProjVal = studioUi.savedProjectId
     ? `saved:${studioUi.savedProjectId}`
     : `demo:${studioUi.demoId || 'rock_riff_em'}`;
+  const libFolders = collectLibraryFolders(savedProjects, studioUi.libraryCustomFolders);
+  const uncatProjects = savedProjects.filter(pr => !normalizeFolderName(pr?.folder));
+  const folderGroupsHtml = libFolders.map(fName => {
+    const itemsInFolder = savedProjects.filter(pr => normalizeFolderName(pr?.folder).toLowerCase() === fName.toLowerCase());
+    if (itemsInFolder.length === 0) return '';
+    return `<optgroup label="Katalog: ${escapeHtml(fName)} (${itemsInFolder.length})">
+      ${itemsInFolder.map(pr => `<option value="saved:${escapeHtml(pr.id)}" ${selectedProjVal === `saved:${pr.id}` ? 'selected' : ''}>${escapeHtml(pr.name || pr.song?.title || 'Projekt')}</option>`).join('')}
+    </optgroup>`;
+  }).join('');
   const projectSelectHtml = `<select data-action="load-project" style="max-width:190px;" data-tip-name="Biblioteka projektów Studia TAB" data-tip-desc="Wybierz przykład demo lub jeden z zapisanych/wczytanych utworów lokalnych.">
     <optgroup label="Przykłady (Demo)">
       <option value="demo:rock_riff_em" ${selectedProjVal === 'demo:rock_riff_em' ? 'selected' : ''}>Demo: Neon Riff (Em)</option>
       <option value="demo:blues_shuffle_a" ${selectedProjVal === 'demo:blues_shuffle_a' ? 'selected' : ''}>Demo: Blues Shuffle (A)</option>
     </optgroup>
-    ${savedProjects.length > 0 ? `<optgroup label="Moje i wczytane (${savedProjects.length})">
-      ${savedProjects.map(pr => `<option value="saved:${escapeHtml(pr.id)}" ${selectedProjVal === `saved:${pr.id}` ? 'selected' : ''}>${pr.source === 'imported' ? '[Plik] ' : '[Zapis] '}${escapeHtml(pr.name || pr.song?.title || 'Projekt')}</option>`).join('')}
+    ${folderGroupsHtml}
+    ${uncatProjects.length > 0 ? `<optgroup label="Moje i wczytane (${uncatProjects.length})">
+      ${uncatProjects.map(pr => `<option value="saved:${escapeHtml(pr.id)}" ${selectedProjVal === `saved:${pr.id}` ? 'selected' : ''}>${pr.source === 'imported' ? '[Plik] ' : '[Zapis] '}${escapeHtml(pr.name || pr.song?.title || 'Projekt')}</option>`).join('')}
     </optgroup>` : ''}
   </select>`;
+  const isLibraryTab = (getHost()?.getState?.()?.studioSubtab === 'library') ||
+    (!getHost()?.setStudioSubtab && studioUi.libraryOpen);
+  if (isLibraryTab) {
+    const libraryFullHtml = renderStudioLibraryPanelHtml({
+      projects: savedProjects,
+      customFolders: studioUi.libraryCustomFolders,
+      activeFolder: studioUi.libraryFolder,
+      query: studioUi.libraryQuery,
+      activeProjectId: studioUi.savedProjectId,
+      activeDemoId: studioUi.demoId,
+      renamingFolder: studioUi.libraryRenamingFolder,
+      fullPage: true
+    });
+    stageEl.innerHTML = `<div class="studio-lib-shell">
+      <div style="display:flex;align-items:center;justify-content:flex-end;margin-bottom:8px;min-height:24px;">
+        <span id="studioToastMsg" class="studio-toast" style="display:${studioUi.statusMsg ? 'inline-flex' : 'none'};">${escapeHtml(studioUi.statusMsg)}</span>
+      </div>
+      <input id="studioJsonFileInput" type="file" multiple accept=".json,.gitara.json,.gitara-studio.json,.gitara-tab.json,.gitara-pack.json,.mid,.midi,application/json,audio/midi" style="display:none;" data-action="import-json-file">
+      ${libraryFullHtml}
+    </div>`;
+    if (inspEl) inspEl.innerHTML = '';
+    return;
+  }
 
   stageEl.innerHTML = `<div class="studio-shell">
     <!-- Strefa A: Zwarty 2-wierszowy pasek transportu, tempa i plików -->
     <div class="studio-zone-a">
       <div class="studio-zone-a-row">
         <div class="studio-group">
-          <button id="studioPlayToggleBtn" type="button" class="studio-btn sm primary" data-action="play-toggle" data-tip-name="Odtwarzanie" data-tip-desc="Uruchamia lub zatrzymuje (pauza) odtwarzanie wszystkich słyszalnych ścieżek." data-tip-kbd="Spacja">${playingNow ? `${uiIcon('pause')} Pauza` : `${uiIcon('play')} Start`}</button>
-          <button type="button" class="studio-btn sm" data-action="stop" data-tip-name="Stop" data-tip-desc="Zatrzymuje odtwarzanie i cofa kursor na początek pętli lub utworu.">${uiIcon('stop')} Stop</button>
-          <button type="button" class="studio-btn sm ${studioUi.countInEnabled ? 'active' : ''}" data-action="toggle-countin" data-tip-name="Count-In (1-2-3-4)" data-tip-desc="Odlicza jeden pełny takt metronomem przed rozpoczęciem odtwarzania lub nagrywania.">${uiIcon('clock')} 1-2-3-4</button>
-          <button type="button" class="studio-btn sm ${studioUi.metronomeEnabled ? 'active' : ''}" data-action="toggle-metronome" data-tip-name="Metronom" data-tip-desc="Włącza lub wyłącza klik metronomu podczas odtwarzania.">${uiIcon('metronome')} Metr.</button>
+          <button id="studioPlayToggleBtn" type="button" class="studio-btn sm primary" data-action="play-toggle" data-tip-name="Odtwarzanie" data-tip-desc="Uruchamia lub zatrzymuje (pauza) odtwarzanie wszystkich słyszalnych ścieżek." data-tip-kbd="${STUDIO_ACTION_SHORTCUTS['play-toggle']}" title="Odtwarzanie / Pauza (${STUDIO_ACTION_SHORTCUTS['play-toggle']})">${playingNow ? `${uiIcon('pause')} Pauza` : `${uiIcon('play')} Start`}</button>
+          <button type="button" class="studio-btn sm" data-action="stop" data-tip-name="Stop" data-tip-desc="Zatrzymuje odtwarzanie i cofa kursor na początek pętli lub utworu." data-tip-kbd="${STUDIO_ACTION_SHORTCUTS.stop}" title="Stop / Początek (${STUDIO_ACTION_SHORTCUTS.stop})">${uiIcon('stop')} Stop</button>
+          <button type="button" class="studio-btn sm ${studioUi.countInEnabled ? 'active' : ''}" data-action="toggle-countin" data-tip-name="Count-In (1-2-3-4)" data-tip-desc="Odlicza jeden pełny takt metronomem przed rozpoczęciem odtwarzania lub nagrywania." data-tip-kbd="${STUDIO_ACTION_SHORTCUTS['toggle-countin']}" title="Count-In (${STUDIO_ACTION_SHORTCUTS['toggle-countin']})">${uiIcon('clock')} 1-2-3-4</button>
+          <button type="button" class="studio-btn sm ${studioUi.metronomeEnabled ? 'active' : ''}" data-action="toggle-metronome" data-tip-name="Metronom" data-tip-desc="Włącza lub wyłącza klik metronomu podczas odtwarzania." data-tip-kbd="${STUDIO_ACTION_SHORTCUTS['toggle-metronome']}" title="Metronom (${STUDIO_ACTION_SHORTCUTS['toggle-metronome']})">${uiIcon('metronome')} Metr.</button>
           <button type="button" class="studio-btn sm ${studioUi.metroPanelOpen ? 'active' : ''}" data-action="toggle-metro-panel" data-tip-name="Klockowy metronom akcentów (A / B / C)" data-tip-desc="Rozwija siatkę ustawiania akcentów A/B/C dla każdej miary taktu oraz podpodziałów ×1–×4.">${uiIcon('grid')}</button>
           <span id="studioCountInBadge" class="studio-countin-badge" style="display:none;"></span>
         </div>
 
         ${isProUi ? `<div class="studio-group">
-          <button type="button" class="studio-btn sm ${studioUi.loopEnabled ? 'active' : ''}" data-action="toggle-loop" data-tip-name="Zapętl odtwarzanie (Pętla A–B)" data-tip-desc="Powtarza w kółko fragment między flagą startu i końca." data-tip-kbd="F9">${uiIcon('repeat')} Pętla</button>
-          <button type="button" class="studio-btn sm" data-action="set-loop-a" data-tip-name="Początek pętli" data-tip-desc="Ustawia start pętli na bieżącym takcie." data-tip-kbd="[">${uiIcon('flag-start')} T.${studioUi.loopStart + 1}</button>
-          <button type="button" class="studio-btn sm" data-action="set-loop-b" data-tip-name="Koniec pętli" data-tip-desc="Ustawia koniec pętli na bieżącym takcie." data-tip-kbd="]">${uiIcon('flag-end')} T.${studioUi.loopEnd + 1}</button>
+          <button type="button" class="studio-btn sm ${studioUi.loopEnabled ? 'active' : ''}" data-action="toggle-loop" data-tip-name="Zapętl odtwarzanie (Pętla A–B)" data-tip-desc="Powtarza w kółko fragment między flagą startu i końca." data-tip-kbd="${STUDIO_ACTION_SHORTCUTS['toggle-loop']}" title="Pętla A–B (${STUDIO_ACTION_SHORTCUTS['toggle-loop']})">${uiIcon('repeat')} Pętla</button>
+          <button type="button" class="studio-btn sm" data-action="set-loop-a" data-tip-name="Początek pętli" data-tip-desc="Ustawia start pętli na bieżącym takcie." data-tip-kbd="${STUDIO_ACTION_SHORTCUTS['set-loop-a']}" title="Początek pętli (${STUDIO_ACTION_SHORTCUTS['set-loop-a']})">${uiIcon('flag-start')} T.${studioUi.loopStart + 1}</button>
+          <button type="button" class="studio-btn sm" data-action="set-loop-b" data-tip-name="Koniec pętli" data-tip-desc="Ustawia koniec pętli na bieżącym takcie." data-tip-kbd="${STUDIO_ACTION_SHORTCUTS['set-loop-b']}" title="Koniec pętli (${STUDIO_ACTION_SHORTCUTS['set-loop-b']})">${uiIcon('flag-end')} T.${studioUi.loopEnd + 1}</button>
         </div>` : ''}
 
         <div class="studio-group" style="border-right:none;padding-right:0;">
@@ -1092,9 +1166,9 @@ function renderAllStudio() {
         <div class="studio-group" style="border-right:none;padding-right:0;">
           ${projectSelectHtml}
           <button type="button" class="studio-btn sm" data-action="new-song" data-tip-name="Nowy projekt" data-tip-desc="Tworzy czysty projekt z jedną ścieżką gitary i perkusją.">${uiIcon('file-plus')} Nowy</button>
-          <button type="button" class="studio-btn sm primary" data-action="save-project-local" data-tip-name="Zapisz w bibliotece lokalnej" data-tip-desc="Zapisuje ten utwór trwale w lokalnym folderze user_library/studio/.">${uiIcon('save')} Zapisz</button>
+          <button type="button" class="studio-btn sm primary" data-action="save-project-local" data-tip-name="Zapisz w bibliotece lokalnej" data-tip-desc="Zapisuje ten utwór trwale w lokalnym folderze user_library/studio/." data-tip-kbd="${STUDIO_ACTION_SHORTCUTS['save-project-local']}" title="Zapisz projekt (${STUDIO_ACTION_SHORTCUTS['save-project-local']})">${uiIcon('save')} Zapisz</button>
           <button type="button" class="studio-btn sm" data-action="export-json" data-tip-name="Eksportuj plik .gitara-studio.json" data-tip-desc="Pobiera plik projektu gotowy do wysłania znajomym.">${uiIcon('upload')} Eksportuj</button>
-          <button type="button" class="studio-btn sm" data-action="import-json-trigger" data-tip-name="Wczytaj plik na stałe" data-tip-desc="Wczytuje plik projektu (lub paczkę) i zapisuje go na stałe w lokalnej bibliotece.">${uiIcon('folder')} Wczytaj</button>
+          <button type="button" class="studio-btn sm" data-action="import-json-trigger" data-tip-name="Importuj pliki do biblioteki" data-tip-desc="Wczytuje jeden lub wiele plików (.gitara-studio.json, .gitara-tab.json, .gitara-pack.json, .mid) na stałe do biblioteki." data-tip-kbd="${STUDIO_ACTION_SHORTCUTS['import-json-trigger']}" title="Importuj pliki (${STUDIO_ACTION_SHORTCUTS['import-json-trigger']})">${uiIcon('folder')} Wczytaj</button>
           <button type="button" class="studio-btn sm" data-action="export-gp5" data-tip-name="Eksportuj Guitar Pro 5" data-tip-desc="Generuje binarny plik .GP5 ze wszystkimi ścieżkami, technikami, markerami i perkusją GM.">${uiIcon('download')} .GP5</button>
           ${isProUi ? `
             <button type="button" class="studio-btn sm" data-action="export-mid" data-tip-name="Eksportuj Standard MIDI" data-tip-desc="Generuje wielościeżkowy plik .MID (Format 1) z tempem, tonacją i kanałem perkusji 10.">${uiIcon('download')} .MID</button>
@@ -1104,10 +1178,11 @@ function renderAllStudio() {
               <button type="button" class="${sfEnabled ? 'active' : ''}" data-action="set-sound-mode" data-mode="sf2" ${sfStatus.loaded ? '' : 'disabled'}>.SF2</button>
             </div>
           ` : ''}
-          <input id="studioJsonFileInput" type="file" accept=".json,.gitara.json,.gitara-studio.json,.gitara-pack.json,application/json" style="display:none;" data-action="import-json-file">
+          <input id="studioJsonFileInput" type="file" multiple accept=".json,.gitara.json,.gitara-studio.json,.gitara-tab.json,.gitara-pack.json,.mid,.midi,application/json,audio/midi" style="display:none;" data-action="import-json-file">
           <input id="studioSf2FileInput" type="file" accept=".sf2" style="display:none;" data-action="import-sf2-file">
-          <button type="button" class="studio-btn sm" data-action="undo" ${studioUi.history.canUndo() ? '' : 'disabled'} data-tip-name="Cofnij" data-tip-desc="Cofa ostatnią operację edycji (historia 50 kroków)." data-tip-kbd="Ctrl+Z">↩</button>
-          <button type="button" class="studio-btn sm" data-action="redo" ${studioUi.history.canRedo() ? '' : 'disabled'} data-tip-name="Ponów" data-tip-desc="Przywraca cofniętą zmianę." data-tip-kbd="Ctrl+Y">↪</button>
+          <button type="button" class="studio-btn sm" data-action="undo" ${studioUi.history.canUndo() ? '' : 'disabled'} data-tip-name="Cofnij" data-tip-desc="Cofa ostatnią operację edycji (historia 50 kroków)." data-tip-kbd="${STUDIO_ACTION_SHORTCUTS.undo}" title="Cofnij (${STUDIO_ACTION_SHORTCUTS.undo})">↩</button>
+          <button type="button" class="studio-btn sm" data-action="redo" ${studioUi.history.canRedo() ? '' : 'disabled'} data-tip-name="Ponów" data-tip-desc="Przywraca cofniętą zmianę." data-tip-kbd="${STUDIO_ACTION_SHORTCUTS.redo}" title="Ponów (${STUDIO_ACTION_SHORTCUTS.redo})">↪</button>
+          <button type="button" class="studio-btn sm ${studioUi.shortcutsModalOpen ? 'active' : ''}" data-action="open-shortcuts" data-tip-name="Skróty klawiszowe (styl Guitar Pro 8)" data-tip-desc="Pokazuje zsynchronizowaną listę skrótów dla każdego przycisku Studia TAB." data-tip-kbd="${STUDIO_ACTION_SHORTCUTS['open-shortcuts']}" title="Skróty (${STUDIO_ACTION_SHORTCUTS['open-shortcuts']})">?</button>
         </div>
       </div>
     </div>
@@ -1185,6 +1260,7 @@ function renderAllStudio() {
       ${matrixHtml}
     </div>
     ${cmdkHtml}
+    ${shortcutsModalHtml}
   </div>`;
 
   if (inspEl) {
@@ -1269,10 +1345,20 @@ function saveCurrentStudioProject({ asNew = false } = {}) {
     return;
   }
   const title = (studioUi.song.title || 'Projekt Studio TAB').trim() || 'Projekt Studio TAB';
+  const existingItem = (!asNew && studioUi.savedProjectId)
+    ? (host.getLibraryItems?.('studio') || []).find(it => it.id === studioUi.savedProjectId)
+    : null;
+  const activeLibFolder = (studioUi.libraryFolder && studioUi.libraryFolder !== '__all__' && studioUi.libraryFolder !== '__uncat__')
+    ? normalizeFolderName(studioUi.libraryFolder)
+    : '';
+  const folder = existingItem
+    ? normalizeFolderName(existingItem.folder)
+    : activeLibFolder;
   const payload = {
     id: (!asNew && studioUi.savedProjectId) ? studioUi.savedProjectId : undefined,
     name: title,
     title,
+    folder,
     song: JSON.parse(JSON.stringify(studioUi.song)),
     studioPrefs: studioUi.studioPrefs,
     ...(studioUi.proBackup ? { proBackup: cloneSong(studioUi.proBackup) } : {})
@@ -1286,6 +1372,197 @@ function saveCurrentStudioProject({ asNew = false } = {}) {
   }).catch(err => {
     showToast(err?.message || 'Nie udało się zapisać projektu lokalnie');
   });
+}
+
+async function importStudioFiles(fileList) {
+  const files = Array.from(fileList || []).filter(Boolean);
+  if (files.length === 0) return;
+
+  const host = getHost();
+  const activeLibFolder = (studioUi.libraryFolder && studioUi.libraryFolder !== '__all__' && studioUi.libraryFolder !== '__uncat__')
+    ? normalizeFolderName(studioUi.libraryFolder)
+    : '';
+
+  let importedCount = 0;
+  let lastOpenedEntry = null;
+  let lastFallbackSong = null;
+
+  for (const file of files) {
+    const fileName = String(file.name || 'utwor');
+    const lowerName = fileName.toLowerCase();
+    const baseTitle = fileName.replace(/\.(gitara-studio|gitara-tab|gitara-pack|gitara)?\.(json|mid|midi)$/i, '')
+      .replace(/\.(json|mid|midi)$/i, '').trim() || 'Import';
+
+    if (lowerName.endsWith('.mid') || lowerName.endsWith('.midi')) {
+      const buf = await file.arrayBuffer();
+      const song = parseMidiToStudioSong(buf, baseTitle);
+      if (host && typeof host.saveLibraryItem === 'function') {
+        const saved = await host.saveLibraryItem('studio', {
+          name: song.title || baseTitle,
+          title: song.title || baseTitle,
+          folder: activeLibFolder,
+          source: 'imported',
+          song,
+          studioPrefs: studioUi.studioPrefs
+        });
+        if (saved) {
+          lastOpenedEntry = saved;
+          importedCount++;
+        }
+      } else {
+        lastFallbackSong = { song, studioPrefs: studioUi.studioPrefs };
+        importedCount++;
+      }
+      continue;
+    }
+
+    const text = await file.text();
+    let parsedJson = null;
+    try {
+      parsedJson = JSON.parse(text);
+    } catch (_) {
+      throw new Error(`Niepoprawny plik JSON: ${fileName}`);
+    }
+
+    const looksLikeExerciseTab = Boolean(
+      (parsedJson && Array.isArray(parsedJson.recordedEvents) && parsedJson.recordedEvents.length > 0) ||
+      (parsedJson && parsedJson.category === 'tabs' && parsedJson.item && Array.isArray(parsedJson.item.recordedEvents))
+    );
+
+    if (looksLikeExerciseTab) {
+      const song = convertExerciseTabToStudioSong(parsedJson, baseTitle);
+      if (host && typeof host.saveLibraryItem === 'function') {
+        const saved = await host.saveLibraryItem('studio', {
+          name: song.title || baseTitle,
+          title: song.title || baseTitle,
+          folder: activeLibFolder,
+          source: 'imported',
+          song,
+          studioPrefs: studioUi.studioPrefs
+        });
+        if (saved) {
+          lastOpenedEntry = saved;
+          importedCount++;
+        }
+      } else {
+        lastFallbackSong = { song, studioPrefs: studioUi.studioPrefs };
+        importedCount++;
+      }
+      continue;
+    }
+
+    if (host && typeof host.importLibraryText === 'function') {
+      const res = await host.importLibraryText(text, 'studio');
+      for (const entry of (res?.entries || [])) {
+        if (entry.category === 'studio' && entry.item) {
+          let finalItem = entry.item;
+          if (activeLibFolder && !normalizeFolderName(finalItem.folder) && typeof host.saveLibraryItem === 'function') {
+            finalItem = await host.saveLibraryItem('studio', { ...finalItem, folder: activeLibFolder });
+          } else if (finalItem.folder) {
+            studioUi.libraryCustomFolders = collectLibraryFolders([], [...studioUi.libraryCustomFolders, finalItem.folder]);
+            persistCustomStudioFolders(studioUi.libraryCustomFolders);
+          }
+          lastOpenedEntry = finalItem;
+        }
+      }
+      importedCount += (res?.count || 0);
+      host.refreshAfterLibraryImport?.(res);
+    } else {
+      lastFallbackSong = parsedJson;
+      importedCount++;
+    }
+  }
+
+  const stayInLibrary = (getHost()?.getState?.()?.studioSubtab === 'library') || studioUi.libraryOpen;
+  if (lastOpenedEntry) {
+    if (stayInLibrary) {
+      showToast(importedCount > 1
+        ? `Zaimportowano ${importedCount} plików do biblioteki`
+        : `Dodano do biblioteki „${lastOpenedEntry.name || lastOpenedEntry.song?.title || 'Utwór'}”`);
+    } else {
+      applyLoadedStudioItem(lastOpenedEntry, { savedId: lastOpenedEntry.id });
+      showToast(importedCount > 1
+        ? `Zaimportowano ${importedCount} plików do biblioteki (otwarto „${studioUi.song.title}”)`
+        : `Wczytano i zapisano w bibliotece „${studioUi.song.title}”`);
+    }
+  } else if (lastFallbackSong) {
+    applyLoadedStudioItem(lastFallbackSong, { savedId: null });
+    getHost()?.setStudioSubtab?.('editor');
+    showToast(`Wczytano „${studioUi.song.title}”`);
+  } else if (importedCount > 0) {
+    showToast(`Zapisano w bibliotece (${importedCount} elem.)`);
+  }
+  renderAllStudio();
+}
+
+async function applyLibraryDropCatalog({ draggedId, targetKind, targetFolder = '', targetProjectId = '' }) {
+  const host = getHost();
+  const projects = host?.getLibraryItems?.('studio') || [];
+  const res = resolveDropCatalogAction(projects, studioUi.libraryCustomFolders, {
+    draggedId,
+    targetKind,
+    targetFolder,
+    targetProjectId
+  });
+  if (res.action === 'noop' || res.updates.length === 0) return;
+
+  if (res.createdFolder) {
+    studioUi.libraryCustomFolders = collectLibraryFolders(projects, [...studioUi.libraryCustomFolders, res.createdFolder]);
+    persistCustomStudioFolders(studioUi.libraryCustomFolders);
+  }
+  if (host && typeof host.saveLibraryItem === 'function') {
+    for (const upd of res.updates) {
+      const proj = projects.find(p => p.id === upd.id);
+      if (proj) {
+        await host.saveLibraryItem('studio', { ...proj, folder: upd.folder });
+      }
+    }
+  }
+  if (res.activeFolder) {
+    studioUi.libraryFolder = res.activeFolder;
+  }
+  if (res.createdFolder) {
+    studioUi.libraryRenamingFolder = res.createdFolder;
+    showToast(`Utworzono katalog „${res.createdFolder}” (możesz zmienić nazwę)`);
+  } else if (targetKind === 'uncat') {
+    showToast('Przeniesiono utwór do „Bez katalogu”');
+  } else {
+    showToast(`Przeniesiono utwór do katalogu „${res.activeFolder}”`);
+  }
+  renderAllStudio();
+  if (res.createdFolder) {
+    const inp = document.getElementById('studioLibRenameInput');
+    if (inp) { inp.focus(); inp.select(); }
+  }
+}
+
+async function commitLibraryFolderRename(oldName, rawNewName) {
+  const oldNorm = normalizeFolderName(oldName);
+  const newNorm = normalizeFolderName(rawNewName);
+  studioUi.libraryRenamingFolder = null;
+  if (!oldNorm || !newNorm || oldNorm.toLowerCase() === newNorm.toLowerCase()) {
+    renderAllStudio();
+    return;
+  }
+  const host = getHost();
+  const projects = host?.getLibraryItems?.('studio') || [];
+  const nextFolders = studioUi.libraryCustomFolders.filter(f => normalizeFolderName(f).toLowerCase() !== oldNorm.toLowerCase());
+  nextFolders.push(newNorm);
+  studioUi.libraryCustomFolders = collectLibraryFolders(projects, nextFolders);
+  persistCustomStudioFolders(studioUi.libraryCustomFolders);
+
+  if (host && typeof host.saveLibraryItem === 'function') {
+    for (const pr of projects) {
+      if (normalizeFolderName(pr.folder).toLowerCase() === oldNorm.toLowerCase()) {
+        await host.saveLibraryItem('studio', { ...pr, folder: newNorm });
+      }
+    }
+  }
+  if (normalizeFolderName(studioUi.libraryFolder).toLowerCase() === oldNorm.toLowerCase()) {
+    studioUi.libraryFolder = newNorm;
+  }
+  showToast(`Zmieniono nazwę katalogu na „${newNorm}”`);
+  renderAllStudio();
 }
 
 function triggerJsonDownload() {
@@ -1424,6 +1701,20 @@ function insertLiveChordFromMic() {
   return true;
 }
 
+function flashStudioShortcutButton(cmdId) {
+  if (!cmdId || typeof document === 'undefined') return;
+  const targets = document.querySelectorAll(`[data-cmd="${cmdId}"]`);
+  targets.forEach(btn => {
+    btn.classList.remove('studio-kbd-flash');
+    void btn.offsetWidth;
+    btn.classList.add('studio-kbd-flash');
+    clearTimeout(btn._kbdFlashTimer);
+    btn._kbdFlashTimer = setTimeout(() => {
+      if (btn.isConnected) btn.classList.remove('studio-kbd-flash');
+    }, 380);
+  });
+}
+
 const inputCtrl = createStudioInputController({
   getState: () => studioUi,
   getMaxFret: getStudioMaxFret,
@@ -1436,6 +1727,26 @@ const inputCtrl = createStudioInputController({
   },
   onPlayToggle: () => player.togglePlay(),
   onStop: () => { player.stop(); renderAllStudio(); },
+  onSave: () => saveCurrentStudioProject(false),
+  onImport: () => {
+    const fileInp = document.getElementById('studioJsonFileInput');
+    if (fileInp) fileInp.click();
+  },
+  onToggleMetronome: () => {
+    studioUi.metronomeEnabled = !studioUi.metronomeEnabled;
+    player.setMetronome(studioUi.metronomeEnabled);
+    renderAllStudio();
+  },
+  onToggleCountIn: () => {
+    studioUi.countInEnabled = !studioUi.countInEnabled;
+    player.setCountIn(studioUi.countInEnabled);
+    renderAllStudio();
+  },
+  onToggleShortcuts: () => {
+    studioUi.shortcutsModalOpen = !studioUi.shortcutsModalOpen;
+    renderAllStudio();
+  },
+  onShortcutFlash: (cmdId) => flashStudioShortcutButton(cmdId),
   onSeek: (mIdx, bIdx) => { clampCursor(); player.seekTo(mIdx, bIdx); },
   onSetLoop: ({ enabled, start, end }) => {
     studioUi.loopEnabled = enabled;
@@ -1872,10 +2183,11 @@ function handleStageAction(target, eventType, origEvent = null) {
       }
       case 'studio-sens-step': {
         const delta = Number(actionEl.getAttribute('data-delta')) || 0;
-        const curOff = (studioUi.studioPrefs.detectSensitivityOffset !== undefined && studioUi.studioPrefs.detectSensitivityOffset !== null)
-          ? Number(studioUi.studioPrefs.detectSensitivityOffset)
-          : thresholdToSensitivityOffset(studioUi.studioPrefs.detectSensitivity);
-        const mapped = sensitivityOffsetToThresholds(curOff + delta);
+        const curMode = (studioUi.studioPrefs.detectMode !== undefined && studioUi.studioPrefs.detectMode !== null)
+          ? Number(studioUi.studioPrefs.detectMode)
+          : thresholdsToDetectMode(studioUi.studioPrefs.detectSensitivity, studioUi.studioPrefs.detectSensitivityOffset);
+        const mapped = detectModeToThresholds(curMode + delta);
+        studioUi.studioPrefs.detectMode = mapped.mode;
         studioUi.studioPrefs.detectSensitivityOffset = mapped.offset;
         studioUi.studioPrefs.detectSensitivity = mapped.thresholdOn;
         studioUi.studioPrefs.detectHighThresholdOn = mapped.highThresholdOn;
@@ -1885,7 +2197,8 @@ function handleStageAction(target, eventType, origEvent = null) {
         return;
       }
       case 'studio-sens-reset': {
-        const mapped = sensitivityOffsetToThresholds(0);
+        const mapped = detectModeToThresholds(2);
+        studioUi.studioPrefs.detectMode = mapped.mode;
         studioUi.studioPrefs.detectSensitivityOffset = mapped.offset;
         studioUi.studioPrefs.detectSensitivity = mapped.thresholdOn;
         studioUi.studioPrefs.detectHighThresholdOn = mapped.highThresholdOn;
@@ -2004,6 +2317,141 @@ function handleStageAction(target, eventType, origEvent = null) {
         }
         return;
       }
+      case 'toggle-library': {
+        const host = getHost();
+        studioUi.libraryRenamingFolder = null;
+        if (typeof host?.setStudioSubtab === 'function') {
+          const isLib = (host.getState?.()?.studioSubtab === 'library');
+          host.setStudioSubtab(isLib ? 'editor' : 'library');
+        } else {
+          studioUi.libraryOpen = !studioUi.libraryOpen;
+          renderAllStudio();
+        }
+        return;
+      }
+      case 'lib-select-folder':
+        studioUi.libraryFolder = actionEl.getAttribute('data-folder') || '__all__';
+        studioUi.libraryRenamingFolder = null;
+        renderAllStudio();
+        return;
+      case 'lib-new-folder': {
+        const projects = getHost()?.getLibraryItems?.('studio') || [];
+        const existing = collectLibraryFolders(projects, studioUi.libraryCustomFolders);
+        const newName = generateNextFolderName(existing, 'Katalog');
+        studioUi.libraryCustomFolders = collectLibraryFolders(projects, [...studioUi.libraryCustomFolders, newName]);
+        persistCustomStudioFolders(studioUi.libraryCustomFolders);
+        studioUi.libraryFolder = newName;
+        studioUi.libraryRenamingFolder = newName;
+        renderAllStudio();
+        const inp = document.getElementById('studioLibRenameInput');
+        if (inp) { inp.focus(); inp.select(); }
+        return;
+      }
+      case 'lib-rename-folder-start':
+        studioUi.libraryRenamingFolder = actionEl.getAttribute('data-folder') || null;
+        renderAllStudio();
+        {
+          const inp = document.getElementById('studioLibRenameInput');
+          if (inp) { inp.focus(); inp.select(); }
+        }
+        return;
+      case 'lib-rename-folder-cancel':
+        studioUi.libraryRenamingFolder = null;
+        renderAllStudio();
+        return;
+      case 'lib-rename-folder-save': {
+        const oldName = actionEl.getAttribute('data-old-folder') || studioUi.libraryRenamingFolder || '';
+        const inp = document.getElementById('studioLibRenameInput');
+        commitLibraryFolderRename(oldName, inp ? inp.value : oldName);
+        return;
+      }
+      case 'lib-delete-folder': {
+        const delFolder = normalizeFolderName(actionEl.getAttribute('data-folder'));
+        if (!delFolder) return;
+        const host = getHost();
+        const projects = host?.getLibraryItems?.('studio') || [];
+        studioUi.libraryCustomFolders = studioUi.libraryCustomFolders.filter(
+          f => normalizeFolderName(f).toLowerCase() !== delFolder.toLowerCase()
+        );
+        persistCustomStudioFolders(studioUi.libraryCustomFolders);
+        studioUi.libraryRenamingFolder = null;
+        if (normalizeFolderName(studioUi.libraryFolder).toLowerCase() === delFolder.toLowerCase()) {
+          studioUi.libraryFolder = '__all__';
+        }
+        Promise.all(
+          projects
+            .filter(pr => normalizeFolderName(pr.folder).toLowerCase() === delFolder.toLowerCase())
+            .map(pr => (host && typeof host.saveLibraryItem === 'function')
+              ? host.saveLibraryItem('studio', { ...pr, folder: '' })
+              : Promise.resolve())
+        ).then(() => {
+          showToast(`Usunięto katalog „${delFolder}”`);
+          renderAllStudio();
+        });
+        return;
+      }
+      case 'lib-open-project': {
+        const id = actionEl.getAttribute('data-id');
+        const found = (getHost()?.getLibraryItems?.('studio') || []).find(it => it.id === id);
+        if (found) {
+          applyLoadedStudioItem(found, { savedId: found.id });
+          studioUi.libraryOpen = false;
+          getHost()?.setStudioSubtab?.('editor');
+          showToast(`Otwarto „${studioUi.song.title}”`);
+          renderAllStudio();
+        }
+        return;
+      }
+      case 'lib-open-demo': {
+        const demoKey = actionEl.getAttribute('data-demo') || 'rock_riff_em';
+        player.stop();
+        pushUndoSnapshot();
+        studioUi.savedProjectId = null;
+        studioUi.proBackup = null;
+        studioUi.selPosAnalysis = null;
+        studioUi.savedPositionAreaRange = null;
+        studioUi.demoId = demoKey;
+        studioUi.song = createDemoSong(demoKey);
+        studioUi.activeTrackIdx = 0;
+        studioUi.cursor = { measureIdx: 0, beatIdx: 0, stringIdx: 0 };
+        studioUi.beatSelection = null;
+        studioUi.selectionStart = null;
+        studioUi.selectionEnd = null;
+        studioUi.lastPlacedNote = null;
+        studioUi.positionAreaRange = null;
+        studioUi.phrasePositions = [];
+        studioUi.selectedPhrasePosIdx = -1;
+        if (studioUi.studioPrefs?.uiMode !== 'pro') enterSimpleModeProjection();
+        studioUi.loopEnd = Math.min(3, Math.max(0, getMasterMeasureCount(studioUi.song) - 1));
+        reloadPlayerFromSong();
+        studioUi.libraryOpen = false;
+        getHost()?.setStudioSubtab?.('editor');
+        showToast(`Otwarto przykład „${studioUi.song.title}”`);
+        renderAllStudio();
+        return;
+      }
+      case 'lib-export-project': {
+        const id = actionEl.getAttribute('data-id');
+        const host = getHost();
+        const found = (host?.getLibraryItems?.('studio') || []).find(it => it.id === id);
+        if (found && host && typeof host.exportLibraryItem === 'function') {
+          host.exportLibraryItem('studio', found);
+          showToast(`Wyeksportowano „${found.name || found.title || 'Projekt'}”`);
+        }
+        return;
+      }
+      case 'lib-delete-project': {
+        const id = actionEl.getAttribute('data-id');
+        const host = getHost();
+        if (id && host && typeof host.deleteLibraryItem === 'function') {
+          Promise.resolve(host.deleteLibraryItem('studio', id)).then(() => {
+            if (studioUi.savedProjectId === id) studioUi.savedProjectId = null;
+            showToast('Usunięto utwór z biblioteki');
+            renderAllStudio();
+          });
+        }
+        return;
+      }
       case 'import-json-trigger': {
         const fileInp = document.getElementById('studioJsonFileInput');
         if (fileInp) fileInp.click();
@@ -2094,6 +2542,20 @@ function handleStageAction(target, eventType, origEvent = null) {
       case 'open-cmdk':
         studioUi.cmdPalette = { open: true, query: '', selectedIdx: 0 };
         renderAllStudio();
+        return;
+      case 'open-shortcuts':
+        studioUi.shortcutsModalOpen = !studioUi.shortcutsModalOpen;
+        renderAllStudio();
+        return;
+      case 'shortcuts-close':
+        studioUi.shortcutsModalOpen = false;
+        renderAllStudio();
+        return;
+      case 'shortcuts-backdrop':
+        if (origEvent && origEvent.target === actionEl) {
+          studioUi.shortcutsModalOpen = false;
+          renderAllStudio();
+        }
         return;
       case 'set-right-tab':
         studioUi.rightPanelTab = actionEl.getAttribute('data-tab') === 'settings' ? 'settings' : 'tools';
@@ -2298,6 +2760,18 @@ function handleStageAction(target, eventType, origEvent = null) {
   }
 
   if (eventType === 'input') {
+    if (action === 'lib-search') {
+      const caretStart = actionEl.selectionStart ?? actionEl.value.length;
+      const caretEnd = actionEl.selectionEnd ?? caretStart;
+      studioUi.libraryQuery = String(actionEl.value || '');
+      renderAllStudio();
+      const searchEl = document.getElementById('studioLibSearchInput');
+      if (searchEl) {
+        searchEl.focus();
+        try { searchEl.setSelectionRange(caretStart, caretEnd); } catch (_) {}
+      }
+      return;
+    }
     if (action === 'speed-slider') {
       const pct = Number(actionEl.value) || 100;
       studioUi.speedPercent = pct;
@@ -2329,14 +2803,17 @@ function handleStageAction(target, eventType, origEvent = null) {
       if (pctEl) pctEl.textContent = `${Math.round(vol * 100)}%`;
       return;
     }
-    if (action === 'studio-sensitivity') {
-      const offset = Math.max(-5, Math.min(5, Math.round(Number(actionEl.value) || 0)));
-      const mapped = sensitivityOffsetToThresholds(offset);
+    if (action === 'studio-detect-mode' || action === 'studio-sensitivity') {
+      const modeVal = action === 'studio-detect-mode'
+        ? Math.max(1, Math.min(3, Math.round(Number(actionEl.value) || 2)))
+        : thresholdsToDetectMode(null, Number(actionEl.value) || 0);
+      const mapped = detectModeToThresholds(modeVal);
+      studioUi.studioPrefs.detectMode = mapped.mode;
       studioUi.studioPrefs.detectSensitivityOffset = mapped.offset;
       studioUi.studioPrefs.detectSensitivity = mapped.thresholdOn;
       studioUi.studioPrefs.detectHighThresholdOn = mapped.highThresholdOn;
-      const valEl = document.getElementById('studioSensitivityVal');
-      if (valEl) valEl.textContent = formatSensitivityOffsetLabel(mapped.offset);
+      const valEl = document.getElementById('studioDetectModeVal') || document.getElementById('studioSensitivityVal');
+      if (valEl) valEl.textContent = formatDetectModeLabel(mapped.mode);
       micCtrl.syncThresholdToDetector();
       persistPrefsToHost();
       return;
@@ -2389,7 +2866,7 @@ function handleStageAction(target, eventType, origEvent = null) {
       inputCtrl.executeCommand(`whammy:${actionEl.value || 'clear'}`);
       return;
     }
-    if (action === 'studio-sensitivity') {
+    if (action === 'studio-detect-mode' || action === 'studio-sensitivity') {
       renderAllStudio();
       return;
     }
@@ -2528,29 +3005,10 @@ function handleStageAction(target, eventType, origEvent = null) {
       return;
     }
     if (action === 'import-json-file') {
-      const file = actionEl.files?.[0];
-      if (!file) return;
-      file.text().then(async text => {
-        try {
-          const host = getHost();
-          if (host && typeof host.importLibraryText === 'function') {
-            const res = await host.importLibraryText(text, 'studio');
-            host.refreshAfterLibraryImport?.(res);
-            const studioEntry = res.entries.find(e => e.category === 'studio');
-            if (studioEntry) {
-              applyLoadedStudioItem(studioEntry.item, { savedId: studioEntry.item.id });
-              showToast(`Wczytano i zapisano na stałe „${studioUi.song.title}”`);
-            } else {
-              showToast(`Zapisano w bibliotece lokalnej (${res.count} elem.)`);
-            }
-          } else {
-            applyLoadedStudioItem(text, { savedId: null });
-            showToast(`Wczytano „${studioUi.song.title}”`);
-          }
-          renderAllStudio();
-        } catch (err) {
-          showToast(err.message || 'Błąd wczytywania pliku JSON');
-        }
+      const files = actionEl.files;
+      if (!files || files.length === 0) return;
+      importStudioFiles(files).catch(err => {
+        showToast(err?.message || 'Błąd wczytywania plików do biblioteki');
       }).finally(() => {
         actionEl.value = '';
       });
@@ -2720,14 +3178,121 @@ function showHoverTipFor(targetEl) {
   tipEl.style.top = `${Math.round(top)}px`;
 }
 
+let draggedLibraryProjectId = null;
+
+function clearLibraryDragIndicators(rootEl) {
+  if (!rootEl) return;
+  rootEl.querySelectorAll('.studio-lib-card.dragging').forEach(node => node.classList.remove('dragging'));
+  rootEl.querySelectorAll('[data-lib-drop-kind].drag-over').forEach(node => node.classList.remove('drag-over'));
+  const panel = rootEl.querySelector('#studioLibraryPanel');
+  if (panel) panel.classList.remove('file-drag-over');
+}
+
 function bindContainerDelegates(el) {
   if (!el || boundContainers.has(el)) return;
   boundContainers.add(el);
+  const isStudioActive = () => {
+    const hs = getHost()?.getState?.();
+    return !hs || hs.mainView === 'studio';
+  };
   el.addEventListener('click', e => {
+    if (!isStudioActive()) return;
     hideHoverTip();
     handleStageAction(e.target, 'click', e);
   });
+  el.addEventListener('keydown', e => {
+    if (!isStudioActive()) return;
+    const renameInp = e.target?.closest?.('[data-action="lib-rename-folder-input"]');
+    if (!renameInp) return;
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      commitLibraryFolderRename(renameInp.getAttribute('data-old-folder') || '', renameInp.value);
+    } else if (e.key === 'Escape') {
+      e.preventDefault();
+      studioUi.libraryRenamingFolder = null;
+      renderAllStudio();
+    }
+  });
+  el.addEventListener('dragstart', e => {
+    if (!isStudioActive()) return;
+    const card = e.target?.closest?.('[data-lib-project-id]');
+    if (!card || !e.dataTransfer) return;
+    const pId = card.getAttribute('data-lib-project-id') || '';
+    if (!pId) return;
+    draggedLibraryProjectId = pId;
+    e.dataTransfer.effectAllowed = 'move';
+    try {
+      e.dataTransfer.setData('application/x-gitara-studio-item', pId);
+      e.dataTransfer.setData('text/plain', pId);
+    } catch (_) {}
+    card.classList.add('dragging');
+  });
+  el.addEventListener('dragend', () => {
+    draggedLibraryProjectId = null;
+    clearLibraryDragIndicators(el);
+  });
+  el.addEventListener('dragover', e => {
+    if (!isStudioActive()) return;
+    const hasFiles = e.dataTransfer && Array.from(e.dataTransfer.types || []).includes('Files');
+    const panel = e.target?.closest?.('#studioLibraryPanel');
+    if (hasFiles && panel) {
+      e.preventDefault();
+      if (e.dataTransfer) e.dataTransfer.dropEffect = 'copy';
+      panel.classList.add('file-drag-over');
+      return;
+    }
+    const dropEl = e.target?.closest?.('[data-lib-drop-kind]');
+    if (!dropEl || !draggedLibraryProjectId) return;
+    if (dropEl.getAttribute('data-lib-project-id') === draggedLibraryProjectId) return;
+    e.preventDefault();
+    if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
+    el.querySelectorAll('[data-lib-drop-kind].drag-over').forEach(node => {
+      if (node !== dropEl) node.classList.remove('drag-over');
+    });
+    dropEl.classList.add('drag-over');
+  });
+  el.addEventListener('dragleave', e => {
+    if (!isStudioActive()) return;
+    const panel = e.target?.closest?.('#studioLibraryPanel');
+    if (panel && e.relatedTarget && !panel.contains(e.relatedTarget)) {
+      panel.classList.remove('file-drag-over');
+    }
+    const dropEl = e.target?.closest?.('[data-lib-drop-kind]');
+    if (dropEl && (!e.relatedTarget || !dropEl.contains(e.relatedTarget))) {
+      dropEl.classList.remove('drag-over');
+    }
+  });
+  el.addEventListener('drop', e => {
+    if (!isStudioActive()) return;
+    const hasFiles = Boolean(e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length > 0);
+    const panel = e.target?.closest?.('#studioLibraryPanel');
+    if (hasFiles && panel) {
+      e.preventDefault();
+      clearLibraryDragIndicators(el);
+      importStudioFiles(e.dataTransfer.files).catch(err => {
+        showToast(err?.message || 'Błąd importu upuszczonych plików');
+      });
+      return;
+    }
+    const dropEl = e.target?.closest?.('[data-lib-drop-kind]');
+    if (!dropEl) {
+      clearLibraryDragIndicators(el);
+      return;
+    }
+    e.preventDefault();
+    const draggedId = draggedLibraryProjectId || e.dataTransfer?.getData('application/x-gitara-studio-item') || '';
+    const targetKind = dropEl.getAttribute('data-lib-drop-kind') || '';
+    const targetFolder = dropEl.getAttribute('data-folder') || '';
+    const targetProjectId = dropEl.getAttribute('data-lib-project-id') || '';
+    draggedLibraryProjectId = null;
+    clearLibraryDragIndicators(el);
+    if (!draggedId || !targetKind) return;
+    applyLibraryDropCatalog({ draggedId, targetKind, targetFolder, targetProjectId }).catch(err => {
+      showToast(err?.message || 'Nie udało się skatalogować utworu');
+    });
+  });
   el.addEventListener('mousedown', e => {
+    if (!isStudioActive()) return;
     hideHoverTip();
     if (e.button !== 0) return;
     const hit = e.target?.closest?.('.studio-beat-hit');
@@ -2773,9 +3338,16 @@ function bindContainerDelegates(el) {
       focus: { measureIdx: mIdx, beatIdx: bIdx }
     };
   });
-  el.addEventListener('input', e => handleStageAction(e.target, 'input', e));
-  el.addEventListener('change', e => handleStageAction(e.target, 'change', e));
+  el.addEventListener('input', e => {
+    if (!isStudioActive()) return;
+    handleStageAction(e.target, 'input', e);
+  });
+  el.addEventListener('change', e => {
+    if (!isStudioActive()) return;
+    handleStageAction(e.target, 'change', e);
+  });
   el.addEventListener('mouseover', e => {
+    if (!isStudioActive()) return;
     const posTarget = e.target?.closest?.('[data-pos-min][data-pos-max]');
     if (posTarget) {
       const pMin = Number(posTarget.getAttribute('data-pos-min'));
@@ -2793,6 +3365,7 @@ function bindContainerDelegates(el) {
     if (tipTarget !== hoverTipTarget) showHoverTipFor(tipTarget);
   });
   el.addEventListener('mouseout', e => {
+    if (!isStudioActive()) return;
     const posTarget = e.target?.closest?.('[data-pos-min][data-pos-max]');
     if (posTarget) {
       const relatedPos = e.relatedTarget?.closest?.('[data-pos-min][data-pos-max]');
@@ -2806,6 +3379,7 @@ function bindContainerDelegates(el) {
     if (related !== hoverTipTarget) hideHoverTip();
   });
   el.addEventListener('focusin', e => {
+    if (!isStudioActive()) return;
     const tipTarget = e.target?.closest?.('[data-tip-name]');
     if (tipTarget) showHoverTipFor(tipTarget);
   });
@@ -2888,6 +3462,13 @@ function render(stageEl, inspEl) {
 }
 
 function stopPlayback() {
+  if (resizeTimer) {
+    clearTimeout(resizeTimer);
+    resizeTimer = null;
+  }
+  studioUi.cmdPalette.open = false;
+  studioUi.shortcutsModalOpen = false;
+  studioUi.inlinePrompt = null;
   hideHoverTip();
   player.stopDrumPreview();
   player.stop();
@@ -2928,6 +3509,7 @@ function refreshFromGlobalSettings(opts = {}) {
 }
 
 function handleKeyDown(e) {
+  if (getHost()?.getState?.()?.studioSubtab === 'library') return;
   inputCtrl.handleKeyDown(e);
 }
 

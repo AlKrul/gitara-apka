@@ -147,6 +147,31 @@ export const TRACK_ROLE_PRESETS = Object.freeze({
 export const DEFAULT_DSP_THRESHOLD_ON = 0.58;
 export const DEFAULT_DSP_HIGH_THRESHOLD_ON = 0.42;
 
+export const STUDIO_DETECT_MODE_PRESETS = Object.freeze({
+  1: { mode: 1, offset: 0,  thresholdOn: 0.58, highThresholdOn: 0.42, onsetMode: 1, shortLabel: '1 · Czuły',      hint: 'Najczulszy (jak w Skalach — łapie też ciche i wybrane dźwięki)' },
+  2: { mode: 2, offset: -2, thresholdOn: 0.66, highThresholdOn: 0.50, onsetMode: 2, shortLabel: '2 · Precyzyjny', hint: 'Domyślny dla TAB (odcina pogłos poprzednich strun, skupia się na atakach)' },
+  3: { mode: 3, offset: -4, thresholdOn: 0.74, highThresholdOn: 0.58, onsetMode: 3, shortLabel: '3 · Ścisły',     hint: 'Najbardziej rygorystyczny (reaguje wyłącznie na wyraźne, mocne uderzenia)' }
+});
+
+export function detectModeToThresholds(mode = 2) {
+  const m = Number.isFinite(Number(mode)) ? Math.max(1, Math.min(3, Math.round(Number(mode)))) : 2;
+  return STUDIO_DETECT_MODE_PRESETS[m] || STUDIO_DETECT_MODE_PRESETS[2];
+}
+
+export function thresholdsToDetectMode(thresholdOn = 0.66, offset = null) {
+  if (offset !== null && offset !== undefined && Number.isFinite(Number(offset))) {
+    const off = Math.round(Number(offset));
+    if (off >= -1) return 1;
+    if (off >= -3) return 2;
+    return 3;
+  }
+  const v = Number(thresholdOn);
+  if (!Number.isFinite(v)) return 2;
+  if (v <= 0.61) return 1;
+  if (v <= 0.70) return 2;
+  return 3;
+}
+
 /**
  * Przelicza względną korektę wrażliwości (-5 .. 0 .. +5, gdzie 0 = sprawdzona domyślna 0.58/0.42)
  * na parę progów detekcji PitchPlease (wyższe + = niższy próg = łatwiejsze wyłapywanie cichych dźwięków).
@@ -181,9 +206,10 @@ export function thresholdToSensitivityOffset(thresholdOn = DEFAULT_DSP_THRESHOLD
 }
 
 export const DEFAULT_STUDIO_PREFS = Object.freeze({
-  detectSensitivity: DEFAULT_DSP_THRESHOLD_ON,
-  detectSensitivityOffset: 0,
-  detectHighThresholdOn: null,
+  detectMode: 2,
+  detectSensitivity: STUDIO_DETECT_MODE_PRESETS[2].thresholdOn,
+  detectSensitivityOffset: STUDIO_DETECT_MODE_PRESETS[2].offset,
+  detectHighThresholdOn: STUDIO_DETECT_MODE_PRESETS[2].highThresholdOn,
   minNoteDurationMs: 80,
   liveRecMode: 'offline',
   quantizeGrid: 1,
@@ -258,22 +284,39 @@ const MAX_PLAYBACK_BARS = 512;
 
 export function clampStudioPrefs(raw) {
   const src = (raw && typeof raw === 'object') ? raw : {};
+  const hasExplicitMode = src.detectMode !== undefined && src.detectMode !== null && Number.isFinite(Number(src.detectMode));
   const hasExplicitOffset = src.detectSensitivityOffset !== undefined && src.detectSensitivityOffset !== null && Number.isFinite(Number(src.detectSensitivityOffset));
   const hasExplicitSens = src.detectSensitivity !== undefined && src.detectSensitivity !== null && Number.isFinite(Number(src.detectSensitivity));
-  let detectSensitivityOffset = 0;
-  let sens = DEFAULT_DSP_THRESHOLD_ON;
-  if (hasExplicitOffset) {
+  let detectMode = DEFAULT_STUDIO_PREFS.detectMode;
+  let detectSensitivityOffset = DEFAULT_STUDIO_PREFS.detectSensitivityOffset;
+  let sens = DEFAULT_STUDIO_PREFS.detectSensitivity;
+  let defaultHighThr = DEFAULT_STUDIO_PREFS.detectHighThresholdOn;
+  if (hasExplicitMode) {
+    detectMode = Math.max(1, Math.min(3, Math.round(Number(src.detectMode))));
+    const preset = detectModeToThresholds(detectMode);
+    detectSensitivityOffset = hasExplicitOffset
+      ? Math.max(-5, Math.min(5, Math.round(Number(src.detectSensitivityOffset))))
+      : preset.offset;
+    sens = hasExplicitSens
+      ? Math.max(0.36, Math.min(0.88, Math.round(Number(src.detectSensitivity) * 100) / 100))
+      : preset.thresholdOn;
+    defaultHighThr = hasExplicitSens ? null : preset.highThresholdOn;
+  } else if (hasExplicitOffset) {
     detectSensitivityOffset = Math.max(-5, Math.min(5, Math.round(Number(src.detectSensitivityOffset))));
     sens = hasExplicitSens
       ? Math.max(0.36, Math.min(0.88, Math.round(Number(src.detectSensitivity) * 100) / 100))
       : sensitivityOffsetToThresholds(detectSensitivityOffset).thresholdOn;
+    detectMode = thresholdsToDetectMode(sens, detectSensitivityOffset);
+    defaultHighThr = null;
   } else if (hasExplicitSens) {
     sens = Math.max(0.36, Math.min(0.88, Math.round(Number(src.detectSensitivity) * 100) / 100));
     detectSensitivityOffset = thresholdToSensitivityOffset(sens);
+    detectMode = thresholdsToDetectMode(sens, detectSensitivityOffset);
+    defaultHighThr = null;
   }
   const highThr = (src.detectHighThresholdOn !== null && src.detectHighThresholdOn !== undefined && Number.isFinite(Number(src.detectHighThresholdOn)))
     ? Math.max(0.28, Math.min(0.84, Math.round(Number(src.detectHighThresholdOn) * 100) / 100))
-    : null;
+    : defaultHighThr;
   const minDur = Number.isFinite(Number(src.minNoteDurationMs))
     ? Math.max(20, Math.min(300, Math.round(Number(src.minNoteDurationMs))))
     : DEFAULT_STUDIO_PREFS.minNoteDurationMs;
@@ -295,6 +338,7 @@ export function clampStudioPrefs(raw) {
     : DEFAULT_STUDIO_PREFS.fretboardZoom;
   const uiMode = src.uiMode === 'pro' ? 'pro' : DEFAULT_STUDIO_PREFS.uiMode;
   return {
+    detectMode,
     detectSensitivity: sens,
     detectSensitivityOffset,
     detectHighThresholdOn: highThr,

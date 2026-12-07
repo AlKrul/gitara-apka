@@ -154,15 +154,20 @@ function validateAndNormalizeItem(category, raw, defaultSource = 'local') {
       throw new Error('Projekt Studia TAB musi zawierać obiekt song ze ścieżkami.');
     }
     const title = String(raw.name || raw.title || songObj.title || 'Projekt Studio TAB').trim().slice(0, 120);
+    const folder = typeof raw.folder === 'string'
+      ? raw.folder.trim().replace(/\s+/g, ' ').slice(0, 60)
+      : '';
     return {
       id: cleanId,
       name: title,
       title,
+      folder,
       createdAt: Number(raw.createdAt) || updatedAt,
       updatedAt,
       source,
       song: songObj,
-      studioPrefs: isPlainObject(raw.studioPrefs) ? raw.studioPrefs : null
+      studioPrefs: isPlainObject(raw.studioPrefs) ? raw.studioPrefs : null,
+      ...(isPlainObject(raw.proBackup) ? { proBackup: raw.proBackup } : {})
     };
   }
 

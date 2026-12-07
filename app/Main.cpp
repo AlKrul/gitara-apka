@@ -958,12 +958,13 @@ std::string handleSearchApi(std::string_view query) {
     return oss.str();
 }
 
-// Wykrywanie skali na podstawie zagranych klas wysokości (tryb „Wykryj skalę" w zakładce Szukaj).
-// pcs: lista klas 0..11 rozdzielona przecinkami; mode: all | major | minor.
+// Wykrywanie skali na podstawie wskazanych lub zagranych klas wysokości (Skale -> Wykryj).
+// pcs: lista klas 0..11 rozdzielona przecinkami; mode: all | major | minor; rootFilter: -1 lub 0..11.
 std::string handleDetectScaleApi(std::string_view query) {
     std::string pcsParam = getQueryParam(query, "pcs", "");
     std::string mode = getQueryParam(query, "mode", "all");
     int rootHint = getQueryInt(query, "rootHint", -1);
+    int rootFilter = getQueryInt(query, "rootFilter", -1);
     AccidentalMode accMode = toAccMode(getQueryInt(query, "accMode", 2));
 
     bool present[12] = {false};
@@ -978,11 +979,20 @@ std::string handleDetectScaleApi(std::string_view query) {
         }
     }
     if (pcCount == 0) {
-        return "{\"scales\":[]}";
+        return "{\"exact\":[],\"withAdded\":[],\"scales\":[]}";
     }
 
-    struct Match { int rootPc; const ScaleDefinition* def; int extra; int categoryRank; bool rootIsHint; };
-    std::vector<Match> matches;
+    struct Match {
+        int rootPc;
+        const ScaleDefinition* def;
+        int extra;
+        int scaleSize;
+        int categoryRank;
+        bool rootIsHint;
+        std::vector<int> missingPcs;
+        std::vector<std::string> missingNotes;
+    };
+    std::vector<Match> candidates;
 
     auto categoryRank = [](std::string_view cat) -> int {
         if (cat == "Podstawowe") return 0;
@@ -994,6 +1004,10 @@ std::string handleDetectScaleApi(std::string_view query) {
     };
 
     for (const auto& def : allScaleDefinitions()) {
+        // Pomijamy Chromatyczną (pasuje do każdego podzbioru) oraz duplikaty aliasowe Jońska/Eolska
+        if (def.id == "chromatic" && pcCount < 12) continue;
+        if (def.id == "ionian" || def.id == "aeolian") continue;
+
         bool hasM3 = false, hasm3 = false;
         for (const auto& iv : def.intervals) {
             if (iv.semitones == 4) hasM3 = true;
@@ -1003,6 +1017,7 @@ std::string handleDetectScaleApi(std::string_view query) {
         if (mode == "minor" && (!hasm3 || hasM3)) continue;
 
         for (int root = 0; root < 12; ++root) {
+            if (rootFilter >= 0 && rootFilter < 12 && root != rootFilter) continue;
             Scale sc{Note::fromPitchClass(root, accMode), &def};
             bool allPresent = true;
             for (int pc = 0; pc < 12; ++pc) {
@@ -1010,33 +1025,113 @@ std::string handleDetectScaleApi(std::string_view query) {
             }
             if (!allPresent) continue;
 
-            int extra = 0;
+            std::vector<int> missingPcs;
+            std::vector<std::string> missingNotes;
+            bool seenScalePc[12] = {false};
+            int uniqueSize = 0;
             for (const auto& sn : sc.notes(accMode)) {
-                if (!present[sn.pitchClass()]) ++extra;
+                int spc = sn.pitchClass();
+                if (seenScalePc[spc]) continue;
+                seenScalePc[spc] = true;
+                ++uniqueSize;
+                if (!present[spc]) {
+                    missingPcs.push_back(spc);
+                    missingNotes.push_back(sn.toString(false));
+                }
             }
-            matches.push_back({root, &def, extra, categoryRank(def.category), (rootHint >= 0 && root == rootHint)});
+            int extra = static_cast<int>(missingPcs.size());
+            candidates.push_back({
+                root,
+                &def,
+                extra,
+                uniqueSize,
+                categoryRank(def.category),
+                (rootHint >= 0 && root == rootHint),
+                std::move(missingPcs),
+                std::move(missingNotes)
+            });
+        }
+    }
+
+    int countExact = 0;
+    int countPlusOne = 0;
+    for (const auto& m : candidates) {
+        if (m.extra == 0) ++countExact;
+        else if (m.extra == 1) ++countPlusOne;
+    }
+
+    std::vector<Match> matches;
+    for (auto& m : candidates) {
+        if (m.extra == 0) {
+            matches.push_back(std::move(m));
+            continue;
+        }
+        if (pcCount >= 6) {
+            if (m.extra == 1 || (countExact == 0 && countPlusOne == 0 && m.extra == 2)) {
+                matches.push_back(std::move(m));
+            }
+        } else if (pcCount == 5) {
+            if (m.extra <= 2) {
+                matches.push_back(std::move(m));
+            }
+        } else {
+            int maxAdd = std::max(2, 7 - pcCount);
+            if (m.extra <= maxAdd && m.scaleSize <= 7) {
+                matches.push_back(std::move(m));
+            }
         }
     }
 
     std::sort(matches.begin(), matches.end(), [](const Match& a, const Match& b) {
+        if (a.extra != b.extra) return a.extra < b.extra;
         if (a.rootIsHint != b.rootIsHint) return a.rootIsHint > b.rootIsHint;
         if (a.categoryRank != b.categoryRank) return a.categoryRank < b.categoryRank;
-        if (a.extra != b.extra) return a.extra < b.extra;
         if (a.rootPc != b.rootPc) return a.rootPc < b.rootPc;
         return a.def->id < b.def->id;
     });
 
-    std::ostringstream oss;
-    oss << "{\"scales\":[";
-    for (std::size_t i = 0; i < matches.size(); ++i) {
-        if (i > 0) oss << ",";
-        const auto& m = matches[i];
+    auto writeMatchObj = [&](std::ostringstream& out, const Match& m) {
         Scale sc{Note::fromPitchClass(m.rootPc, accMode), m.def};
-        oss << "{\"scaleId\":\"" << jsonEscape(m.def->id) << "\""
+        out << "{\"scaleId\":\"" << jsonEscape(m.def->id) << "\""
             << ",\"rootPc\":" << m.rootPc
             << ",\"scaleName\":\"" << jsonEscape(sc.fullName(false)) << "\""
             << ",\"category\":\"" << jsonEscape(m.def->category) << "\""
-            << ",\"extra\":" << m.extra << "}";
+            << ",\"extra\":" << m.extra
+            << ",\"scaleSize\":" << m.scaleSize
+            << ",\"missingPcs\":[";
+        for (std::size_t k = 0; k < m.missingPcs.size(); ++k) {
+            if (k > 0) out << ",";
+            out << m.missingPcs[k];
+        }
+        out << "],\"missingNotes\":[";
+        for (std::size_t k = 0; k < m.missingNotes.size(); ++k) {
+            if (k > 0) out << ",";
+            out << "\"" << jsonEscape(m.missingNotes[k]) << "\"";
+        }
+        out << "]}";
+    };
+
+    std::ostringstream oss;
+    oss << "{\"exact\":[";
+    bool firstExact = true;
+    for (const auto& m : matches) {
+        if (m.extra != 0) continue;
+        if (!firstExact) oss << ",";
+        firstExact = false;
+        writeMatchObj(oss, m);
+    }
+    oss << "],\"withAdded\":[";
+    bool firstAdded = true;
+    for (const auto& m : matches) {
+        if (m.extra == 0) continue;
+        if (!firstAdded) oss << ",";
+        firstAdded = false;
+        writeMatchObj(oss, m);
+    }
+    oss << "],\"scales\":[";
+    for (std::size_t i = 0; i < matches.size(); ++i) {
+        if (i > 0) oss << ",";
+        writeMatchObj(oss, matches[i]);
     }
     oss << "]}";
     return oss.str();

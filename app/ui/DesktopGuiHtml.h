@@ -195,11 +195,13 @@ body {
   white-space: nowrap;
 }
 .live-note-badge {
-  font-size: 16px;
+  font-size: 15px;
   font-weight: 800;
   color: var(--accent);
-  min-width: 38px;
-  max-width: 180px;
+  width: 74px;
+  min-width: 74px;
+  max-width: 74px;
+  flex-shrink: 0;
   display: inline-block;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -2924,10 +2926,15 @@ button:focus-visible, select:focus-visible, input:focus-visible {
       <div id="trainingSubtabs" class="subtabs" style="display:none;">
         <button class="subtab-btn" data-training="scale_practice" onclick="switchTrainingTab('scale_practice')">Praktyka skal</button>
         <button class="subtab-btn" data-training="exercise" onclick="switchTrainingTab('exercise')">Ćwiczenie TAB</button>
+        <button class="subtab-btn" data-training="harmonics_practice" onclick="switchTrainingTab('harmonics_practice')">Flażolety</button>
         <button class="subtab-btn" data-training="sweep" onclick="switchTrainingTab('sweep')">Sweep Picking</button>
         <button class="subtab-btn" data-training="ear" onclick="switchTrainingTab('ear')">Kształcenie słuchu</button>
         <button class="subtab-btn" data-training="changes" onclick="switchTrainingTab('changes')">Zmiany akordów</button>
         <button class="subtab-btn" data-training="workshop" onclick="switchTrainingTab('workshop')">Warsztat</button>
+      </div>
+      <div id="studioSubtabs" class="subtabs" style="display:none;">
+        <button class="subtab-btn active" data-studio-subtab="editor" onclick="switchStudioSubtab('editor')">Studio TAB</button>
+        <button class="subtab-btn" data-studio-subtab="library" onclick="switchStudioSubtab('library')">Biblioteka</button>
       </div>
       <div id="viewHeaderTitle" style="display:none;font-size:20px;font-weight:800;">Tuner</div>
 
@@ -3138,7 +3145,15 @@ function uiIcon(name, opts = {}) {
 const state = {
   mainView: 'practice',
   subtab: 'scale',
-  scaleRecognitionOn: true, // Przełącznik: pokazuje co gramy bezpośrednio na gryfie danej skali!
+  studioSubtab: 'editor',
+  scaleRecognitionOn: true, // Zgodność wsteczna z tabRecognitionOn.scale
+  tabRecognitionOn: {
+    scale: true,
+    chord: true,
+    arpeggio: true,
+    sweep: true,
+    exercise: false // Edytor TAB domyślnie NIE nagrywa ani nie wykrywa automatycznie po przejściu ze Skal
+  },
   tuningId: 'standard',
   customStringMidis: [40, 45, 50, 55, 59, 64], // E2, A2, D3, G3, B3, E4
   lastHandPos: { s: 2, f: 5 }, // Śledzenie pozycji dłoni w trybie rozpoznawania na gryfie
@@ -3198,6 +3213,8 @@ const state = {
   audioInputDevices: [{ id: 'default', label: 'Domyślne wejście (Mikrofon / Interfejs USB)' }],
   audioOutputDevices: [{ id: 'default', label: 'Domyślne wyjście (Głośniki / Słuchawki)' }],
   dspModel: 'fast', // 'fast' (uniwersalny pod wzmacniacz/mikrofon, 1x CPU) | 'voice' (GuitarSet) | 'piano' (czysty akustyk)
+  scaleDetectMode: 1,    // 1=Czuły (najczulszy, domyślny w Skalach), 2=Precyzyjny, 3=Ścisły
+  exerciseDetectMode: 2, // 1=Czuły, 2=Precyzyjny (domyślny w Ćwiczeniu TAB — skupia się na atakach), 3=Ścisły
   dspThresholdOn: 0.58,
   dspHighThresholdOn: 0.42, // Osobny, niższy próg dla cienkich strun (G3, B2, E1)
   dspAmpPreEq: true, // Kondycjonowanie pod wzmacniacz/mikrofon (HPF 68 Hz + tilt EQ +6 dB + lekki leveler + Goertzel f0)
@@ -3344,6 +3361,7 @@ const state = {
   selectedSearchChordIdx: -1,
   searchLabelType: 'notes', // 'notes' | 'intervals' | 'tensions'
   detectScaleMode: 'all', // 'all' | 'major' | 'minor'
+  detectRootFilter: -1, // -1 = dowolna pryma, 0..11 = filtr prymy
   detectScalePcs: [], // wykryte klasy wysokości (tryb Wykryj skalę)
   detectScaleData: null,
   // Stan Stroika
@@ -3444,15 +3462,24 @@ const state = {
   scaleOctaveHighlight: false,
   scaleOctaveAnchorPc: null,
   exercisePlayerActive: false,
-  exercisePlayerMode: 'listen', // 'listen' | 'play'
+  exercisePlayerMode: 'listen', // 'preview' | 'listen' | 'play' | 'tempo'
+  exercisePreferredMode: 'tempo',
+  exerciseReturnTarget: null,
   exercisePlayerView: 'tab', // 'tab' (Partytura TAB + Gryf) | 'ribbon' (Ścieżka skali / wolny gryf — Zdjęcie 3)
   exercisePlayerPaused: false,
   exercisePlayerStepIdx: 0,
   exerciseBaseBpm: 120,
   exerciseCompletedSet: new Set(),
+  exerciseMissedSet: new Set(),
   exerciseLastHitIdx: -1,
   exerciseLastHitTime: 0,
   exerciseLastHitLabel: '',
+  exerciseTempoTimeline: null,
+  exerciseTempoCountIn: true,
+  exerciseTempoGuideAudio: false,
+  exerciseTempoCountdown: 0,
+  exerciseTempoFinished: false,
+  exerciseTempoSummary: null,
   selectedHarmonicExerciseId: 'harm_ballad_intro_em',
   // Stan zakładki Praktyka skal
   scalePracticeMode: 'scale', // 'scale' | 'arpeggio' | 'arpeggio_pattern'
@@ -3485,6 +3512,7 @@ const state = {
   maxDisplayedFret: 24,
   detectedMidi: null,
   detectedMidis: [], // Wykryte wysokości MIDI z gitary (1 dla pojedynczego dźwięku, 2-4 dla dwudźwięków i akordów)
+  detectedNoteMeta: new Map(), // midi -> { triggerMs, supersededAtMs }
   selectedScaleNotePc: null, // Ostatnio kliknięty / grany dźwięk (0..11) do podświetlenia wszystkich jego pozycji w skali
   detectedCents: 0.0,
   detectedHz: 0.0,
@@ -4520,10 +4548,16 @@ function startGuitarSustainedVoice(voiceKey, freqHz, maxHoldSec = 18.0) {
   const ctx = ensureAudioCtx();
   const now = ctx.currentTime;
   const tone = state.guitarTonePreset || 'acoustic';
+  const toneDecayMap = { nylon: 3.6, acoustic: 4.6, clean: 5.6, chorus: 5.8, crunch: 6.6, lead: 8.0 };
+  const decaySec = Math.max(1.2, Math.min(maxHoldSec, toneDecayMap[tone] || 4.8));
+  const stopAt = now + decaySec + 0.08;
 
   const voiceGain = ctx.createGain();
   const volMulSus = (state.synthVolume !== undefined) ? state.synthVolume : 0.85;
-  voiceGain.gain.setValueAtTime(Math.max(0.03, Math.min(1.5, volMulSus)), now);
+  const baseVoiceGain = Math.max(0.03, Math.min(1.5, volMulSus));
+  voiceGain.gain.setValueAtTime(baseVoiceGain, now);
+  voiceGain.gain.setValueAtTime(baseVoiceGain, now + decaySec);
+  voiceGain.gain.linearRampToValueAtTime(0.0001, stopAt);
   voiceGain.connect(getMasterAudioOut());
 
   const nodesToStop = [];
@@ -4531,10 +4565,10 @@ function startGuitarSustainedVoice(voiceKey, freqHz, maxHoldSec = 18.0) {
   // Wspólny tor kształtowania brzmienia gitary (bez szumu!)
   const chainInput = ctx.createGain();
   chainInput.gain.value = 1.0;
-  connectGuitarToneChain(ctx, chainInput, voiceGain, tone, now, now + maxHoldSec, nodesToStop);
+  connectGuitarToneChain(ctx, chainInput, voiceGain, tone, now, stopAt, nodesToStop);
 
   // Warstwa 1: Bezszumowy fizyczny atak szarpniętej struny (idealnie nastrojony do freqHz!)
-  const pluckDur = Math.min(3.8, maxHoldSec);
+  const pluckDur = Math.min(3.8, decaySec);
   const buffer = buildCleanGuitarStringBuffer(ctx, freqHz, pluckDur, tone);
   const pluckSrc = ctx.createBufferSource();
   pluckSrc.buffer = buffer;
@@ -4542,10 +4576,12 @@ function startGuitarSustainedVoice(voiceKey, freqHz, maxHoldSec = 18.0) {
   pluckSrc.start(now);
   nodesToStop.push(pluckSrc);
 
-  // Warstwa 2: Ciągłe podtrzymanie drgającej struny (Sustain + subtelne wibrato palca podczas przytrzymania)
+  // Warstwa 2: Naturalnie zanikające podtrzymanie drgającej struny z subtelnym wibrato palca
   const susFilter = ctx.createBiquadFilter();
   susFilter.type = 'lowpass';
-  susFilter.frequency.value = Math.min(3600, freqHz * (tone === 'nylon' ? 2.5 : 3.6));
+  const startCut = Math.min(3600, Math.max(240, freqHz * (tone === 'nylon' ? 2.5 : 3.6)));
+  susFilter.frequency.setValueAtTime(startCut, now);
+  susFilter.frequency.exponentialRampToValueAtTime(Math.max(220, Math.min(startCut, freqHz * 1.45)), now + decaySec * 0.85);
   susFilter.Q.value = 0.9;
 
   const susGain = ctx.createGain();
@@ -4555,8 +4591,9 @@ function startGuitarSustainedVoice(voiceKey, freqHz, maxHoldSec = 18.0) {
                   : (tone === 'nylon') ? 0.16
                   : 0.19;
   susGain.gain.setValueAtTime(0.0001, now);
-  susGain.gain.setValueAtTime(0.0001, now + 0.12);
-  susGain.gain.linearRampToValueAtTime(targetSus, now + 0.55);
+  susGain.gain.setValueAtTime(0.0001, now + 0.10);
+  susGain.gain.linearRampToValueAtTime(targetSus, now + 0.42);
+  susGain.gain.exponentialRampToValueAtTime(0.0004, now + decaySec);
 
   const vibLfo = ctx.createOscillator();
   const vibGain = ctx.createGain();
@@ -4565,10 +4602,10 @@ function startGuitarSustainedVoice(voiceKey, freqHz, maxHoldSec = 18.0) {
   vibGain.gain.linearRampToValueAtTime(3.8, now + 0.50);
   vibLfo.connect(vibGain);
   vibLfo.start(now);
-  vibLfo.stop(now + maxHoldSec);
+  vibLfo.stop(stopAt);
   nodesToStop.push(vibLfo);
 
-  // Czyste składowe harmoniczne struny (1x, 2x, 3x) bez szumu
+  // Czyste składowe harmoniczne struny (1x, 2x, 3x) bez szumu — wyższe alikwoty gasną szybciej
   const harmWeights = (tone === 'lead' || tone === 'crunch')
     ? [{ mult: 1.0, type: 'triangle', amp: 0.62 }, { mult: 2.0, type: 'sine', amp: 0.28 }, { mult: 3.0, type: 'sine', amp: 0.12 }]
     : [{ mult: 1.0, type: 'triangle', amp: 0.68 }, { mult: 2.0, type: 'sine', amp: 0.24 }, { mult: 3.0, type: 'sine', amp: 0.08 }];
@@ -4578,12 +4615,14 @@ function startGuitarSustainedVoice(voiceKey, freqHz, maxHoldSec = 18.0) {
     const og = ctx.createGain();
     osc.type = hw.type;
     osc.frequency.setValueAtTime(freqHz * hw.mult, now);
-    og.gain.value = hw.amp;
+    const harmMul = (hw.mult === 1.0) ? 1.0 : (hw.mult === 2.0 ? 0.65 : 0.42);
+    og.gain.setValueAtTime(hw.amp, now);
+    og.gain.exponentialRampToValueAtTime(0.0004, now + decaySec * harmMul);
     vibGain.connect(osc.detune);
     osc.connect(og);
     og.connect(susFilter);
     osc.start(now);
-    osc.stop(now + maxHoldSec);
+    osc.stop(stopAt);
     nodesToStop.push(osc);
   });
 
@@ -4619,16 +4658,21 @@ function startKeyboardSustainedVoice(voiceKey, midi, maxHoldSec = 20.0) {
   const nodesToStop = [];
 
   if (preset === 'piano') {
-    // Fortepian z podniesionym tłumikiem podczas trzymania klawisza (długi śpiewny sustain 9s, wygaszany po puszczeniu!)
+    // Fortepian z podniesionym tłumikiem podczas trzymania klawisza (naturalne wygaszanie do ciszy)
+    const pianoSpan = Math.max(1.0, Math.min(maxHoldSec, 9.5));
+    const pianoDecayEnd = now + pianoSpan;
+    const pianoMidTime = now + Math.min(pianoSpan * 0.65, 5.5);
+    const pianoStopAt = pianoDecayEnd + 0.1;
     const harmonics = [
-      { mult: 1.0, amp: 0.42, decay: 9.5 },
-      { mult: 2.0, amp: 0.20, decay: 6.5 },
-      { mult: 3.0, amp: 0.09, decay: 4.2 },
-      { mult: 4.0, amp: 0.04, decay: 2.8 }
+      { mult: 1.0, amp: 0.42, decay: Math.min(pianoSpan, 9.5) },
+      { mult: 2.0, amp: 0.20, decay: Math.min(pianoSpan, 6.5) },
+      { mult: 3.0, amp: 0.09, decay: Math.min(pianoSpan, 4.2) },
+      { mult: 4.0, amp: 0.04, decay: Math.min(pianoSpan, 2.8) }
     ];
     master.gain.setValueAtTime(0.001, now);
     master.gain.linearRampToValueAtTime(0.55, now + 0.007);
-    master.gain.exponentialRampToValueAtTime(0.06, now + 9.5);
+    master.gain.exponentialRampToValueAtTime(0.08, pianoMidTime);
+    master.gain.exponentialRampToValueAtTime(0.0005, pianoDecayEnd);
 
     harmonics.forEach((h, idx) => {
       const osc = ctx.createOscillator();
@@ -4637,11 +4681,11 @@ function startKeyboardSustainedVoice(voiceKey, midi, maxHoldSec = 20.0) {
       osc.frequency.setValueAtTime(freqHz * h.mult, now);
       osc.detune.setValueAtTime((idx % 2 === 0 ? 1 : -1) * 1.6, now);
       g.gain.setValueAtTime(h.amp, now);
-      g.gain.exponentialRampToValueAtTime(0.02, now + h.decay);
+      g.gain.exponentialRampToValueAtTime(0.0005, now + h.decay);
       osc.connect(g);
       g.connect(master);
       osc.start(now);
-      osc.stop(now + maxHoldSec);
+      osc.stop(pianoStopAt);
       nodesToStop.push(osc);
     });
   } else if (preset === 'hammond') {
@@ -5637,6 +5681,7 @@ function applyUiLanguage() {
   const trainingSubtabMap = {
     scale_practice: [`${uiIcon('target')} Praktyka skal`, `${uiIcon('target')} Scale Practice`],
     exercise:       [`${uiIcon('edit')} Ćwiczenie TAB`, `${uiIcon('edit')} Practice TAB`],
+    harmonics_practice: [`${uiIcon('sparkle')} Flażolety`, `${uiIcon('sparkle')} Harmonics`],
     sweep:          [`${uiIcon('bolt')} Sweep Picking`, `${uiIcon('bolt')} Sweep Picking`],
     ear:            [`${uiIcon('ear')} Kształcenie słuchu`, `${uiIcon('ear')} Ear Training`],
     changes:        [`${uiIcon('refresh')} Zmiany akordów`, `${uiIcon('refresh')} Chord Changes`],
@@ -5645,6 +5690,14 @@ function applyUiLanguage() {
   document.querySelectorAll('#trainingSubtabs .subtab-btn').forEach(btn => {
     const key = btn.getAttribute('data-training');
     if (trainingSubtabMap[key]) btn.innerHTML = en ? trainingSubtabMap[key][1] : trainingSubtabMap[key][0];
+  });
+  const studioSubtabMap = {
+    editor: ['Studio TAB', 'TAB Studio'],
+    library: ['Biblioteka', 'Library']
+  };
+  document.querySelectorAll('#studioSubtabs .subtab-btn').forEach(btn => {
+    const key = btn.getAttribute('data-studio-subtab');
+    if (studioSubtabMap[key]) btn.textContent = en ? studioSubtabMap[key][1] : studioSubtabMap[key][0];
   });
   if (typeof syncNavigationChrome === 'function') syncNavigationChrome();
   syncMicButtonsUi(!!micStream);
@@ -5682,11 +5735,14 @@ function resetAppSettings() {
   state.arpDirection = 1;
   state.sweepDirection = 0;
   state.dspModel = 'fast';
+  state.scaleDetectMode = 1;
+  state.exerciseDetectMode = 2;
   state.dspThresholdOn = 0.58;
   state.dspHighThresholdOn = 0.42;
   state.dspAmpPreEq = true;
   state.dspCalibrated = false;
   state.dspCalibStatus = '';
+  syncActiveViewDetectionConfig();
   applyTheme();
   applyUiLanguage();
   applyUiScale(true);
@@ -5704,7 +5760,8 @@ function getViewDisplayName(mainView, subtab) {
       arpeggio: 'Arpeggio',
       sweep: 'Sweep Picking',
       scale_practice: t('Praktyka skal', 'Scale Practice'),
-      exercise: t('Ćwiczenie TAB', 'Practice TAB')
+      exercise: t('Ćwiczenie TAB', 'Practice TAB'),
+      harmonics_practice: t('Flażolety (Trening)', 'Harmonics (Training)')
     };
     return map[subtab] || t('Gryf i Teoria', 'Fretboard & Theory');
   }
@@ -5807,6 +5864,91 @@ function dspHighToFineOffset(highVal = state.dspHighThresholdOn, mainOffset = ds
   if (!Number.isFinite(v) || Math.abs(v - baseHigh) < 0.015) return 0;
   const raw = v < baseHigh ? (baseHigh - v) / 0.025 : (baseHigh - v) / 0.035;
   return Math.max(-3, Math.min(3, Math.round(raw)));
+}
+
+const DETECT_MODE_PRESETS = {
+  1: { mode: 1, thresholdOn: 0.58, highThresholdOn: 0.42, onsetMode: 1, shortLabel: '1 · Czuły (najczulszy)', hint: 'Tryb 1: Najczulszy — łapie nawet ciche dźwięki i wybrane nuty (domyślny przy Skalach).' },
+  2: { mode: 2, thresholdOn: 0.66, highThresholdOn: 0.50, onsetMode: 2, shortLabel: '2 · Precyzyjny',          hint: 'Tryb 2: Skupiony na atakach — ignoruje pogłos poprzednich strun (domyślny w Ćwiczeniu TAB i Studio TAB).' },
+  3: { mode: 3, thresholdOn: 0.74, highThresholdOn: 0.58, onsetMode: 3, shortLabel: '3 · Ścisły (tylko ataki)', hint: 'Tryb 3: Ścisły — reaguje wyłącznie na wyraźne, nowe uderzenia struny.' }
+};
+
+function getDetectModePreset(mode = 1) {
+  const m = Number.isFinite(Number(mode)) ? Math.max(1, Math.min(3, Math.round(Number(mode)))) : 1;
+  return DETECT_MODE_PRESETS[m] || DETECT_MODE_PRESETS[1];
+}
+
+function getActiveViewDetectConfig() {
+  const isExerciseView = (state.mainView === 'practice' && state.subtab === 'exercise');
+  const rawMode = isExerciseView ? (state.exerciseDetectMode || 2) : (state.scaleDetectMode || 1);
+  const preset = getDetectModePreset(rawMode);
+  if (preset.mode === 1) {
+    return {
+      mode: 1,
+      thresholdOn: state.dspThresholdOn || 0.58,
+      highThresholdOn: state.dspHighThresholdOn || 0.42,
+      onsetMode: 1
+    };
+  }
+  return {
+    mode: preset.mode,
+    thresholdOn: preset.thresholdOn,
+    highThresholdOn: preset.highThresholdOn,
+    onsetMode: preset.onsetMode
+  };
+}
+
+function syncActiveViewDetectionConfig() {
+  if (typeof livePitchPleaseDetector === 'undefined' || !livePitchPleaseDetector) return;
+  if (state.mainView === 'studio') return;
+  const cfg = getActiveViewDetectConfig();
+  livePitchPleaseDetector.updateConfig({
+    thresholdOn: cfg.thresholdOn,
+    highThresholdOn: cfg.highThresholdOn,
+    onsetMode: cfg.onsetMode
+  });
+}
+
+function updateDetectModeSliderDom(target, preset) {
+  document.querySelectorAll(`[data-detect-mode-lbl="${target}"]`).forEach(el => {
+    el.textContent = preset.shortLabel;
+    el.title = preset.hint;
+  });
+  document.querySelectorAll(`[data-detect-mode-slider="${target}"]`).forEach(el => {
+    if (String(el.value) !== String(preset.mode)) el.value = String(preset.mode);
+  });
+}
+
+function setScaleDetectMode(val) {
+  const preset = getDetectModePreset(val);
+  state.scaleDetectMode = preset.mode;
+  updateDetectModeSliderDom('scale', preset);
+  saveSettings();
+  syncActiveViewDetectionConfig();
+}
+
+function setExerciseDetectMode(val) {
+  const preset = getDetectModePreset(val);
+  state.exerciseDetectMode = preset.mode;
+  updateDetectModeSliderDom('exercise', preset);
+  saveSettings();
+  syncActiveViewDetectionConfig();
+}
+
+function buildDetectModeSliderHtml(target = 'scale') {
+  const isEx = (target === 'exercise');
+  const modeVal = isEx ? (state.exerciseDetectMode || 2) : (state.scaleDetectMode || 1);
+  const preset = getDetectModePreset(modeVal);
+  const handler = isEx ? 'setExerciseDetectMode' : 'setScaleDetectMode';
+  const tip = isEx
+    ? '3 tryby czułości dla Ćwiczeń TAB: 1 = najczulszy, 2 = domyślny (odcina pogłos poprzednich nut, łapie ataki), 3 = tylko mocne ataki.'
+    : '3 tryby czułości: 1 = najczulszy (domyślny w Skalach), 2 = precyzyjny (ataki), 3 = ścisły (wyłącznie mocne uderzenia).';
+  return `<div style="display:inline-flex;align-items:center;gap:6px;background:var(--bg-card);border:1px solid var(--border);border-radius:8px;padding:3px 9px;font-size:11.5px;white-space:nowrap;" title="${tip}">
+    <span style="color:var(--text-muted);font-weight:700;">Czułość:</span>
+    <input type="range" min="1" max="3" step="1" value="${preset.mode}" data-detect-mode-slider="${target}"
+           style="width:54px;accent-color:var(--accent);cursor:pointer;"
+           oninput="${handler}(this.value)" onchange="${handler}(this.value)">
+    <strong data-detect-mode-lbl="${target}" style="color:var(--accent);min-width:118px;" title="${preset.hint}">${preset.shortLabel}</strong>
+  </div>`;
 }
 
 function formatDspSensOffset(offset = 0, includeHint = true) {
@@ -5988,6 +6130,7 @@ async function toggleLiveAudio() {
     syncMicButtonsUi(false);
     state.detectedMidi = null;
     state.detectedMidis = [];
+    if (state.detectedNoteMeta) state.detectedNoteMeta.clear();
     document.getElementById('liveNoteBadge').textContent = '—';
     document.getElementById('liveCentsBadge').textContent = '';
     drawFretboard();
@@ -6034,13 +6177,15 @@ async function toggleLiveAudio() {
       let tunerQuietFrames = 0;
       const chosenModel = ['piano', 'fast', 'voice'].includes(state.dspModel) ? state.dspModel : 'fast';
 
+      const viewDetCfg = getActiveViewDetectConfig();
       const ppDetector = window.PitchPleaseBridge.createGuitarPitchDetector({
         model: chosenModel,
         minMidi: Math.max(28, lastAppliedLowest - 1),
         maxMidi: lastAppliedHighest,
         a4Hz: lastAppliedA4,
-        thresholdOn: state.dspThresholdOn || 0.58,
-        highThresholdOn: state.dspHighThresholdOn || 0.42,
+        thresholdOn: viewDetCfg.thresholdOn,
+        highThresholdOn: viewDetCfg.highThresholdOn,
+        onsetMode: viewDetCfg.onsetMode,
         ampPreEq: state.dspAmpPreEq !== false,
         noiseGateRms: state.dspNoiseGateRms ?? 0.0020,
         onError: (err) => {
@@ -6056,13 +6201,16 @@ async function toggleLiveAudio() {
 
           const noteNames = getRootLabels();
           const a4 = state.a4ReferenceHz || 440;
+          const nowMs = performance.now();
           let anyEvent = false;
+          const onsetMidis = [];
 
           for (let eIdx = 0; eIdx < events.length; eIdx++) {
             const ev = events[eIdx];
             anyEvent = true;
             if (ev.type === 'noteOn') {
               const playedMidi = ev.midiNote;
+              onsetMidis.push(playedMidi);
               const evLabel = noteNames[((playedMidi % 12) + 12) % 12] + ' ' + (Math.floor(playedMidi / 12) - 1);
               const heardBadge = document.getElementById('exerciseHeardBadge');
               if (heardBadge) heardBadge.textContent = `(słyszę: ${evLabel})`;
@@ -6071,9 +6219,15 @@ async function toggleLiveAudio() {
                 earBox.textContent = evLabel;
               }
               if (state.mainView === 'practice' && state.subtab === 'exercise') {
-                if (state.exercisePlayerActive && state.exercisePlayerMode === 'play') {
-                  checkExercisePlayerPlayedMidi(playedMidi);
-                } else if (!state.exercisePlayerActive && state.tabCreationEnabled) {
+                if (state.exercisePlayerActive && (state.exercisePlayerMode === 'play' || state.exercisePlayerMode === 'tempo')) {
+                  checkExercisePlayerPlayedMidi(playedMidi, {
+                    fromMic: true,
+                    isRetrigger: !!ev.isRetrigger,
+                    rmsJumpRatio: ev.rmsJumpRatio ?? 1.0,
+                    deltaP: ev.deltaP ?? 1.0,
+                    prob: ev.prob ?? 1.0
+                  });
+                } else if (!state.exercisePlayerActive && state.tabCreationEnabled && isTabRecognitionEnabled('exercise')) {
                   recordMidiNoteToTab(playedMidi);
                   if (state.recordedEvents.length > 0) {
                     recordedTabIdxByMidi.set(playedMidi, state.recordedEvents.length - 1);
@@ -6112,7 +6266,6 @@ async function toggleLiveAudio() {
             let exactMidi = (!isPoly && lastFineMidiNote === primary.midiNote && lastFineExactMidi !== null)
               ? lastFineExactMidi
               : primary.midiNote;
-            const nowMs = performance.now();
             if (!isPoly && (lastFineMidiNote !== primary.midiNote || (nowMs - lastFineMpmMs) >= 42)) {
               lastFineMpmMs = nowMs;
               lastFineMidiNote = primary.midiNote;
@@ -6138,10 +6291,9 @@ async function toggleLiveAudio() {
             state.detectedMidis = isPoly ? activeMidis : [primary.midiNote];
             state.detectedCents = cents;
             state.detectedHz = hz;
+            updateDetectedNoteFadeMeta(activeMidis, onsetMidis, nowMs);
 
-            const noteLabel = isPoly
-              ? (resolveChordLabel(activeMidis) || (chord && chord.full) || activeMidis.map(m => noteNames[((m % 12) + 12) % 12]).join(' '))
-              : noteNames[((primary.midiNote % 12) + 12) % 12];
+            const noteLabel = formatTopLiveDetectedLabel(activeMidis, primary.midiNote, chord, noteNames);
             document.getElementById('liveNoteBadge').textContent = noteLabel;
             document.getElementById('liveCentsBadge').textContent = '';
 
@@ -6149,6 +6301,7 @@ async function toggleLiveAudio() {
           } else if (setChanged) {
             state.detectedMidi = null;
             state.detectedMidis = [];
+            if (state.detectedNoteMeta) state.detectedNoteMeta.clear();
             document.getElementById('liveNoteBadge').textContent = '—';
             document.getElementById('liveCentsBadge').textContent = '';
             const heardBadge = document.getElementById('exerciseHeardBadge');
@@ -6170,6 +6323,7 @@ async function toggleLiveAudio() {
         const stEl = document.getElementById('micStatusText');
         if (stEl) stEl.textContent = `Aktywne · WASM (${chosenModel})`;
 
+        let lastFadeRedrawMs = 0;
         const renderLoop = () => {
           if (!micStream || livePitchPleaseDetector !== ppDetector) return;
 
@@ -6232,10 +6386,17 @@ async function toggleLiveAudio() {
               document.getElementById('liveCentsBadge').textContent = '';
             }
             renderTunerCanvas();
-          } else if (fretboardDirty) {
-            fretboardDirty = false;
-            drawFretboard();
-            updateGuitarToKeyboardSync();
+          } else {
+            const nowLoopMs = performance.now();
+            if (fretboardDirty) {
+              fretboardDirty = false;
+              lastFadeRedrawMs = nowLoopMs;
+              drawFretboard();
+              updateGuitarToKeyboardSync();
+            } else if (hasActiveDetectedFadeAnimation(nowLoopMs) && (nowLoopMs - lastFadeRedrawMs) >= 45) {
+              lastFadeRedrawMs = nowLoopMs;
+              drawFretboard();
+            }
           }
           audioLoopId = requestAnimationFrame(renderLoop);
         };
@@ -6325,12 +6486,14 @@ async function toggleLiveAudio() {
         const noteNames = getRootLabels();
         const nowMs = performance.now();
         let anyVisualChange = false;
+        const onsetMidis = [];
 
         for (let eIdx = 0; eIdx < events.length; eIdx++) {
           const ev = events[eIdx];
           anyVisualChange = true;
           if (ev.type === 'noteOn') {
             const playedMidi = ev.midiNote;
+            onsetMidis.push(playedMidi);
             const evLabel = noteNames[((playedMidi % 12) + 12) % 12] + ' ' + (Math.floor(playedMidi / 12) - 1);
             const heardBadge = document.getElementById('exerciseHeardBadge');
             if (heardBadge) heardBadge.textContent = `(słyszę: ${evLabel})`;
@@ -6339,9 +6502,15 @@ async function toggleLiveAudio() {
               earBox.textContent = noteNames[((playedMidi % 12) + 12) % 12] + (Math.floor(playedMidi / 12) - 1);
             }
             if (state.mainView === 'practice' && state.subtab === 'exercise') {
-              if (state.exercisePlayerActive && state.exercisePlayerMode === 'play') {
-                checkExercisePlayerPlayedMidi(playedMidi);
-              } else if (!state.exercisePlayerActive && state.tabCreationEnabled) {
+              if (state.exercisePlayerActive && (state.exercisePlayerMode === 'play' || state.exercisePlayerMode === 'tempo')) {
+                checkExercisePlayerPlayedMidi(playedMidi, {
+                  fromMic: true,
+                  isRetrigger: !!ev.isRetrigger,
+                  rmsJumpRatio: ev.rmsJumpRatio ?? 1.0,
+                  deltaP: ev.deltaP ?? 1.0,
+                  prob: ev.prob ?? 1.0
+                });
+              } else if (!state.exercisePlayerActive && state.tabCreationEnabled && isTabRecognitionEnabled('exercise')) {
                 recordMidiNoteToTab(playedMidi);
                 if (state.recordedEvents.length > 0) {
                   recordedTabIdxByMidi.set(playedMidi, state.recordedEvents.length - 1);
@@ -6412,10 +6581,9 @@ async function toggleLiveAudio() {
           state.detectedMidis = isPoly ? activeMidis : [targetMidi];
           state.detectedCents = cents;
           state.detectedHz = hz;
+          updateDetectedNoteFadeMeta(activeMidis, onsetMidis, nowMs);
 
-          const noteLabel = isPoly
-            ? (resolveChordLabel(activeMidis) || activeMidis.map(m => noteNames[((m % 12) + 12) % 12]).join(' '))
-            : noteNames[((playedMidi % 12) + 12) % 12];
+          const noteLabel = formatTopLiveDetectedLabel(activeMidis, playedMidi, null, noteNames);
           document.getElementById('liveNoteBadge').textContent = noteLabel;
           document.getElementById('liveCentsBadge').textContent = '';
 
@@ -6426,6 +6594,7 @@ async function toggleLiveAudio() {
         } else if (anyVisualChange) {
           state.detectedMidi = null;
           state.detectedMidis = [];
+          if (state.detectedNoteMeta) state.detectedNoteMeta.clear();
           document.getElementById('liveNoteBadge').textContent = '—';
           document.getElementById('liveCentsBadge').textContent = '';
           const heardBadge = document.getElementById('exerciseHeardBadge');
@@ -6500,9 +6669,18 @@ async function toggleLiveAudio() {
       }
 
       syncMicButtonsUi(true);
+      let lastFadeRedrawMs = 0;
       const renderLoop = () => {
         if (!micStream) return;
-        if (state.mainView === 'tuner') renderTunerCanvas();
+        if (state.mainView === 'tuner') {
+          renderTunerCanvas();
+        } else {
+          const nowLoopMs = performance.now();
+          if (hasActiveDetectedFadeAnimation(nowLoopMs) && (nowLoopMs - lastFadeRedrawMs) >= 45) {
+            lastFadeRedrawMs = nowLoopMs;
+            drawFretboard();
+          }
+        }
         audioLoopId = requestAnimationFrame(renderLoop);
       };
       renderLoop();
@@ -6583,10 +6761,9 @@ async function toggleLiveAudio() {
           state.detectedMidis = isPoly ? activePoly.slice() : [targetMidi];
           state.detectedCents = cents;
           state.detectedHz = hz;
+          updateDetectedNoteFadeMeta(activePoly, tr.event === 'on' ? activePoly : [], performance.now());
 
-          const noteLabel = isPoly
-            ? (resolveChordLabel(activePoly) || activePoly.map(m => noteNames[((m % 12) + 12) % 12]).join(' '))
-            : noteNames[((playedMidi % 12) + 12) % 12];
+          const noteLabel = formatTopLiveDetectedLabel(activePoly, playedMidi, null, noteNames);
           document.getElementById('liveNoteBadge').textContent = noteLabel;
           document.getElementById('liveCentsBadge').textContent = '';
 
@@ -6598,9 +6775,15 @@ async function toggleLiveAudio() {
               earBox.textContent = noteNames[((playedMidi % 12) + 12) % 12] + (Math.floor(playedMidi / 12) - 1);
             }
             if (state.mainView === 'practice' && state.subtab === 'exercise') {
-              if (state.exercisePlayerActive && state.exercisePlayerMode === 'play') {
-                for (const pm of activePoly) checkExercisePlayerPlayedMidi(pm);
-              } else if (!state.exercisePlayerActive && state.tabCreationEnabled) {
+              if (state.exercisePlayerActive && (state.exercisePlayerMode === 'play' || state.exercisePlayerMode === 'tempo')) {
+                checkExercisePlayerPlayedMidi(playedMidi, {
+                  fromMic: true,
+                  isRetrigger: false,
+                  rmsJumpRatio: 1.5,
+                  deltaP: 0.3,
+                  prob: 0.9
+                });
+              } else if (!state.exercisePlayerActive && state.tabCreationEnabled && isTabRecognitionEnabled('exercise')) {
                 recordMidiNoteToTab(playedMidi);
               }
             }
@@ -6615,6 +6798,7 @@ async function toggleLiveAudio() {
         } else if (tr.event === 'off') {
           state.detectedMidi = null;
           state.detectedMidis = [];
+          if (state.detectedNoteMeta) state.detectedNoteMeta.clear();
           document.getElementById('liveNoteBadge').textContent = '—';
           document.getElementById('liveCentsBadge').textContent = '';
           const heardBadge = document.getElementById('exerciseHeardBadge');
@@ -6629,9 +6813,18 @@ async function toggleLiveAudio() {
     };
 
     micPollTimer = setInterval(pollAudio, 10);
+    let lastFadeRedrawMs = 0;
     const renderLoop = () => {
       if (!micStream) return;
-      if (state.mainView === 'tuner') renderTunerCanvas();
+      if (state.mainView === 'tuner') {
+        renderTunerCanvas();
+      } else {
+        const nowLoopMs = performance.now();
+        if (hasActiveDetectedFadeAnimation(nowLoopMs) && (nowLoopMs - lastFadeRedrawMs) >= 45) {
+          lastFadeRedrawMs = nowLoopMs;
+          drawFretboard();
+        }
+      }
       audioLoopId = requestAnimationFrame(renderLoop);
     };
     renderLoop();
@@ -6792,8 +6985,9 @@ function applyPanelCollapseStates() {
   const edgeBtn = document.getElementById('rightInspectorEdgeToggle');
   const edgeArrow = document.getElementById('rightEdgeArrow');
   const viewHidesInsp = (state.mainView === 'ear') ||
+    (state.mainView === 'studio' && state.studioSubtab === 'library') ||
     (state.mainView === 'changes' && state.changesScreen !== 'editor') ||
-    (state.mainView === 'practice' && state.subtab === 'scale_practice') ||
+    (state.mainView === 'practice' && (state.subtab === 'scale_practice' || state.subtab === 'harmonics_practice')) ||
     (state.mainView === 'practice' && state.subtab === 'exercise' &&
       (state.exercisePlayerActive || state.exerciseSubView === 'scale_practice' || state.exerciseSubView === 'harmonics'));
 
@@ -6944,12 +7138,80 @@ function setupFretboardDragScroll() {
   window.addEventListener('mouseup', () => { isPanning = false; });
 }
 
+function syncMaskToScalePositionIfNeeded(effRootPc, effScaleId, customParam) {
+  const maxDisp = state.maxDisplayedFret || 24;
+  const nStr = getActiveStringCount();
+  const nMask = Math.max(6, nStr);
+
+  if (!state.posSystem || state.posSystem === 0) {
+    if (state._maskAppliedFromPosition) {
+      state.maskLeft = new Array(nMask).fill(0);
+      state.maskRight = new Array(nMask).fill(maxDisp);
+      if (state.maskedCells) state.maskedCells.clear();
+      state._maskAppliedFromPosition = false;
+    }
+    state._lastPositionMaskKey = 'none';
+    return;
+  }
+
+  const posKey = `${effRootPc}|${effScaleId}|${state.tuningId}|${customParam}|${state.posSystem}|${state.posIdx}|${maxDisp}|${nStr}`;
+  if (state._lastPositionMaskKey === posKey) return;
+
+  const cells = (state.fretboardData && Array.isArray(state.fretboardData.cells)) ? state.fretboardData.cells : [];
+  const perStrMin = new Array(nStr).fill(Infinity);
+  const perStrMax = new Array(nStr).fill(-Infinity);
+  let globalMin = Infinity;
+  let globalMax = -Infinity;
+
+  for (const c of cells) {
+    if (!c || !c.inPosition) continue;
+    if (c.s < 0 || c.s >= nStr || c.f < 0 || c.f > maxDisp) continue;
+    if (c.f < perStrMin[c.s]) perStrMin[c.s] = c.f;
+    if (c.f > perStrMax[c.s]) perStrMax[c.s] = c.f;
+    if (c.f < globalMin) globalMin = c.f;
+    if (c.f > globalMax) globalMax = c.f;
+  }
+
+  if (globalMin === Infinity) {
+    globalMin = 0;
+    globalMax = maxDisp;
+  }
+
+  const nextLeft = new Array(nMask).fill(globalMin);
+  const nextRight = new Array(nMask).fill(globalMax);
+  for (let s = 0; s < nStr; s++) {
+    if (perStrMin[s] <= perStrMax[s]) {
+      nextLeft[s] = perStrMin[s];
+      nextRight[s] = perStrMax[s];
+    }
+  }
+
+  state.maskLeft = nextLeft;
+  state.maskRight = nextRight;
+  if (state.maskedCells) state.maskedCells.clear();
+  state._lastPositionMaskKey = posKey;
+  state._maskAppliedFromPosition = true;
+}
+
+function setScalePositionSystem(sys) {
+  state.posSystem = sys;
+  state._lastPositionMaskKey = '';
+  renderAll();
+}
+
+function setScalePositionIdx(idx) {
+  state.posIdx = idx;
+  state._lastPositionMaskKey = '';
+  renderAll();
+}
+
 async function refreshFretboardFromCpp() {
   const customParam = state.customStringMidis.join(',');
   const effRootPc = (state.subtab === 'chord' && state.chordFilterByScale) ? state.chordScaleRootPc : state.rootPc;
   const effScaleId = (state.subtab === 'chord' && state.chordFilterByScale) ? state.chordScaleId : state.scaleId;
   const url = `/api/fretboard?tuning=${state.tuningId}&customMidis=${customParam}&rootPc=${effRootPc}&scaleId=${effScaleId}&accMode=${state.accMode}&posSystem=${state.posSystem}&posIdx=${state.posIdx}`;
   state.fretboardData = await fetchJson(url);
+  syncMaskToScalePositionIfNeeded(effRootPc, effScaleId, customParam);
   updateTopTuningLabel();
   renderFretboardToolbarForActiveTab();
 }
@@ -7309,6 +7571,7 @@ function renderFretboardToolbarForActiveTab() {
         </div>
         <div style="display:flex;gap:12px;align-items:center;font-size:12px;flex-wrap:wrap;">
           ${zoomCtrl}
+          ${buildFretMaskToolbarControlsHtml()}
           <span><b style="color:#4ade80">●</b> Składnik akordu</span>
           <span><b style="color:#eab308">●</b> Napięcie</span>
           <span><b style="color:#ef4444">●</b> Do unikania</span>
@@ -7317,20 +7580,22 @@ function renderFretboardToolbarForActiveTab() {
       bar.innerHTML = `
         <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
           <strong style="color:var(--text);font-size:14px;">${uiIcon('mic')} Wykrywanie skali na żywo</strong>
-          ${octCtrl}
+          ${buildDetectModeSliderHtml('scale')}
         </div>
         <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
           ${zoomCtrl}
+          ${buildFretMaskToolbarControlsHtml()}
         </div>`;
     } else {
-      const isRec = !!state.scaleRecognitionOn;
+      const isRec = isTabRecognitionEnabled('scale');
       bar.innerHTML = `
         <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
           <strong style="color:var(--text);font-size:14px;">${uiIcon('music')} Skala: ${state.fretboardData.scaleFullName}</strong>
           <button class="chip-btn ${isRec?'active':''}" style="padding:5px 12px;font-size:12px;"
-                  onclick="state.scaleRecognitionOn=!state.scaleRecognitionOn;renderFretboardToolbarForActiveTab();drawFretboard()">
+                  onclick="toggleTabRecognition('scale')">
             ${uiIcon('target')} Tryb rozpoznawania na gryfie
           </button>
+          ${buildDetectModeSliderHtml('scale')}
           ${octCtrl}
           ${isRec ? `
             <button class="chip-btn" style="padding:3px 8px;font-size:11px;" onclick="simulateDetectedNote(64)">Symuluj E 4</button>
@@ -7339,11 +7604,7 @@ function renderFretboardToolbarForActiveTab() {
         </div>
         <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
           ${zoomCtrl}
-          <span>Aktywne progi:</span>
-          <input type="number" id="maskMinFret" value="${(state.maskLeft && state.maskLeft[0] !== undefined) ? state.maskLeft[0] : 0}" min="0" max="24" style="width:48px;padding:3px 5px;" onchange="applyFretRangeMask()">
-          <span>–</span>
-          <input type="number" id="maskMaxFret" value="${(state.maskRight && state.maskRight[0] !== undefined) ? state.maskRight[0] : state.maxDisplayedFret}" min="0" max="24" style="width:48px;padding:3px 5px;" onchange="applyFretRangeMask()">
-          <button class="chip-btn" style="padding:3px 8px;font-size:11px;" onclick="resetFretMask()">Odmaskuj wszystko</button>
+          ${buildFretMaskToolbarControlsHtml()}
         </div>`;
     }
   } else if (state.subtab === 'chord') {
@@ -7352,10 +7613,15 @@ function renderFretboardToolbarForActiveTab() {
       bar.innerHTML = `
         <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
           <strong style="color:var(--text);font-size:14px;">${uiIcon('search')} Akordy w skali: <span style="color:var(--accent);">${scName}</span></strong>
+          <button class="chip-btn ${isTabRecognitionEnabled('chord')?'active':''}" style="padding:4px 10px;font-size:11.5px;"
+                  onclick="toggleTabRecognition('chord')">
+            ${uiIcon('target')} Wykrywanie: ${isTabRecognitionEnabled('chord') ? 'Wł.' : 'Wył.'}
+          </button>
           ${octCtrl}
         </div>
         <div style="display:flex;gap:12px;align-items:center;font-size:12px;flex-wrap:wrap;">
           ${zoomCtrl}
+          ${buildFretMaskToolbarControlsHtml()}
           <span><b style="color:#4ade80">●</b> Składnik wybranego akordu</span>
         </div>`;
     } else {
@@ -7376,6 +7642,10 @@ function renderFretboardToolbarForActiveTab() {
           <button class="chip-btn ${state.chordShowScaleOnFretboard?'active':''}" style="padding:5px 12px;font-size:12px;"
                   onclick="state.chordShowScaleOnFretboard=!state.chordShowScaleOnFretboard;renderFretboardToolbarForActiveTab();drawFretboard()">
             ${uiIcon('music')} Pokaż skalę w tle (${state.fretboardData.scaleFullName})
+          </button>
+          <button class="chip-btn ${isTabRecognitionEnabled('chord')?'active':''}" style="padding:4px 10px;font-size:11.5px;"
+                  onclick="toggleTabRecognition('chord')">
+            ${uiIcon('target')} Wykrywanie: ${isTabRecognitionEnabled('chord') ? 'Wł.' : 'Wył.'}
           </button>
           ${octCtrl}
         </div>
@@ -7435,6 +7705,10 @@ function renderFretboardToolbarForActiveTab() {
                 onclick="state.arpShowScaleOnFretboard=!state.arpShowScaleOnFretboard;saveSettings();renderFretboardToolbarForActiveTab();drawFretboard()">
           ${uiIcon('music')} Pokaż skalę w tle (${arpScaleName})
         </button>
+        <button class="chip-btn ${isTabRecognitionEnabled(state.subtab)?'active':''}" style="padding:4px 10px;font-size:11.5px;"
+                onclick="toggleTabRecognition('${state.subtab}')">
+          ${uiIcon('target')} Wykrywanie: ${isTabRecognitionEnabled(state.subtab) ? 'Wł.' : 'Wył.'}
+        </button>
         ${octCtrl}
       </div>
       <div style="display:flex;gap:8px;align-items:center;font-size:12px;flex-wrap:wrap;">
@@ -7449,19 +7723,54 @@ function renderFretboardToolbarForActiveTab() {
         <span><b style="color:#facc15">●</b> 7/rozsz.</span>
       </div>`;
   } else if (state.subtab === 'exercise') {
+    const exRec = isTabRecognitionEnabled('exercise');
     bar.innerHTML = `
-      <div>
+      <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
         <strong style="color:var(--text);font-size:14px;">Gryf Kompozytora Ćwiczeń</strong>
-        <span style="margin-left:10px;">Dotknij podstrunnicy poniżej lub użyj klawiszy (Q W E R...), by dodać nuty na pięciolinię i do tabulatury.</span>
+        <button class="chip-btn ${exRec?'active':''}" style="padding:4px 10px;font-size:11.5px;"
+                onclick="toggleTabRecognition('exercise')"
+                title="Gdy włączone, dźwięki grane na gitarze są na żywo dopisywane do tabulatury w Edytorze TAB">
+          ${uiIcon('mic')} Wykrywanie / Zapis TAB: ${exRec ? 'Wł.' : 'Wył.'}
+        </button>
+        <span style="font-size:12px;color:var(--text-muted);">Dotknij podstrunnicy poniżej lub użyj klawiszy (Q W E R...), by dodać nuty na pięciolinię i do tabulatury.</span>
       </div>
       ${zoomCtrl}`;
   }
 }
 
+function isTabRecognitionEnabled(subtab = state.subtab) {
+  if (subtab === 'scale' && state.scaleViewMode === 'detect') return true;
+  if (subtab === 'exercise' && state.exercisePlayerActive &&
+      (state.exercisePlayerMode === 'play' || state.exercisePlayerMode === 'tempo')) {
+    return true;
+  }
+  const map = state.tabRecognitionOn || {};
+  if (subtab === 'scale') return (typeof map.scale === 'boolean') ? map.scale : !!state.scaleRecognitionOn;
+  if (typeof map[subtab] === 'boolean') return map[subtab];
+  return subtab !== 'exercise';
+}
+
+function toggleTabRecognition(subtab = state.subtab) {
+  if (!state.tabRecognitionOn || typeof state.tabRecognitionOn !== 'object') {
+    state.tabRecognitionOn = { scale: !!state.scaleRecognitionOn, chord: true, arpeggio: true, sweep: true, exercise: false };
+  }
+  const next = !isTabRecognitionEnabled(subtab);
+  state.tabRecognitionOn[subtab] = next;
+  if (subtab === 'scale') state.scaleRecognitionOn = next;
+  if (!next) {
+    state.detectedMidi = null;
+    state.detectedMidis = [];
+  }
+  saveSettings();
+  renderFretboardToolbarForActiveTab();
+  drawFretboard();
+  if (state.subtab === 'exercise') renderStageAndInspector();
+}
+
 // Tryb „dokładnego dźwięku”: przy wykrywaniu z gitary (mikrofon) oraz w trybie rozpoznawania na gryfie (także Symuluj)
 // podświetlamy tylko dźwięk o tej samej wysokości (jedna oktawa), a nie wszystkie oktawy danej nazwy nuty.
 function isExactPitchHighlightMode() {
-  return !!micStream || (state.mainView === 'practice' && state.subtab === 'scale' && !!state.scaleRecognitionOn);
+  return !!micStream || (state.mainView === 'practice' && isTabRecognitionEnabled(state.subtab));
 }
 
 function simulateDetectedNote(midi) {
@@ -7483,8 +7792,31 @@ function simulateDetectedNote(midi) {
   updateGuitarToKeyboardSync();
 }
 
+function isChordMaskView() {
+  return state.mainView === 'practice' && state.subtab === 'chord' && state.chordViewMode !== 'from_scale';
+}
+
+function isFretMaskEnabledForCurrentView() {
+  if (state.mainView !== 'practice') return false;
+  return state.subtab === 'scale' || state.subtab === 'chord' || state.subtab === 'exercise';
+}
+
+function buildFretMaskToolbarControlsHtml() {
+  const { left, right } = getActiveMaskArrays();
+  const nStr = getActiveStringCount();
+  const maxDisp = state.maxDisplayedFret || 24;
+  const minVal = (left && left.length) ? Math.min(...left.slice(0, nStr)) : 0;
+  const maxVal = (right && right.length) ? Math.max(...right.slice(0, nStr)) : maxDisp;
+  return `
+    <span>Aktywne progi:</span>
+    <input type="number" id="maskMinFret" value="${minVal}" min="0" max="24" style="width:48px;padding:3px 5px;" onchange="applyFretRangeMask()">
+    <span>–</span>
+    <input type="number" id="maskMaxFret" value="${maxVal}" min="0" max="24" style="width:48px;padding:3px 5px;" onchange="applyFretRangeMask()">
+    <button class="chip-btn" style="padding:3px 8px;font-size:11px;" onclick="resetFretMask()">Odmaskuj wszystko</button>`;
+}
+
 function getActiveMaskArrays() {
-  if (state.mainView === 'practice' && state.subtab === 'chord') {
+  if (isChordMaskView()) {
     return { left: state.chordMaskLeft, right: state.chordMaskRight, isChord: true };
   }
   return { left: state.maskLeft, right: state.maskRight, isChord: false };
@@ -7502,6 +7834,7 @@ function isChordFretMaskActive() {
 }
 
 function isCellMasked(s, f) {
+  if (!isFretMaskEnabledForCurrentView()) return false;
   const { left, right, isChord } = getActiveMaskArrays();
   const minF = (left && left[s] !== undefined) ? left[s] : 0;
   const maxF = (right && right[s] !== undefined) ? right[s] : state.maxDisplayedFret;
@@ -7512,7 +7845,7 @@ function applyFretRangeMask() {
   const minF = Math.max(0, Math.min(24, parseInt(document.getElementById('maskMinFret').value || '0', 10)));
   const maxF = Math.max(minF, Math.min(24, parseInt(document.getElementById('maskMaxFret').value || String(state.maxDisplayedFret || 24), 10)));
   const nMask = Math.max(6, getActiveStringCount());
-  if (state.mainView === 'practice' && state.subtab === 'chord') {
+  if (isChordMaskView()) {
     state.chordMaskLeft = new Array(nMask).fill(minF);
     state.chordMaskRight = new Array(nMask).fill(maxF);
     state.selectedChordVoicingIdx = 0;
@@ -7533,7 +7866,7 @@ function resetFretMask() {
   if (minIn) minIn.value = 0;
   if (maxIn) maxIn.value = maxF;
   const nMask = Math.max(6, getActiveStringCount());
-  if (state.mainView === 'practice' && state.subtab === 'chord') {
+  if (isChordMaskView()) {
     state.chordMaskLeft = new Array(nMask).fill(0);
     state.chordMaskRight = new Array(nMask).fill(maxF);
     state.selectedChordVoicingIdx = 0;
@@ -7593,7 +7926,7 @@ function drawFretboard(skipStudioRefresh = false) {
   const activeChordVoicing = isChordTab && state.chordVoicingsList && state.chordVoicingsList.length > 0
     ? (state.chordVoicingsList[state.selectedChordVoicingIdx] || state.chordVoicingsList[0])
     : null;
-  const showDetectedOnFretboard = state.highlightPlayedOnGuitar && (state.subtab !== 'scale' || state.scaleRecognitionOn);
+  const showDetectedOnFretboard = state.highlightPlayedOnGuitar && isTabRecognitionEnabled(state.subtab);
 
   // Skalowanie gryfu:
   // - Gdy włączone „↔ Pełna szer.”, na dużym ekranie (Full Screen) gryf rozszerza się na całą szerokość karty,
@@ -7603,7 +7936,7 @@ function drawFretboard(skipStudioRefresh = false) {
   const availW = (wrap && wrap.clientWidth > 100) ? (wrap.clientWidth - 6) : 1280;
   const zoomFactor = 1.0 + (state.fretboardZoom || 0) * 0.09;
   const isFhdMode = (state.resolvedUiProfile === 'fhd');
-  const hasMaskRail = ((state.subtab === 'scale' && (state.scaleViewMode || 'explore') === 'explore') || state.subtab === 'exercise' || isChordTab);
+  const hasMaskRail = isFretMaskEnabledForCurrentView();
   const minBaseW = isHarmonicsTab ? 1080 : (isFhdMode ? 1160 : 1260);
   const minBaseH = isHarmonicsTab ? (isFhdMode ? 300 : 316) : (isArpeggioTab ? (isFhdMode ? 286 : 308) : (isFhdMode ? 332 : 356));
   const baseW = state.fretboardFitWidth ? Math.max(minBaseW, availW) : minBaseW;
@@ -7617,12 +7950,14 @@ function drawFretboard(skipStudioRefresh = false) {
   const maxFret = isHarmonicsTab ? state.harmonicMaxFret : state.maxDisplayedFret;
   const leftNutX = 62;
   const rightPad = 22;
-  const topPad = 28;
-  const bottomPad = hasMaskRail ? 68 : 40;
+  const topPad = 30;
+  const bottomPad = hasMaskRail ? 76 : 44;
   const boardW = W - leftNutX - rightPad;
   const boardH = (nStrings === 4 ? Math.round((H - topPad - bottomPad) * 0.84) : (H - topPad - bottomPad));
   const fretW = boardW / maxFret;
   const stringH = boardH / Math.max(1, nStrings - 1);
+  const radius = Math.min(24.0, Math.max(11.5, Math.min(fretW * 0.35, stringH * 0.40)));
+  const maskPadY = Math.max(18, Math.min(topPad - 2, Math.ceil(radius + 4)));
 
   // Zapisz geometrię gryfu dla płynnego przeciągania suwaków maskownicy (ponad gryfem, pod gryfem i na strunach)
   state.lastFretboardGeom = { W, H, leftNutX, boardW, boardH, topPad, bottomPad, fretW, stringH, maxFret };
@@ -7747,7 +8082,7 @@ function drawFretboard(skipStudioRefresh = false) {
     const showNum = numAll || isHarmonicsTab || (!dotsMode && isMarker);
     const showDotBelow = dotsMode && !numAll && !isHarmonicsTab && isMarker;
     const cxF = leftNutX + (f - 0.5) * fretW;
-    const numY = hasMaskRail ? (topPad + boardH + 34) : (topPad + boardH + 28);
+    const numY = hasMaskRail ? (topPad + boardH + Math.max(38, maskPadY + 15)) : (topPad + boardH + Math.max(30, maskPadY + 12));
     if (showNum) {
       const numColor = (f === 12 && (isHarmonicsTab || numAll)) ? '#f39237' : numBaseCol;
       const numWeight = (f === 12 || isMarker) ? '700' : '500';
@@ -7843,7 +8178,6 @@ function drawFretboard(skipStudioRefresh = false) {
   }
 
   // TRYB 2: SKALA / ROZPOZNAWANIE / SZUKAJ / ARPEGGIO / ĆWICZENIE
-  const radius = Math.min(26.0, Math.max(11.5, Math.min(fretW * 0.35, stringH * 0.40)));
   const noteFontSize = Math.max(10.5, Math.min(17.5, +(radius * 0.74).toFixed(1)));
   state.markedFretCells = new Set();
 
@@ -8008,6 +8342,7 @@ function drawFretboard(skipStudioRefresh = false) {
   if (octOverlay && octOverlay.linksSvg) {
     svg += octOverlay.linksSvg;
   }
+  const drawNowMs = performance.now();
   for (const cell of state.fretboardData.cells) {
     const s = cell.s, f = cell.f;
     if (s >= nStrings || f > maxFret) continue;
@@ -8031,12 +8366,14 @@ function drawFretboard(skipStudioRefresh = false) {
     const activePlayPc = (recMidiForCell !== null && recMidiForCell !== undefined)
       ? (((Math.round(recMidiForCell) % 12) + 12) % 12)
       : ((state.mainView === 'practice' && state.subtab === 'scale') ? state.selectedScaleNotePc : null);
-    const isDetected = (showDetectedOnFretboard && degHighlightAllowed && !masked && activeMidisSet && activeMidisSet.has(cell.midi));
+    const rawDetected = (showDetectedOnFretboard && degHighlightAllowed && !masked && activeMidisSet && activeMidisSet.has(cell.midi));
+    const detectAlpha = rawDetected ? getDetectedHighlightAlpha(cell.midi, drawNowMs) : 0;
+    const isDetected = rawDetected && detectAlpha > 0.03;
     // Wykrywanie dźwięku z gitary (mikrofon): podświetlamy tylko dokładnie ten sam dźwięk (ta sama wysokość / oktawa),
     // a nie wszystkie oktawy danej nazwy nuty. Przy kliknięciach myszą nadal podświetlamy wszystkie oktawy.
     const micExactOnly = isExactPitchHighlightMode();
     const isSameNoteDegree = (showDetectedOnFretboard && degHighlightAllowed && !masked && (micExactOnly
-      ? (activeMidisSet && activeMidisSet.has(cell.midi))
+      ? isDetected
       : (activePlayPc !== null && activePlayPc !== undefined && pc === activePlayPc)));
     const isPrimaryDetected = isDetected && state.lastHandPos && state.lastHandPos.s === s && state.lastHandPos.f === f;
 
@@ -8046,6 +8383,10 @@ function drawFretboard(skipStudioRefresh = false) {
     let shouldDrawCircle = false;
     let customNodeOpacity = nodeOpacity;
     let isTappedVoicingNode = false;
+    let detectedOverlayAlpha = 0;
+    let detectedOverlayFill = 'url(#chordRoleGrad)';
+    let detectedOverlayStroke = '#bbf7d0';
+    let detectedOverlayText = '#05140b';
 
     if (isChordTab) {
       const vFret = (activeChordVoicing && activeChordVoicing.frets) ? activeChordVoicing.frets[s] : -1;
@@ -8090,6 +8431,7 @@ function drawFretboard(skipStudioRefresh = false) {
         fillAttr = 'rgba(74, 222, 128, 0.35)';
         strokeAttr = '#4ade80';
         textColor = '#f8f5f0';
+        customNodeOpacity = (parseFloat(nodeOpacity) * detectAlpha).toFixed(2);
       } else if (cofFretKeySet && cofFretKeySet.has(pc)) {
         shouldDrawCircle = true;
         if (pc === cofFretKeyRootPc) {
@@ -8156,6 +8498,7 @@ function drawFretboard(skipStudioRefresh = false) {
         fillAttr = 'rgba(74, 222, 128, 0.35)';
         strokeAttr = '#4ade80';
         textColor = '#f8f5f0';
+        customNodeOpacity = (parseFloat(nodeOpacity) * detectAlpha).toFixed(2);
       } else if (arpBgScaleSet && arpBgScaleSet.has(pc)) {
         shouldDrawCircle = true;
         if (pc === arpBgScaleRootPc) {
@@ -8205,7 +8548,7 @@ function drawFretboard(skipStudioRefresh = false) {
         }
       }
     } else if (isDetectScaleView) {
-      const micHit = (typeof micStream !== 'undefined' && micStream && activeMidisSet && activeMidisSet.has(cell.midi));
+      const micHit = (typeof micStream !== 'undefined' && micStream && !masked && activeMidisSet && activeMidisSet.has(cell.midi));
       const clickHit = (detectPcsSet && detectPcsSet.has(pc));
       if (micHit || clickHit) {
         shouldDrawCircle = true;
@@ -8231,7 +8574,9 @@ function drawFretboard(skipStudioRefresh = false) {
           customNodeOpacity = '0.55';
         }
       } else {
-        shouldDrawCircle = cofOverrideHighlight || cofTriadPreviewHit || (cell.inPosition && degHighlightAllowed) || isDetected || (isSameNoteDegree && (cell.inPosition || state.detectedMidi !== null));
+        const isScaleExploreView = (state.subtab === 'scale' && (state.scaleViewMode || 'explore') === 'explore');
+        const inScaleOrPos = isScaleExploreView ? Boolean(cell.interval) : cell.inPosition;
+        shouldDrawCircle = cofOverrideHighlight || cofTriadPreviewHit || (inScaleOrPos && degHighlightAllowed) || isDetected || (isSameNoteDegree && (inScaleOrPos || state.detectedMidi !== null));
         if (cofOverrideHighlight) {
           fillAttr = '#0284c7';
           strokeAttr = '#7dd3fc';
@@ -8246,35 +8591,41 @@ function drawFretboard(skipStudioRefresh = false) {
             strokeAttr = '#7dd3fc';
             textColor = '#ffffff';
           }
-        } else if (isPrimaryDetected || (isDetected && cell.inPosition && degHighlightAllowed)) {
-        fillAttr = 'url(#chordRoleGrad)';
-        strokeAttr = '#bbf7d0';
-        textColor = '#05140b';
-      } else if (isDetected) {
-        fillAttr = '#22c55e';
-        strokeAttr = '#bbf7d0';
-        textColor = '#05140b';
-      } else if (isSameNoteDegree && (cell.inPosition || state.detectedMidi !== null)) {
-        fillAttr = 'url(#chordRoleGrad)';
-        strokeAttr = '#86efac';
-        textColor = '#08170e';
-      } else if (octOverlay && octCtx) {
-        const obIdx = octOverlay.bandIdxForMidi(cell.midi);
-        const obPal = OCTAVE_BAND_PALETTE[obIdx % OCTAVE_BAND_PALETTE.length];
-        if (pc === octCtx.anchorPc) {
-          fillAttr = obPal.anchorFill;
-          strokeAttr = '#fff7ed';
-          textColor = obPal.txt;
         } else {
-          fillAttr = obPal.noteFill;
-          strokeAttr = obPal.stroke;
-          textColor = obPal.txt;
+          if (octOverlay && octCtx) {
+            const obIdx = octOverlay.bandIdxForMidi(cell.midi);
+            const obPal = OCTAVE_BAND_PALETTE[obIdx % OCTAVE_BAND_PALETTE.length];
+            if (pc === octCtx.anchorPc) {
+              fillAttr = obPal.anchorFill;
+              strokeAttr = '#fff7ed';
+              textColor = obPal.txt;
+            } else {
+              fillAttr = obPal.noteFill;
+              strokeAttr = obPal.stroke;
+              textColor = obPal.txt;
+            }
+          } else if (cell.isRoot) {
+            fillAttr = 'url(#rootGrad)';
+            strokeAttr = '#d97724';
+            textColor = '#fff5eb';
+          }
+
+          if ((inScaleOrPos && degHighlightAllowed) && (isPrimaryDetected || isDetected || (isSameNoteDegree && !micExactOnly))) {
+            detectedOverlayAlpha = isDetected ? detectAlpha : 1.0;
+            detectedOverlayFill = 'url(#chordRoleGrad)';
+            detectedOverlayStroke = isDetected ? '#bbf7d0' : '#86efac';
+            detectedOverlayText = '#05140b';
+          } else if (isDetected) {
+            fillAttr = '#22c55e';
+            strokeAttr = '#bbf7d0';
+            textColor = '#05140b';
+            customNodeOpacity = (parseFloat(nodeOpacity) * detectAlpha).toFixed(2);
+          } else if (isSameNoteDegree && state.detectedMidi !== null) {
+            fillAttr = 'url(#chordRoleGrad)';
+            strokeAttr = '#86efac';
+            textColor = '#08170e';
+          }
         }
-      } else if (cell.isRoot) {
-        fillAttr = 'url(#rootGrad)';
-        strokeAttr = '#d97724';
-        textColor = '#fff5eb';
-      }
       }
     }
 
@@ -8347,12 +8698,20 @@ function drawFretboard(skipStudioRefresh = false) {
       const obPalRing = OCTAVE_BAND_PALETTE[octOverlay.bandIdxForMidi(cell.midi) % OCTAVE_BAND_PALETTE.length];
       svg += `<circle cx="${cx}" cy="${cy}" r="${(radius + 3.2).toFixed(1)}" fill="none" stroke="${obPalRing.stroke}" stroke-width="1.8" opacity="0.92"/>`;
     }
-    svg += `<circle class="fb-note-dot" cx="${cx}" cy="${cy}" r="${radius}" fill="${fillAttr}" stroke="${strokeAttr}" stroke-width="${arpIsCurPlay ? '2.5' : '1.5'}"/>`;
-    if (octOverlay && octCtx && pc === octCtx.anchorPc && state.subtab === 'scale' && activeLblType !== 'intervals' && !isTappedVoicingNode) {
-      const sciOct = Math.floor(cell.midi / 12) - 1;
-      svg += `<text x="${cx}" y="${cy + noteFontSize * 0.34}" fill="${textColor}" font-family="Segoe UI, system-ui, sans-serif" font-size="${Math.max(9, noteFontSize - 2)}" font-weight="800" text-anchor="middle">${label}<tspan baseline-shift="sub" font-size="7.5" opacity="0.92">${sciOct}</tspan></text>`;
-    } else {
-      svg += `<text x="${cx}" y="${cy + noteFontSize * 0.34}" fill="${textColor}" font-family="Segoe UI, system-ui, sans-serif" font-size="${isTappedVoicingNode ? Math.max(9.5, noteFontSize - 2) : noteFontSize}" font-weight="700" text-anchor="middle">${label}</text>`;
+    const isLatestHit = (detectedOverlayAlpha > 0.03 || isDetected) && isLatestDetectedNote(cell.midi);
+    const drawRadius = isLatestHit ? +(radius * 1.18).toFixed(1) : radius;
+    const baseRadius = (isDetected && detectedOverlayAlpha <= 0.03) ? drawRadius : radius;
+    svg += `<circle class="fb-note-dot" cx="${cx}" cy="${cy}" r="${baseRadius}" fill="${fillAttr}" stroke="${strokeAttr}" stroke-width="${arpIsCurPlay ? '2.5' : '1.5'}"/>`;
+    const isOctAnchorText = (octOverlay && octCtx && pc === octCtx.anchorPc && state.subtab === 'scale' && activeLblType !== 'intervals' && !isTappedVoicingNode);
+    const buildNodeTextSvg = (col) => isOctAnchorText
+      ? `<text x="${cx}" y="${cy + noteFontSize * 0.34}" fill="${col}" font-family="Segoe UI, system-ui, sans-serif" font-size="${Math.max(9, noteFontSize - 2)}" font-weight="800" text-anchor="middle">${label}<tspan baseline-shift="sub" font-size="7.5" opacity="0.92">${Math.floor(cell.midi / 12) - 1}</tspan></text>`
+      : `<text x="${cx}" y="${cy + noteFontSize * 0.34}" fill="${col}" font-family="Segoe UI, system-ui, sans-serif" font-size="${isTappedVoicingNode ? Math.max(9.5, noteFontSize - 2) : noteFontSize}" font-weight="700" text-anchor="middle">${label}</text>`;
+    svg += buildNodeTextSvg(textColor);
+    if (detectedOverlayAlpha > 0.03) {
+      svg += `<g opacity="${detectedOverlayAlpha.toFixed(2)}" pointer-events="none">`;
+      svg += `<circle class="fb-note-dot" cx="${cx}" cy="${cy}" r="${drawRadius}" fill="${detectedOverlayFill}" stroke="${detectedOverlayStroke}" stroke-width="1.5"/>`;
+      svg += buildNodeTextSvg(detectedOverlayText);
+      svg += `</g>`;
     }
     if (isSweepTab && arpTechMap) {
       const stInfo = arpTechMap.get(`${s}:${f}`);
@@ -8372,30 +8731,32 @@ function drawFretboard(skipStudioRefresh = false) {
   if (hasMaskRail) {
     const { left: curMaskLeft, right: curMaskRight } = getActiveMaskArrays();
     const railLabel = isChordTab ? '◄ Obszar akordu ►' : '◄ Maskowanie ►';
-    const leftEdgeX = (fretVal) => (fretVal <= 0) ? 6 : (leftNutX + (fretVal - 1) * fretW);
-    const rightEdgeX = (fretVal) => (fretVal >= maxFret) ? (leftNutX + boardW) : (leftNutX + fretVal * fretW);
-
-    const bandTop = (row) => (row === 0) ? (topPad - 12) : (topPad + (row - 0.5) * stringH);
-    const bandBot = (row) => (row === 5) ? (topPad + boardH + 12) : (topPad + (row + 0.5) * stringH);
+    const farLeftX = 0;
+    const leftEdgeX = (fretVal) => (fretVal <= 0) ? 1.5 : (leftNutX + (fretVal - 1) * fretW);
+    const farRightX = leftNutX + boardW + 2;
+    const rightEdgeX = (fretVal) => (fretVal >= maxFret) ? farRightX : (leftNutX + fretVal * fretW);
 
     const maskLastRow = nStrings - 1;
+    const bandTop = (row) => (row === 0) ? (topPad - maskPadY) : (topPad + (row - 0.5) * stringH);
+    const bandBot = (row) => (row === maskLastRow) ? (topPad + boardH + maskPadY) : (topPad + (row + 0.5) * stringH);
+    const maskFill = lightMode ? 'rgba(20, 16, 12, 0.38)' : 'rgba(7, 5, 4, 0.66)';
     // 1. Lewa kurtyna przyciemniająca + schodkowa linia podziału (dynamiczna liczba strun)
-    let leftPoly = `6,${bandTop(0)} `;
+    let leftPoly = `${farLeftX},${bandTop(0)} `;
     let leftLinePts = '';
     for (let row = 0; row < nStrings; row++) {
       const s = maskLastRow - row;
       const lx = leftEdgeX(curMaskLeft[s]);
+      const lxPoly = (curMaskLeft[s] <= 0) ? farLeftX : lx;
       const y1 = bandTop(row);
       const y2 = bandBot(row);
-      leftPoly += `${lx},${y1} ${lx},${y2} `;
+      leftPoly += `${lxPoly},${y1} ${lxPoly},${y2} `;
       leftLinePts += `${lx},${y1} ${lx},${y2} `;
     }
-    leftPoly += `6,${bandBot(maskLastRow)}`;
-    svg += `<polygon points="${leftPoly}" fill="rgba(7, 5, 4, 0.58)" pointer-events="none"/>`;
+    leftPoly += `${farLeftX},${bandBot(maskLastRow)}`;
+    svg += `<polygon points="${leftPoly}" fill="${maskFill}" pointer-events="none"/>`;
     svg += `<polyline points="${leftLinePts}" fill="none" stroke="#f39237" stroke-width="2.6" stroke-dasharray="none" pointer-events="none"/>`;
 
     // 2. Prawa kurtyna przyciemniająca + schodkowa linia podziału
-    const farRightX = leftNutX + boardW + 10;
     let rightPoly = `${farRightX},${bandTop(0)} `;
     let rightLinePts = '';
     for (let row = 0; row < nStrings; row++) {
@@ -8407,7 +8768,7 @@ function drawFretboard(skipStudioRefresh = false) {
       rightLinePts += `${rx},${y1} ${rx},${y2} `;
     }
     rightPoly += `${farRightX},${bandBot(maskLastRow)}`;
-    svg += `<polygon points="${rightPoly}" fill="rgba(7, 5, 4, 0.58)" pointer-events="none"/>`;
+    svg += `<polygon points="${rightPoly}" fill="${maskFill}" pointer-events="none"/>`;
     svg += `<polyline points="${rightLinePts}" fill="none" stroke="#f39237" stroke-width="2.6" pointer-events="none"/>`;
 
     // 3. Szyna suwaka pod gryfem
@@ -8415,9 +8776,9 @@ function drawFretboard(skipStudioRefresh = false) {
     const botRightX = rightEdgeX(curMaskRight[0]);
     const botLeftThumbX = Math.max(42, Math.min(W - 42, botLeftX));
     const botRightThumbX = Math.max(42, Math.min(W - 42, botRightX));
-    const railLeft = 6;
-    const railRight = leftNutX + boardW;
-    const botRailY = topPad + boardH + 54;
+    const railLeft = 1.5;
+    const railRight = farRightX;
+    const botRailY = topPad + boardH + Math.max(58, maskPadY + 35);
 
     svg += `
       <rect x="${railLeft}" y="${botRailY - 4}" width="${railRight - railLeft}" height="8" rx="4"
@@ -8487,9 +8848,10 @@ function onMaskRailTrackMouseDown(e, mode) {
   e.preventDefault();
   e.stopPropagation();
   const { left, right } = getActiveMaskArrays();
+  const nStr = Math.max(1, getActiveStringCount());
   const clickedFret = computeMaskFretFromEvent(e);
-  const avgLeft = left.reduce((a, b) => a + b, 0) / 6;
-  const avgRight = right.reduce((a, b) => a + b, 0) / 6;
+  const avgLeft = left.slice(0, nStr).reduce((a, b) => a + b, 0) / nStr;
+  const avgRight = right.slice(0, nStr).reduce((a, b) => a + b, 0) / nStr;
   const side = (Math.abs(clickedFret - avgLeft) <= Math.abs(clickedFret - avgRight)) ? 'left' : 'right';
   state.activeMaskDrag = {
     side,
@@ -8513,8 +8875,9 @@ function onGlobalMaskDragMove(e) {
     if (svgEl && g) {
       const rect = svgEl.getBoundingClientRect();
       const svgY = (e.clientY - rect.top) * (g.H / Math.max(1, rect.height));
-      const row = Math.max(0, Math.min(5, Math.round((svgY - g.topPad) / g.stringH)));
-      s = 5 - row;
+      const lastRow = Math.max(1, getActiveStringCount()) - 1;
+      const row = Math.max(0, Math.min(lastRow, Math.round((svgY - g.topPad) / g.stringH)));
+      s = lastRow - row;
     }
   }
   applyMaskDragAtCell(s >= 0 ? s : 0, f);
@@ -8576,6 +8939,7 @@ function onFretCellMouseDown(e, s, f) {
   if (!state.fretboardData) return;
   if (e.button === 2 || e.shiftKey) {
     e.preventDefault();
+    if (!isFretMaskEnabledForCurrentView()) return;
     // Prawy przycisk myszy ustawia schodek na danej strunie (z bliższej strony: lewej lub prawej)
     const { left, right } = getActiveMaskArrays();
     const distLeft = Math.abs(f - left[s]);
@@ -8644,9 +9008,10 @@ function applyMaskDragAtCell(s, f) {
   const { side, mode, startFret, initialLeft, initialRight } = state.activeMaskDrag;
   const { left, right } = getActiveMaskArrays();
   const maxF = state.maxDisplayedFret;
+  const nLen = left.length;
   if (mode === 'all') {
-    // Górny suwak PONAD gryfem -> ustawia i przesuwa wszystkie 6 strun RÓWNO!
-    for (let i = 0; i < 6; i++) {
+    // Górny suwak PONAD gryfem -> ustawia i przesuwa wszystkie struny RÓWNO!
+    for (let i = 0; i < nLen; i++) {
       if (side === 'left') {
         left[i] = Math.max(0, Math.min(right[i], f));
       } else {
@@ -8656,7 +9021,7 @@ function applyMaskDragAtCell(s, f) {
   } else if (mode === 'shift' && initialLeft && initialRight) {
     // Dolny suwak POD gryfem -> przesuwa CAŁĄ linię razem z jej schodkami w lewo / prawo!
     const delta = f - (startFret !== undefined ? startFret : f);
-    for (let i = 0; i < 6; i++) {
+    for (let i = 0; i < nLen; i++) {
       if (side === 'left') {
         left[i] = Math.max(0, Math.min(right[i], initialLeft[i] + delta));
       } else {
@@ -8671,10 +9036,11 @@ function applyMaskDragAtCell(s, f) {
       right[s] = Math.max(left[s], Math.min(maxF, f));
     }
   }
+  const nVis = Math.min(nLen, getActiveStringCount());
   const minIn = document.getElementById('maskMinFret');
   const maxIn = document.getElementById('maskMaxFret');
-  if (minIn) minIn.value = Math.min(...left);
-  if (maxIn) maxIn.value = Math.max(...right);
+  if (minIn) minIn.value = Math.min(...left.slice(0, nVis));
+  if (maxIn) maxIn.value = Math.max(...right.slice(0, nVis));
   drawFretboard();
 }
 
@@ -8706,7 +9072,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const wasMaskDragging = !!state.activeMaskDrag;
     state.activeMaskDrag = null;
     state.isDraggingMask = false;
-    if (wasMaskDragging && state.mainView === 'practice' && state.subtab === 'chord') {
+    if (wasMaskDragging && isChordMaskView()) {
       state.selectedChordVoicingIdx = 0;
       renderStageAndInspector();
     }
@@ -8792,7 +9158,7 @@ function playCurrentScalePreview() {
   }
 
   if (!state.fretboardData) return;
-  const raw = state.fretboardData.cells.filter(c => c.inPosition && !isCellMasked(c.s, c.f));
+  const raw = state.fretboardData.cells.filter(c => (c.inPosition || (state.subtab === 'scale' && Boolean(c.interval))) && !isCellMasked(c.s, c.f));
   if (raw.length === 0) return;
 
   // Uporządkuj unikalne dźwięki rosnąco (od najniższej prymy, jeśli dostępna) i odtwarzaj bez nakładania
@@ -8833,7 +9199,7 @@ function playCurrentScalePreview() {
 }
 
 const THEORY_SUBTABS = ['scale', 'chord', 'arpeggio', 'harmonics'];
-const TRAINING_SUBTABS = ['scale_practice', 'exercise', 'sweep'];
+const TRAINING_SUBTABS = ['scale_practice', 'exercise', 'harmonics_practice', 'sweep'];
 const TRAINING_MAIN_VIEWS = ['ear', 'changes', 'workshop'];
 
 function syncNavigationChrome() {
@@ -8859,11 +9225,14 @@ function syncNavigationChrome() {
     if (el) el.classList.add('active');
   }
 
+  const isStudio = state.mainView === 'studio';
   const theoryBar = document.getElementById('theorySubtabs');
   const trainingBar = document.getElementById('trainingSubtabs');
+  const studioBar = document.getElementById('studioSubtabs');
   const title = document.getElementById('viewHeaderTitle');
   if (theoryBar) theoryBar.style.display = isTheory ? 'flex' : 'none';
   if (trainingBar) trainingBar.style.display = isTraining ? 'flex' : 'none';
+  if (studioBar) studioBar.style.display = isStudio ? 'flex' : 'none';
 
   document.querySelectorAll('#theorySubtabs .subtab-btn').forEach(b => {
     b.classList.toggle('active', isTheory && b.getAttribute('data-subtab') === state.subtab);
@@ -8872,20 +9241,36 @@ function syncNavigationChrome() {
   document.querySelectorAll('#trainingSubtabs .subtab-btn').forEach(b => {
     b.classList.toggle('active', isTraining && b.getAttribute('data-training') === activeTrainingKey);
   });
+  document.querySelectorAll('#studioSubtabs .subtab-btn').forEach(b => {
+    b.classList.toggle('active', isStudio && b.getAttribute('data-studio-subtab') === (state.studioSubtab || 'editor'));
+  });
 
   if (title) {
-    if (isTheory || isTraining) {
+    if (isTheory || isTraining || isStudio) {
       title.style.display = 'none';
     } else {
       title.style.display = 'block';
       const titles = {
-        studio: t('Studio TAB', 'TAB Studio'),
         tuner: t('← Stroik (Tuner)', '← Tuner'),
         settings: t('Ustawienia', 'Settings')
       };
       title.textContent = titles[state.mainView] || '';
     }
   }
+}
+
+function switchStudioSubtab(tab) {
+  state.studioSubtab = (tab === 'library') ? 'library' : 'editor';
+  if (state.studioSubtab === 'library' && window.StudioTab && typeof window.StudioTab.stopPlayback === 'function') {
+    window.StudioTab.stopPlayback();
+  }
+  if (state.mainView !== 'studio') {
+    switchMainView('studio');
+    return;
+  }
+  syncNavigationChrome();
+  applyPanelCollapseStates();
+  renderStageAndInspector();
 }
 
 function switchMainSection(section) {
@@ -8929,8 +9314,18 @@ function switchMainView(view, btn) {
   if (view !== 'ear' && typeof clearEarAudioTimers === 'function') {
     clearEarAudioTimers();
   }
-  if (view !== 'studio' && window.StudioTab && typeof window.StudioTab.stopPlayback === 'function') {
-    window.StudioTab.stopPlayback();
+  if (view !== 'studio') {
+    if (window.StudioTab && typeof window.StudioTab.stopPlayback === 'function') {
+      window.StudioTab.stopPlayback();
+    }
+    const stageEl = document.getElementById('dynamicStagePanel');
+    if (stageEl && stageEl.querySelector('.studio-shell, .studio-lib-shell')) {
+      stageEl.innerHTML = '';
+    }
+    const inspEl = document.getElementById('rightInspector');
+    if (inspEl && inspEl.querySelector('.studio-insp-wrap')) {
+      inspEl.innerHTML = '';
+    }
   }
   if (view === 'settings' && state.mainView !== 'settings') {
     state.settingsReturnView = { mainView: state.mainView, subtab: state.subtab };
@@ -8943,6 +9338,7 @@ function switchMainView(view, btn) {
     state.scaleViewMode = 'from_chord';
   }
   syncNavigationChrome();
+  syncActiveViewDetectionConfig();
   renderAll();
 }
 
@@ -8962,7 +9358,12 @@ function switchPracticeSubtab(sub, btn) {
     state.subtab = sub;
   }
   state.mainView = 'practice';
+  if (!isTabRecognitionEnabled(state.subtab)) {
+    state.detectedMidi = null;
+    state.detectedMidis = [];
+  }
   syncNavigationChrome();
+  syncActiveViewDetectionConfig();
   renderAll();
 }
 
@@ -8978,12 +9379,14 @@ function buildExerciseSubViewBarHtml(activeKey) {
 
 function setExerciseSubView(viewName) {
   if (typeof stopExercisePlayer === 'function') stopExercisePlayer(false);
-  state.exerciseSubView = (viewName === 'harmonics') ? 'harmonics' : 'composer';
   state.exerciseTabAppendNotice = '';
-  state.mainView = 'practice';
-  state.subtab = 'exercise';
-  syncNavigationChrome();
-  renderAll();
+  if (viewName === 'harmonics') {
+    state.exerciseSubView = 'composer';
+    switchTrainingTab('harmonics_practice');
+    return;
+  }
+  state.exerciseSubView = 'composer';
+  switchTrainingTab('exercise');
 }
 
 async function renderAll() {
@@ -8991,11 +9394,12 @@ async function renderAll() {
   await refreshFretboardFromCpp();
   // Ukryj prawy panel inspektora tam gdzie widok jest pełnoekranowy oraz zastosuj stan zwinięcia paneli
   applyPanelCollapseStates();
-  // Gryf główny pokazywany w zakładkach Skala, Akord, Flażolety, Szukaj, Arpeggio;
-  // W Ćwiczeniu (TAB) i Praktyce skal układ jest dopasowany indywidualnie (pięciolinia nad gryfem lub kreator).
+  // Gryf główny pokazywany w zakładkach Skala, Akord, Flażolety (Teoria), Arpeggio;
+  // W Ćwiczeniu (TAB), Praktyce skal i Flażoletach treningowych układ jest dopasowany indywidualnie.
   const fbCard = document.getElementById('fretboardCardContainer');
   const hideFretboard = (state.mainView !== 'practice') ||
     (state.subtab === 'scale_practice') ||
+    (state.subtab === 'harmonics_practice') ||
     (state.subtab === 'exercise');
   fbCard.style.display = hideFretboard ? 'none' : 'flex';
 
@@ -9004,13 +9408,37 @@ async function renderAll() {
 }
 
 // Nazwa akordu na wyświetlaczu (hybryda: nuty z PitchPlease + namer dechordera z inwersjami).
+// Dwudźwięki nie są wyświetlane jako interwały/akordy w górnym pasku — wymagamy min. 3 różnych klas wysokości.
 function resolveChordLabel(activeMidis) {
-  if (!activeMidis || activeMidis.length < 2) return '';
+  if (!activeMidis || activeMidis.length < 3) return '';
+  const uniquePcs = new Set(activeMidis.map(m => ((Math.round(m) % 12) + 12) % 12));
+  if (uniquePcs.size < 3) return '';
   if (window.DechorderDsp && window.DechorderDsp.matchChordFromMidis) {
     const r = window.DechorderDsp.matchChordFromMidis(activeMidis);
-    return window.DechorderDsp.readingLabel(r) || '';
+    if (r && r.kind === 'chord' && r.chord) {
+      return r.chord.symbol() || '';
+    }
+    return '';
   }
-  return identifyPolyChordLabel(activeMidis, getRootLabels());
+  const polyLbl = identifyPolyChordLabel(activeMidis, getRootLabels());
+  if (polyLbl && polyLbl.startsWith('Akord: ')) {
+    return polyLbl.slice(7).trim();
+  }
+  return '';
+}
+
+function formatTopLiveDetectedLabel(activeMidis, primaryMidi, chordObj, noteNames) {
+  const singleNote = noteNames[((primaryMidi % 12) + 12) % 12];
+  if (!Array.isArray(activeMidis) || activeMidis.length < 3) return singleNote;
+  const uniquePcs = new Set(activeMidis.map(m => ((Math.round(m) % 12) + 12) % 12));
+  if (uniquePcs.size < 3) return singleNote;
+  const resolved = resolveChordLabel(activeMidis);
+  if (resolved) return resolved;
+  const rawFull = (chordObj && typeof chordObj.full === 'string') ? chordObj.full.trim() : '';
+  if (rawFull && !/^(Interwał|Dwudźwięk|Wielodźwięk)\b/i.test(rawFull)) {
+    return rawFull;
+  }
+  return singleNote;
 }
 
 // Aktywne nuty rozpoznawania na gryfie (hybryda: nuty z PitchPlease).
@@ -9024,6 +9452,57 @@ function getRecognitionMidi() {
   const ms = getRecognitionMidis();
   if (ms.length > 0) return ms[ms.length - 1];
   return (state.detectedMidi !== null && state.detectedMidi !== undefined) ? state.detectedMidi : null;
+}
+
+function updateDetectedNoteFadeMeta(activeMidis, onsetMidis, nowMs) {
+  if (!(state.detectedNoteMeta instanceof Map)) {
+    state.detectedNoteMeta = new Map();
+  }
+  const activeSet = new Set((activeMidis || []).map(m => Math.round(m)));
+  const onsetSet = new Set((onsetMidis || []).map(m => Math.round(m)));
+
+  for (const k of Array.from(state.detectedNoteMeta.keys())) {
+    if (!activeSet.has(k)) {
+      state.detectedNoteMeta.delete(k);
+    }
+  }
+  for (const m of activeSet) {
+    if (!state.detectedNoteMeta.has(m)) {
+      state.detectedNoteMeta.set(m, { triggerMs: nowMs, supersededAtMs: null });
+    }
+  }
+  for (const m of onsetSet) {
+    if (activeSet.has(m)) {
+      state.detectedNoteMeta.set(m, { triggerMs: nowMs, supersededAtMs: null });
+    }
+  }
+
+  let newestTriggerMs = -Infinity;
+  for (const meta of state.detectedNoteMeta.values()) {
+    if (meta.triggerMs > newestTriggerMs) newestTriggerMs = meta.triggerMs;
+  }
+  if (newestTriggerMs > -Infinity) {
+    for (const meta of state.detectedNoteMeta.values()) {
+      if ((newestTriggerMs - meta.triggerMs) > 95 && meta.supersededAtMs === null) {
+        meta.supersededAtMs = newestTriggerMs;
+      }
+    }
+  }
+}
+
+function getDetectedHighlightAlpha(_midi, _nowMs) {
+  return 1.0;
+}
+
+function isLatestDetectedNote(midi) {
+  if (typeof micStream === 'undefined' || !micStream) return false;
+  if (!(state.detectedNoteMeta instanceof Map)) return false;
+  const meta = state.detectedNoteMeta.get(Math.round(midi));
+  return !!meta && meta.supersededAtMs === null;
+}
+
+function hasActiveDetectedFadeAnimation(_nowMs) {
+  return false;
 }
 
 function buildRootButtonsHtml(onClickFnName) {
@@ -10543,7 +11022,7 @@ async function renderStageAndInspector() {
         <div class="btn-grid-3">
           <button class="chip-btn ${scMode==='explore'?'active':''}" onclick="state.scaleViewMode='explore';renderAll()">${uiIcon('music')} Przegląd</button>
           <button class="chip-btn ${scMode==='from_chord'?'active':''}" onclick="state.scaleViewMode='from_chord';state.selectedSearchScaleIdx=-1;renderAll()">${uiIcon('search')} Z akordu</button>
-          <button class="chip-btn ${scMode==='detect'?'active':''}" onclick="state.scaleViewMode='detect';state.detectedMidi=null;state.detectedMidis=[];state.detectScalePcs=[];state.detectScaleData=null;renderAll()">${uiIcon('mic')} Wykryj</button>
+          <button class="chip-btn ${scMode==='detect'?'active':''}" onclick="state.scaleViewMode='detect';state.detectRootFilter=-1;state.detectedMidi=null;state.detectedMidis=[];state.detectScalePcs=[];state.detectScaleData=null;renderAll()">${uiIcon('mic')} Wykryj</button>
         </div>
       </div>`;
 
@@ -10557,11 +11036,12 @@ async function renderStageAndInspector() {
         </div>
         <div style="background:var(--bg-card);border:1px solid var(--border);border-radius:10px;padding:14px;display:flex;flex-direction:column;gap:10px;">
           <div style="font-size:12px;">
-            <span style="color:var(--text-muted);">Wykryte dźwięki:</span>
+            <span style="color:var(--text-muted);">Wykryte dźwięki (<span id="detectScaleCount">0</span>/12):</span>
             <strong id="detectScalePcsLabel" style="color:var(--accent);font-size:15px;">—</strong>
           </div>
-          <div id="detectScaleList" style="display:flex;flex-direction:column;gap:4px;max-height:52vh;overflow-y:auto;"></div>
+          <div id="detectScaleList" style="display:flex;flex-direction:column;gap:8px;max-height:52vh;overflow-y:auto;"></div>
         </div>`;
+      const detRootLabels = getRootLabels();
       insp.innerHTML = `
         ${scaleModeHeader}
         <div>
@@ -10573,10 +11053,21 @@ async function renderStageAndInspector() {
           </div>
         </div>
         <div>
+          <div class="section-label">PRYMA (OPCJONALNIE)</div>
+          <button class="chip-btn ${(state.detectRootFilter ?? -1) === -1 ? 'active' : ''}" style="width:100%;margin-bottom:6px;font-size:11.5px;"
+                  onclick="state.detectRootFilter=-1;refreshDetectScale();renderStageAndInspector()">Dowolna (wszystkie stopnie)</button>
+          <div class="btn-grid-6">
+            ${detRootLabels.map((lbl, pc) => `
+              <button class="chip-btn ${state.detectRootFilter === pc ? 'active' : ''}"
+                      onclick="state.detectRootFilter=${pc};refreshDetectScale();renderStageAndInspector()">${lbl}</button>
+            `).join('')}
+          </div>
+        </div>
+        <div>
           <button class="chip-btn" style="width:100%;" onclick="clearDetectScalePcs()">${uiIcon('eraser')} Wyczyść wykryte dźwięki</button>
         </div>
         <div style="font-size:11.5px;color:var(--text-muted);line-height:1.5;">
-          ${t('Włącz mikrofon (lewy pasek) i zagraj akord lub kilka dźwięków. Kliknij znalezioną skalę, aby otworzyć ją w Przeglądzie.', 'Turn the microphone on (left bar) and play a chord or a few notes. Click any detected scale to open it in Explore.')}
+          ${t('Klikaj dźwięki na gryfie (ponowne kliknięcie odznacza) lub włącz mikrofon. Górna lista pokazuje dokładne dopasowania, a dolna — jakie inne skale uzyskasz po dodaniu konkretnego dźwięku.', 'Click notes on the fretboard (click again to unselect) or turn the microphone on. Top list shows exact matches; bottom shows other scales reached by adding one more note.')}
         </div>`;
       refreshDetectScale();
       drawFretboard();
@@ -10742,17 +11233,17 @@ async function renderStageAndInspector() {
         <div>
           <div class="section-label">POZYCJA</div>
           <div class="btn-grid-2">
-            <button class="chip-btn ${state.posSystem===0?'active':''}" onclick="state.posSystem=0;renderAll()">Brak (Cały gryf)</button>
-            <button class="chip-btn ${state.posSystem===1?'active':''}" onclick="state.posSystem=1;renderAll()">3NPS</button>
-            <button class="chip-btn ${state.posSystem===2?'active':''}" onclick="state.posSystem=2;renderAll()">4NPS</button>
-            <button class="chip-btn ${state.posSystem===3?'active':''}" onclick="state.posSystem=3;renderAll()">CAGED</button>
+            <button class="chip-btn ${state.posSystem===0?'active':''}" onclick="setScalePositionSystem(0)">Brak (Cały gryf)</button>
+            <button class="chip-btn ${state.posSystem===1?'active':''}" onclick="setScalePositionSystem(1)">3NPS</button>
+            <button class="chip-btn ${state.posSystem===2?'active':''}" onclick="setScalePositionSystem(2)">4NPS</button>
+            <button class="chip-btn ${state.posSystem===3?'active':''}" onclick="setScalePositionSystem(3)">CAGED</button>
           </div>
         </div>
         ${state.posSystem > 0 ? `
         <div>
           <div class="section-label">NUMER POZYCJI</div>
           <div class="btn-grid-6">
-            ${[0,1,2,3,4,5].map(idx => `<button class="chip-btn ${state.posIdx===idx?'active':''}" onclick="state.posIdx=${idx};renderAll()">#${idx+1}</button>`).join('')}
+            ${[0,1,2,3,4,5].map(idx => `<button class="chip-btn ${state.posIdx===idx?'active':''}" onclick="setScalePositionIdx(${idx})">#${idx+1}</button>`).join('')}
           </div>
         </div>` : ''}
         <div>
@@ -11999,7 +12490,7 @@ async function renderStageAndInspector() {
                     <div class="ear-seg-row">
                       ${posNames.map((nm, pIdx) => `
                         <button class="ear-seg-btn ${state.spPosSystem===pIdx?'active':''}" style="padding:8px 6px;white-space:nowrap;"
-                                onclick="state.spPosSystem=${pIdx};state.posSystem=${pIdx};state.spPosIdx=0;saveSettings();renderAll()">${pIdx === 0 ? 'Cały gryf' : nm}</button>
+                                onclick="state.spPosSystem=${pIdx};state.posSystem=${pIdx};state.spPosIdx=0;state.posIdx=0;state._lastPositionMaskKey='';saveSettings();renderAll()">${pIdx === 0 ? 'Cały gryf' : nm}</button>
                       `).join('')}
                     </div>
                     ${state.spPosSystem > 0 ? `
@@ -12008,7 +12499,7 @@ async function renderStageAndInspector() {
                         <div style="display:grid;grid-template-columns:repeat(${posCountForSys},1fr);gap:5px;">
                           ${Array.from({length: posCountForSys}, (_, idx) => `
                             <button class="chip-btn ${(state.spPosIdx || 0)===idx?'active':''}" style="padding:6px 2px;font-size:11.5px;"
-                                    onclick="state.spPosIdx=${idx};state.posIdx=${idx};saveSettings();renderAll()">
+                                    onclick="state.spPosIdx=${idx};state.posIdx=${idx};state._lastPositionMaskKey='';saveSettings();renderAll()">
                               ${state.spPosSystem === 3 ? cagedLabels[idx] : `#${idx+1}`}
                             </button>
                           `).join('')}
@@ -12196,6 +12687,8 @@ async function renderStageAndInspector() {
             </div>
 
             <button class="action-btn" style="width:100%;padding:13px;font-size:15px;"
+                    onclick="launchScalePractice('preview','tab')">${uiIcon('target')} ${t('Okno treningowe (Podgląd i wybór trybu)', 'Training window (Preview & mode)')}</button>
+            <button class="action-btn secondary" style="width:100%;padding:11px;font-size:13.5px;"
                     onclick="launchScalePractice('play','ribbon')">${uiIcon('target')} ${t('Graj: Ścieżka skali (wolny gryf)', 'Play: Scale Ribbon (free neck)')}</button>
             <button class="action-btn secondary" style="width:100%;padding:11px;font-size:13.5px;"
                     onclick="launchScalePractice('play','tab')">▶ ${t('Graj z TAB (dokładne progi)', 'Play with TAB (exact frets)')}</button>
@@ -12242,9 +12735,9 @@ async function renderStageAndInspector() {
         </div>
       </div>`;
 
-  } else if (state.subtab === 'exercise' && !state.exercisePlayerActive && state.exerciseSubView === 'harmonics') {
+  } else if (state.subtab === 'harmonics_practice') {
     // =======================================================================
-    // PODWIDOK ĆWICZENIA: FLAŻOLETY (GRYF Z FLAŻOLETAMI + PRZYKŁADY PRZEJŚĆ I MELODII)
+    // ZAKŁADKA TRENINGOWA: FLAŻOLETY (GRYF Z FLAŻOLETAMI + PRZYKŁADY PRZEJŚĆ I MELODII)
     // =======================================================================
     const selHarm = HARMONICS_EXERCISES.find(e => e.id === state.selectedHarmonicExerciseId) || HARMONICS_EXERCISES[0];
     const harmFbSvg = buildHarmonicsExerciseFretboardSvg(selHarm);
@@ -12258,12 +12751,11 @@ async function renderStageAndInspector() {
       <div class="sp-shell" style="display:flex;flex-direction:column;gap:14px;">
         <div class="sp-header">
           <div style="display:flex;align-items:center;gap:14px;flex-wrap:wrap;">
-            <h2 style="font-size:21px;font-weight:800;margin:0;color:var(--text);">${t('Ćwiczenie', 'Exercise')}</h2>
-            ${buildExerciseSubViewBarHtml('harmonics')}
+            <h2 style="font-size:21px;font-weight:800;margin:0;color:var(--text);">${uiIcon('sparkle')} ${t('Ćwiczenia flażoletów', 'Harmonics Practice')}</h2>
           </div>
           <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
             <span style="font-size:12px;color:var(--text-muted);">Wspólny TAB: <strong style="color:var(--accent);">${(state.recordedEvents||[]).length} nut</strong></span>
-            <button class="chip-btn" style="padding:6px 12px;font-size:12px;" onclick="switchPracticeSubtab('harmonics')">${uiIcon('search')} ${t('Pełna mapa flażoletów', 'Full harmonics map')}</button>
+            <button class="chip-btn" style="padding:6px 12px;font-size:12px;" onclick="switchPracticeSubtab('harmonics')">${uiIcon('search')} ${t('Pełna mapa flażoletów (Teoria)', 'Full harmonics map (Theory)')}</button>
           </div>
         </div>
 
@@ -12274,10 +12766,13 @@ async function renderStageAndInspector() {
               <div style="font-size:12px;color:var(--text-muted);margin-top:3px;">${selHarm.desc}</div>
             </div>
             <div style="display:flex;gap:6px;flex-wrap:wrap;">
-              <button class="action-btn" style="padding:7px 13px;font-size:12.5px;" onclick="launchHarmonicExercise('${selHarm.id}','play')">${uiIcon('guitar')} ${t('Graj (z mikrofonem)', 'Play (microphone)')}</button>
-              <button class="action-btn secondary" style="padding:7px 13px;font-size:12.5px;" onclick="launchHarmonicExercise('${selHarm.id}','listen')">${uiIcon('volume')} ${t('Posłuchaj (Player)', 'Listen (Player)')}</button>
-              <button class="chip-btn" style="padding:7px 12px;font-size:12px;border-color:var(--accent);color:var(--accent);font-weight:700;" onclick="launchHarmonicExercise('${selHarm.id}','edit_append')">+ ${t('Dodaj do TAB', 'Append to TAB')}</button>
-              <button class="chip-btn" style="padding:7px 12px;font-size:12px;" onclick="launchHarmonicExercise('${selHarm.id}','edit')">${uiIcon('edit')} ${t('Otwórz w TAB / GP5', 'Open in TAB / GP5')}</button>
+              <button class="action-btn" style="padding:7px 13px;font-size:12.5px;" onclick="launchHarmonicExercise('${selHarm.id}','preview')">${uiIcon('target')} ${t('Okno treningowe', 'Training window')}</button>
+              <button class="chip-btn" style="padding:7px 12px;font-size:12px;" onclick="launchHarmonicExercise('${selHarm.id}','play')">${uiIcon('guitar')} ${t('Czekaj (mikrofon)', 'Wait (mic)')}</button>
+              <button class="chip-btn" style="padding:7px 12px;font-size:12px;" onclick="launchHarmonicExercise('${selHarm.id}','listen')">${uiIcon('volume')} ${t('Posłuchaj', 'Listen')}</button>
+              <button class="chip-btn" style="padding:7px 12px;font-size:12px;" onclick="copyHarmonicExerciseToStudioTab('${selHarm.id}', this)" title="Skopiuj do schowka Studio TAB (wklej Ctrl+V)">${uiIcon('copy')} ${t('Kopiuj do Studio', 'Copy to Studio')}</button>
+              <button class="chip-btn" style="padding:7px 12px;font-size:12px;border-color:var(--accent);color:var(--accent);font-weight:700;" onclick="sendHarmonicExerciseToStudioTab('${selHarm.id}')" title="Otwórz jako pełny projekt w Studio TAB">${uiIcon('score')} ${t('Do Studio TAB', 'To Studio TAB')}</button>
+              <button class="chip-btn" style="padding:7px 12px;font-size:12px;" onclick="launchHarmonicExercise('${selHarm.id}','edit_append')">+ ${t('Dodaj do TAB', 'Append to TAB')}</button>
+              <button class="chip-btn" style="padding:7px 12px;font-size:12px;" onclick="launchHarmonicExercise('${selHarm.id}','edit')">${uiIcon('edit')} ${t('Edytuj w TAB', 'Edit in TAB')}</button>
             </div>
           </div>
 
@@ -12314,9 +12809,9 @@ async function renderStageAndInspector() {
                   <div style="font-size:11px;color:var(--accent);font-weight:700;">${ex.fretsLabel} · ${ex.steps.length} ${t('nut', 'notes')}</div>
                   <div style="font-size:11.5px;color:var(--text-muted);line-height:1.38;">${ex.desc}</div>
                   <div style="display:flex;gap:6px;margin-top:auto;padding-top:4px;flex-wrap:wrap;" onclick="event.stopPropagation()">
+                    <button class="chip-btn" style="padding:4px 9px;font-size:11.5px;border-color:var(--accent);color:var(--accent);font-weight:700;" onclick="launchHarmonicExercise('${ex.id}','preview')">${uiIcon('target')} ${t('Trening', 'Train')}</button>
                     <button class="chip-btn" style="padding:4px 9px;font-size:11.5px;" onclick="previewHarmonicExercise('${ex.id}')">▶ ${t('Podgląd', 'Preview')}</button>
-                    <button class="chip-btn" style="padding:4px 9px;font-size:11.5px;color:var(--accent);border-color:var(--accent);" onclick="launchHarmonicExercise('${ex.id}','play')">${uiIcon('guitar')} ${t('Graj', 'Play')}</button>
-                    <button class="chip-btn" style="padding:4px 9px;font-size:11.5px;" onclick="launchHarmonicExercise('${ex.id}','listen')">${uiIcon('volume')} ${t('Odsłuch', 'Listen')}</button>
+                    <button class="chip-btn" style="padding:4px 9px;font-size:11.5px;" onclick="copyHarmonicExerciseToStudioTab('${ex.id}', this)" title="Kopiuj do schowka Studio TAB">${uiIcon('copy')} Studio</button>
                     <button class="chip-btn" style="padding:4px 9px;font-size:11.5px;" onclick="launchHarmonicExercise('${ex.id}','edit')">${uiIcon('edit')} TAB</button>
                   </div>
                 </div>`;
@@ -12351,14 +12846,21 @@ async function renderStageAndInspector() {
         <div style="max-width:1180px;margin:0 auto;width:100%;display:flex;flex-direction:column;gap:16px;padding:6px 0;">
           <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;">
             <div style="display:flex;align-items:center;gap:12px;">
+              ${state.exercisePlayerMode === 'preview' ? `
+                <button class="action-btn" style="height:36px;padding:0 12px;font-size:13px;"
+                        onclick="startExercisePlayer(state.exercisePreferredMode || 'tempo')" title="${t('Rozpocznij trening w wybranym trybie', 'Start training in selected mode')}">
+                  ▶ ${t('Start', 'Start')}
+                </button>
+              ` : `
+                <button class="chip-btn" style="width:36px;height:36px;font-size:15px;"
+                        onclick="toggleExercisePlayerPause()" title="${state.exercisePlayerPaused ? t('Wznów', 'Resume') : t('Pauza', 'Pause')}">
+                  ${state.exercisePlayerPaused ? '▶' : '' + uiIcon('pause') + ''}
+                </button>
+              `}
               <button class="chip-btn" style="width:36px;height:36px;font-size:15px;"
-                      onclick="toggleExercisePlayerPause()" title="${state.exercisePlayerPaused ? t('Wznów', 'Resume') : t('Pauza', 'Pause')}">
-                ${state.exercisePlayerPaused ? '▶' : '' + uiIcon('pause') + ''}
-              </button>
-              <button class="chip-btn" style="width:36px;height:36px;font-size:15px;"
-                      onclick="stopExercisePlayer(true)" title="${t('Wróć do ćwiczeń', 'Return to exercises')}">✕</button>
+                      onclick="closeExercisePlayerAndReturn()" title="${t('Wróć do ćwiczeń', 'Return to exercises')}">✕</button>
               <h2 style="font-size:20px;font-weight:800;margin:0;">
-                ${state.exerciseTitle || (state.exercisePlayerMode === 'listen' ? t('Odsłuch ćwiczenia', 'Listen mode') : t('Zagraj na gitarze', 'Play on guitar'))}
+                ${state.exerciseTitle || (state.exercisePlayerMode === 'preview' ? t('Okno treningowe — Podgląd', 'Training window — Preview') : (state.exercisePlayerMode === 'listen' ? t('Odsłuch ćwiczenia', 'Listen mode') : t('Zagraj na gitarze', 'Play on guitar')))}
               </h2>
             </div>
             <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
@@ -12381,11 +12883,19 @@ async function renderStageAndInspector() {
                 ${buildExerciseBarsPerRowControlHtml(true)}
               ` : ''}
               <div class="ear-seg-row" style="width:auto;">
+                <button type="button" class="ear-seg-btn ${state.exercisePlayerMode==='preview'?'active':''}" style="padding:5px 9px;font-size:11.5px;white-space:nowrap;"
+                        onclick="switchExercisePlayerMode('preview')">${uiIcon('sliders')} ${t('Podgląd / Wybór', 'Preview / Mode')}</button>
+                <button type="button" class="ear-seg-btn ${state.exercisePlayerMode==='tempo'?'active':''}" style="padding:5px 9px;font-size:11.5px;white-space:nowrap;"
+                        onclick="switchExercisePlayerMode('tempo')">${uiIcon('drums')} ${t('W tempie', 'Tempo')}</button>
                 <button type="button" class="ear-seg-btn ${state.exercisePlayerMode==='play'?'active':''}" style="padding:5px 9px;font-size:11.5px;white-space:nowrap;"
-                        onclick="switchExercisePlayerMode('play')">${uiIcon('mic')} ${t('Graj', 'Play')}</button>
+                        onclick="switchExercisePlayerMode('play')">${uiIcon('mic')} ${t('Czekaj', 'Wait')}</button>
                 <button type="button" class="ear-seg-btn ${state.exercisePlayerMode==='listen'?'active':''}" style="padding:5px 9px;font-size:11.5px;white-space:nowrap;"
                         onclick="switchExercisePlayerMode('listen')">${uiIcon('volume')} ${t('Odsłuch', 'Listen')}</button>
               </div>
+              <button type="button" class="chip-btn" style="padding:5px 9px;font-size:11.5px;"
+                      onclick="copyExerciseToStudioTab(this)" title="Kopiuj całe ćwiczenie do schowka Studio TAB (Ctrl+V)">${uiIcon('copy')} Studio</button>
+              <button type="button" class="chip-btn" style="padding:5px 9px;font-size:11.5px;border-color:var(--accent);color:var(--accent);"
+                      onclick="sendExerciseToStudioTab()" title="Otwórz jako pełny projekt w Studio TAB">${uiIcon('score')} → Studio TAB</button>
               <button class="chip-btn ${state.spMetronome?'active':''}" style="padding:6px 10px;font-size:12px;"
                       onclick="toggleExerciseMetronome()" title="Metronom">
                 ${uiIcon('drums')} ${state.spMetronome ? t('Wł.', 'On') : t('Wył.', 'Off')}
@@ -12407,7 +12917,44 @@ async function renderStageAndInspector() {
           </div>
 
           ${(() => {
-            if (state.exercisePlayerMode !== 'play') return '';
+            if (state.exercisePlayerMode === 'preview') {
+              const prefMode = (state.exercisePreferredMode === 'play' || state.exercisePreferredMode === 'listen' || state.exercisePreferredMode === 'tempo')
+                ? state.exercisePreferredMode : 'tempo';
+              const modeCards = [
+                { id: 'tempo', icon: 'drums', title: t('W tempie (BPM)', 'In Tempo (BPM)'), desc: t('Tabulatura płynie równym rytmem z odliczaniem i oceną % trafień na koniec.', 'Tab scrolls steadily with count-in and end timing % summary.') },
+                { id: 'play', icon: 'mic', title: t('Czekaj na dźwięk', 'Wait for Note'), desc: t('Krok po kroku: odtwarzacz czeka aż trafisz właściwy dźwięk na mikrofonie.', 'Step-by-step: waits until you play the expected note.') },
+                { id: 'listen', icon: 'volume', title: t('Posłuchaj (Odsłuch)', 'Listen Only'), desc: t('Czysty odsłuch brzmienia i podgląd pozycji na gryfie przed własną grą.', 'Audio preview and fretboard walkthrough before playing.') }
+              ];
+              return `<div style="display:flex;flex-direction:column;gap:12px;padding:14px 16px;border-radius:12px;background:var(--bg-card);border:1.5px solid var(--accent);">
+                <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;">
+                  <div>
+                    <div style="font-size:15px;font-weight:800;color:var(--text);">${uiIcon('target')} ${t('Okno treningowe — Podgląd i wybór trybu', 'Training Window — Preview & Mode')}</div>
+                    <div style="font-size:12px;color:var(--text-muted);margin-top:2px;">${t('Sprawdź tabulaturę i progi poniżej, wybierz tryb i tempo, a potem kliknij Rozpocznij.', 'Inspect the tab & fretboard below, pick a mode and BPM, then click Start.')}</div>
+                  </div>
+                  <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                    <button type="button" class="action-btn" style="padding:8px 16px;font-size:13.5px;" onclick="startExercisePlayer('${prefMode}')">▶ ${t('Rozpocznij trening', 'Start Training')}</button>
+                    <button type="button" class="chip-btn" style="padding:8px 12px;font-size:12px;" onclick="copyExerciseToStudioTab(this)">${uiIcon('copy')} ${t('Kopiuj do Studio TAB', 'Copy to Studio TAB')}</button>
+                    <button type="button" class="chip-btn" style="padding:8px 12px;font-size:12px;border-color:var(--accent);color:var(--accent);" onclick="sendExerciseToStudioTab()">${uiIcon('score')} ${t('→ Studio TAB', '→ Studio TAB')}</button>
+                    <button type="button" class="chip-btn" style="padding:8px 12px;font-size:12px;" onclick="stopExercisePlayer(false);state.exerciseReturnTarget=null;state.mainView='practice';state.subtab='exercise';syncNavigationChrome();renderAll();">${uiIcon('edit')} ${t('Edytuj TAB', 'Edit TAB')}</button>
+                  </div>
+                </div>
+                <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;">
+                  ${modeCards.map(mc => {
+                    const isSel = prefMode === mc.id;
+                    return `<button type="button" onclick="state.exercisePreferredMode='${mc.id}';renderStageAndInspector()"
+                                    style="text-align:left;padding:10px 12px;border-radius:10px;border:1.5px solid ${isSel ? 'var(--accent)' : 'var(--border)'};background:${isSel ? 'rgba(243,146,55,0.14)' : 'var(--bg-main)'};cursor:pointer;display:flex;flex-direction:column;gap:4px;">
+                      <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
+                        <strong style="font-size:13px;color:${isSel ? 'var(--accent)' : 'var(--text)'};">${uiIcon(mc.icon)} ${mc.title}</strong>
+                        ${isSel ? `<span style="font-size:10.5px;font-weight:800;color:var(--accent);">${t('WYBRANY', 'SELECTED')}</span>` : ''}
+                      </div>
+                      <span style="font-size:11.5px;color:var(--text-muted);line-height:1.35;">${mc.desc}</span>
+                    </button>`;
+                  }).join('')}
+                </div>
+              </div>`;
+            }
+            const isTempo = (state.exercisePlayerMode === 'tempo');
+            if (state.exercisePlayerMode !== 'play' && !isTempo) return '';
             const heard = (state.detectedMidi !== null && state.detectedMidi !== undefined)
               ? `${labels[((Math.round(state.detectedMidi) % 12) + 12) % 12]}${Math.floor(Math.round(state.detectedMidi) / 12) - 1}`
               : null;
@@ -12416,36 +12963,73 @@ async function renderStageAndInspector() {
               ? `str. ${6 - curEv.s} · pr. ${curEv.f}`
               : '';
             const shapeName = (curEv && curEv.chordSymbol) ? ` · kształt ${curEv.chordSymbol}` : '';
+
+            if (isTempo && state.exerciseTempoFinished && state.exerciseTempoSummary) {
+              const sm = state.exerciseTempoSummary;
+              const good = sm.pct >= 80;
+              return `<div style="display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;padding:12px 16px;border-radius:12px;background:${good ? 'rgba(34,197,94,0.14)' : 'rgba(243,146,55,0.12)'};border:1.5px solid ${good ? '#22c55e' : 'var(--accent)'};">
+                <div style="display:flex;align-items:center;gap:14px;flex-wrap:wrap;">
+                  <span style="font-size:24px;font-weight:900;color:${good ? '#4ade80' : 'var(--accent)'};">${sm.pct}%</span>
+                  <div style="display:flex;flex-direction:column;gap:2px;">
+                    <strong style="font-size:14.5px;color:var(--text);">Wynik w tempie (${state.tempoBpm} BPM): ${sm.hit} / ${sm.total} trafionych w czasie</strong>
+                    <span style="font-size:12px;color:var(--text-muted);">
+                      <b style="color:#4ade80;">✓ Trafione: ${sm.hit}</b> ·
+                      <b style="color:#ef4444;">✕ Pominięte: ${sm.missed}</b>
+                      ${sm.hit > 0 ? ` · Średni timing: ${sm.avgErrMs} ms` : ''}
+                    </span>
+                  </div>
+                </div>
+                <button class="action-btn" style="padding:7px 14px;font-size:12.5px;" onclick="startExercisePlayer('tempo')">↻ Zagraj ponownie</button>
+              </div>`;
+            }
+
             if (state.exercisePlayerPaused) {
               return `<div style="text-align:center;padding:9px 14px;border-radius:10px;background:var(--bg-card);border:1px solid var(--border);color:var(--text-muted);font-weight:700;">${uiIcon('pause')} ${t('Wstrzymano', 'Paused')}</div>`;
             }
+
+            if (isTempo && (state.exerciseTempoCountdown || 0) > 0) {
+              return `<div style="display:flex;align-items:center;justify-content:center;gap:14px;flex-wrap:wrap;padding:10px 16px;border-radius:10px;background:rgba(243,146,55,0.16);border:1.5px solid var(--accent);color:var(--accent);font-weight:900;">
+                <span>${uiIcon('drums')} Odliczanie (${state.tempoBpm} BPM):</span>
+                <span style="font-size:24px;min-width:30px;text-align:center;color:#fff7ed;background:#b45309;padding:1px 10px;border-radius:8px;">${state.exerciseTempoCountdown}</span>
+                <span style="font-size:12.5px;color:var(--text-muted);font-weight:600;">Przygotuj ręce... pierwsza nuta: ${targetLabel}</span>
+              </div>`;
+            }
+
+            const hitCnt = (state.exerciseCompletedSet instanceof Set) ? state.exerciseCompletedSet.size : 0;
+            const missCnt = (state.exerciseMissedSet instanceof Set) ? state.exerciseMissedSet.size : 0;
             const bannerBg = justHit ? 'rgba(34,197,94,0.16)' : (micStream ? 'var(--accent-glow)' : 'rgba(243,146,55,0.08)');
             const bannerBorder = justHit ? '#22c55e' : 'var(--accent)';
             const bannerColor = justHit ? '#4ade80' : 'var(--accent)';
             return `<div style="display:flex;align-items:center;justify-content:center;gap:12px;flex-wrap:wrap;padding:9px 14px;border-radius:10px;background:${bannerBg};border:1px solid ${bannerBorder};color:${bannerColor};font-weight:800;">
               ${justHit ? `<span style="background:#22c55e;color:#052e16;padding:2px 9px;border-radius:6px;font-size:12px;font-weight:900;">✓ Trafiono: ${state.exerciseLastHitLabel}</span>` : ''}
               <span>${uiIcon('target')} ${t('Oczekiwana nuta', 'Expected')}: <strong style="font-size:18px;">${targetLabel}</strong>${curPosTxt ? ` <span style="font-size:12px;opacity:0.85;font-weight:600;">(${curPosTxt}${shapeName})</span>` : ''}</span>
+              ${isTempo ? `<span style="font-size:12px;background:var(--bg-card);border:1px solid var(--border);border-radius:7px;padding:2px 9px;color:var(--text);">
+                <b style="color:#4ade80;">✓ ${hitCnt}</b> · <b style="color:#ef4444;">✕ ${missCnt}</b>
+              </span>` : ''}
               ${micStream
                 ? `<span id="exerciseHeardBadge" style="color:var(--text-muted);font-weight:600;font-size:12.5px;">${heard ? `(${t('słyszę', 'heard')}: ${heard})` : `(${t('mikrofon aktywny', 'mic active')})`}</span>`
                 : `<button class="chip-btn" style="padding:4px 10px;font-size:11.5px;" onclick="toggleLiveAudio().then(()=>renderStageAndInspector())">${uiIcon('mic')} ${t('Włącz mikrofon', 'Turn on mic')}</button>`}
+              ${buildDetectModeSliderHtml('exercise')}
             </div>`;
           })()}
 
           ${isRibbonView ? `
             ${ribbonHtml}
             <div style="display:flex;justify-content:center;align-items:center;gap:10px;">
-              <button class="chip-btn" style="padding:7px 14px;" onclick="stepExercisePlayer(-1)">◀ ${t('Poprzednia', 'Previous')}</button>
-              <button class="chip-btn" style="padding:7px 14px;" onclick="stepExercisePlayer(1)">${t('Następna', 'Next')} ▶</button>
-              <button class="chip-btn" style="padding:7px 14px;" onclick="startExercisePlayer('${state.exercisePlayerMode}')">↻ ${t('Od początku', 'Restart')}</button>
+              ${state.exercisePlayerMode !== 'tempo' ? `
+                <button class="chip-btn" style="padding:7px 14px;" onclick="stepExercisePlayer(-1)">◀ ${t('Poprzednia', 'Previous')}</button>
+                <button class="chip-btn" style="padding:7px 14px;" onclick="stepExercisePlayer(1)">${t('Następna', 'Next')} ▶</button>
+              ` : ''}
+              ${state.exercisePlayerMode !== 'preview' ? `<button class="chip-btn" style="padding:7px 14px;" onclick="startExercisePlayer('${state.exercisePlayerMode}')">↻ ${t('Od początku', 'Restart')}</button>` : ''}
             </div>
           ` : `
             <div style="display:flex;justify-content:center;align-items:center;gap:12px;">
-              <button class="chip-btn" style="padding:8px 14px;" onclick="stepExercisePlayer(-1)">◀ ${t('Poprzednia', 'Previous')}</button>
+              ${state.exercisePlayerMode !== 'tempo' ? `<button class="chip-btn" style="padding:8px 14px;" onclick="stepExercisePlayer(-1)">◀ ${t('Poprzednia', 'Previous')}</button>` : ''}
               <div style="min-width:94px;height:44px;background:var(--bg-card);border:1.5px solid var(--accent);border-radius:10px;display:flex;align-items:center;justify-content:center;font-size:18px;font-weight:800;color:var(--accent);padding:0 14px;">
                 ${targetLabel}
               </div>
-              <button class="chip-btn" style="padding:8px 14px;" onclick="stepExercisePlayer(1)">${t('Następna', 'Next')} ▶</button>
-              <button class="chip-btn" style="padding:8px 14px;" onclick="startExercisePlayer('${state.exercisePlayerMode}')">↻ ${t('Od początku', 'Restart')}</button>
+              ${state.exercisePlayerMode !== 'tempo' ? `<button class="chip-btn" style="padding:8px 14px;" onclick="stepExercisePlayer(1)">${t('Następna', 'Next')} ▶</button>` : ''}
+              ${state.exercisePlayerMode !== 'preview' ? `<button class="chip-btn" style="padding:8px 14px;" onclick="startExercisePlayer('${state.exercisePlayerMode}')">↻ ${t('Od początku', 'Restart')}</button>` : ''}
             </div>
 
             <div style="background:var(--bg-card);border:1px solid var(--border);border-radius:12px;padding:12px 16px;">
@@ -12503,10 +13087,23 @@ async function renderStageAndInspector() {
 
         <div>
           <div class="section-label">TRYB ĆWICZENIA</div>
-          <div class="btn-grid-2">
-            <button class="chip-btn ${state.exercisePlayerMode==='play'?'active':''}" onclick="switchExercisePlayerMode('play')">${uiIcon('mic')} Graj (mikrofon)</button>
-            <button class="chip-btn ${state.exercisePlayerMode==='listen'?'active':''}" onclick="switchExercisePlayerMode('listen')">${uiIcon('volume')} Odsłuch</button>
+          <div class="ear-seg-row">
+            <button type="button" class="ear-seg-btn ${state.exercisePlayerMode==='tempo'?'active':''}" style="padding:7px 4px;font-size:11px;" onclick="switchExercisePlayerMode('tempo')">${uiIcon('drums')} W tempie</button>
+            <button type="button" class="ear-seg-btn ${state.exercisePlayerMode==='play'?'active':''}" style="padding:7px 4px;font-size:11px;" onclick="switchExercisePlayerMode('play')">${uiIcon('mic')} Czekaj</button>
+            <button type="button" class="ear-seg-btn ${state.exercisePlayerMode==='listen'?'active':''}" style="padding:7px 4px;font-size:11px;" onclick="switchExercisePlayerMode('listen')">${uiIcon('volume')} Odsłuch</button>
           </div>
+        </div>
+
+        ${state.exercisePlayerMode === 'tempo' ? `
+          <div style="display:flex;flex-direction:column;gap:6px;">
+            <button class="chip-btn ${state.exerciseTempoCountIn!==false?'active':''}" onclick="toggleExerciseTempoCountIn()">${uiIcon('drums')} Odliczanie (1 takt): ${state.exerciseTempoCountIn !== false ? 'Wł.' : 'Wył.'}</button>
+            <button class="chip-btn ${state.exerciseTempoGuideAudio?'active':''}" onclick="toggleExerciseTempoGuideAudio()">${uiIcon('volume')} Cichy podkład gitary: ${state.exerciseTempoGuideAudio ? 'Wł.' : 'Wył.'}</button>
+          </div>
+        ` : ''}
+
+        <div style="display:flex;flex-direction:column;gap:5px;">
+          <div class="section-label" style="margin-bottom:2px;">WYKRYWANIE DŹWIĘKÓW (1–3)</div>
+          ${buildDetectModeSliderHtml('exercise')}
         </div>
 
         <div style="display:flex;flex-direction:column;gap:6px;">
@@ -12517,7 +13114,8 @@ async function renderStageAndInspector() {
 
         <div style="background:rgba(255,255,255,0.02);border:1px solid var(--border);border-radius:10px;padding:10px;font-size:11.5px;color:var(--text-muted);line-height:1.45;">
           <strong style="color:var(--text);">Legenda gryfu:</strong><br>
-          <span style="color:#22c55e;">● Zielony</span> — zaliczone nuty<br>
+          <span style="color:#22c55e;">● Zielony</span> — trafione w czasie<br>
+          <span style="color:#ef4444;">● Czerwony</span> — pominięte (tryb W tempie)<br>
           <span style="color:#f39237;">◉ Pomarańczowy</span> — oczekiwana teraz<br>
           <span style="color:#38bdf8;">◌ Przerywany niebieski</span> — kolejne arpeggio
         </div>`;
@@ -12566,17 +13164,20 @@ async function renderStageAndInspector() {
 
     stage.innerHTML = `
       <div style="display:flex;flex-direction:column;gap:14px;">
-        <!-- Górny przełącznik podwidoków w Ćwiczeniu [ Edytor TAB | Praktyka skal | Flażolety ] -->
+        <!-- Górny pasek Ćwiczenia TAB -->
         <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;">
           <div style="display:flex;align-items:center;gap:14px;flex-wrap:wrap;">
-            <h2 style="font-size:21px;font-weight:800;margin:0;">${t('Ćwiczenie', 'Exercise')}</h2>
-            ${buildExerciseSubViewBarHtml('composer')}
+            <h2 style="font-size:21px;font-weight:800;margin:0;">${uiIcon('edit')} ${t('Ćwiczenie TAB', 'TAB Exercise')}</h2>
           </div>
           <div style="display:flex;gap:6px;flex-wrap:wrap;">
             <button class="chip-btn" style="padding:6px 12px;" onclick="undoLastExerciseEvent()">${uiIcon('close')} Cofnij [Backspace]</button>
             <button class="chip-btn" style="padding:6px 12px;" onclick="state.recordedEvents=[];renderStageAndInspector()">${uiIcon('trash')} Wyczyść</button>
             <button class="chip-btn" style="padding:6px 12px;" onclick="importTabFilePermanently()" title="Wczytaj plik ćwiczenia .gitara-tab.json na stałe">${uiIcon('folder')} Wczytaj plik</button>
             <button class="chip-btn" style="padding:6px 12px;" onclick="exportCurrentTabFile()" title="Eksportuj ćwiczenie TAB do pliku .gitara-tab.json">${uiIcon('upload')} Eksportuj plik</button>
+            ${hasNotes ? `
+              <button class="chip-btn" style="padding:6px 12px;" onclick="copyExerciseToStudioTab(this)" title="Skopiuj ćwiczenie do schowka Studio TAB (wklej Ctrl+V)">${uiIcon('copy')} Kopiuj do Studio</button>
+              <button class="chip-btn" style="padding:6px 12px;border-color:var(--accent);color:var(--accent);font-weight:700;" onclick="sendExerciseToStudioTab()" title="Otwórz ćwiczenie jako pełny projekt w Studio TAB">${uiIcon('score')} → Studio TAB</button>
+            ` : ''}
             <button class="action-btn" style="padding:6px 12px;" onclick="downloadTabExport('gp5')">${uiIcon('save')} .GP5 (TuxGuitar)</button>
             <button class="action-btn secondary" style="padding:6px 12px;" onclick="downloadTabExport('mid')">${uiIcon('save')} .MID</button>
           </div>
@@ -12595,8 +13196,15 @@ async function renderStageAndInspector() {
               <span style="font-size:11px;color:var(--text-muted);font-weight:700;">BPM</span>
               <button class="chip-btn" style="padding:3px 7px;font-size:11px;" onclick="setExercisePlayerBpm((state.tempoBpm||120)+10)">+10</button>
             </div>
+            <button class="chip-btn ${isTabRecognitionEnabled('exercise')?'active':''}" style="padding:5px 10px;font-size:11.5px;"
+                    onclick="toggleTabRecognition('exercise')"
+                    title="Osobny przełącznik dla Edytora TAB — wyłączony zapobiega automatycznemu wykrywaniu/zapisowi po przejściu z innych zakładek">
+              ${uiIcon('mic')} Wykrywanie TAB: ${isTabRecognitionEnabled('exercise') ? 'Wł.' : 'Wył.'}
+            </button>
             ${hasNotes ? `
-              <button class="action-btn" style="padding:5px 11px;font-size:12px;" onclick="startExercisePlayer('play')">${uiIcon('mic')} Graj</button>
+              <button class="action-btn" style="padding:5px 11px;font-size:12px;" onclick="openExerciseTrainingPreview()" title="Otwórz okno treningowe z podglądem TAB i wyborem trybu (W tempie / Czekaj / Posłuchaj)">${uiIcon('target')} Okno treningowe</button>
+              <button class="chip-btn" style="padding:5px 10px;font-size:12px;" onclick="startExercisePlayer('tempo')" title="Tabulatura płynie równym rytmem w zadanym BPM, z oceną % trafień na koniec">${uiIcon('drums')} W tempie</button>
+              <button class="chip-btn" style="padding:5px 10px;font-size:12px;border-color:var(--accent);color:var(--accent);" onclick="startExercisePlayer('play')" title="Odtwarzacz czeka na każde poprawne zagranie nuty">${uiIcon('mic')} Czekaj</button>
               <button class="chip-btn" style="padding:5px 10px;font-size:12px;" onclick="startExercisePlayer('listen')">${uiIcon('volume')} Posłuchaj</button>
               <button class="chip-btn" style="padding:4px 9px;font-size:11px;" onclick="scrollExerciseTabTo('top')" title="Przewiń tabulaturę do początku (takt 1)">⬆ Początek</button>
               <button class="chip-btn" style="padding:4px 9px;font-size:11px;" onclick="scrollExerciseTabTo('bottom')" title="Przewiń do najnowszych taktów">⬇ Najnowsze</button>
@@ -12713,10 +13321,20 @@ async function renderStageAndInspector() {
       <div style="background:var(--bg-card);padding:16px;border-radius:12px;border:1px solid var(--border);display:flex;flex-direction:column;gap:8px;">
         <div style="font-size:22px;font-weight:800;">${hasNotes ? `${state.recordedEvents.length} nut` : 'Brak nut'}</div>
         <div style="font-size:12px;color:var(--text-muted);">${tabPreview.detectedKey} · ${state.tempoBpm} BPM · ${state.timeSigNum}/${state.timeSigDen}</div>
-        <button class="action-btn" style="width:100%;padding:12px;font-size:14.5px;opacity:${hasNotes?1:0.45}" ${hasNotes?'':'disabled'}
-                onclick="startExercisePlayer('play')">Graj</button>
-        <button class="action-btn secondary" style="width:100%;padding:11px;font-size:13.5px;opacity:${hasNotes?1:0.45}" ${hasNotes?'':'disabled'}
-                onclick="startExercisePlayer('listen')">Posłuchaj</button>
+        <button class="action-btn" style="width:100%;padding:11px;font-size:14px;opacity:${hasNotes?1:0.45}" ${hasNotes?'':'disabled'}
+                onclick="openExerciseTrainingPreview()">${uiIcon('target')} Okno treningowe (Wybór trybu)</button>
+        <button class="chip-btn" style="width:100%;padding:10px;font-size:13px;opacity:${hasNotes?1:0.45}" ${hasNotes?'':'disabled'}
+                onclick="startExercisePlayer('tempo')">${uiIcon('drums')} Graj w tempie (BPM)</button>
+        <button class="chip-btn" style="width:100%;padding:10px;font-size:13px;border-color:var(--accent);color:var(--accent);opacity:${hasNotes?1:0.45}" ${hasNotes?'':'disabled'}
+                onclick="startExercisePlayer('play')">${uiIcon('mic')} Czekaj na dźwięk</button>
+        <button class="action-btn secondary" style="width:100%;padding:10px;font-size:13px;opacity:${hasNotes?1:0.45}" ${hasNotes?'':'disabled'}
+                onclick="startExercisePlayer('listen')">${uiIcon('volume')} Posłuchaj</button>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:2px;">
+          <button class="chip-btn" style="padding:8px 6px;font-size:12px;opacity:${hasNotes?1:0.45}" ${hasNotes?'':'disabled'}
+                  onclick="copyExerciseToStudioTab(this)">${uiIcon('copy')} Kopiuj Studio</button>
+          <button class="chip-btn" style="padding:8px 6px;font-size:12px;border-color:var(--accent);color:var(--accent);opacity:${hasNotes?1:0.45}" ${hasNotes?'':'disabled'}
+                  onclick="sendExerciseToStudioTab()">${uiIcon('score')} → Studio TAB</button>
+        </div>
       </div>
 
       <div style="font-size:16px;font-weight:800;margin-top:4px;">Ustawienia ćwiczenia</div>
@@ -12955,6 +13573,7 @@ function saveNewWorkshopSession() {
 
 async function launchWorkshopExercise(ex) {
   if (!ex) return;
+  state.exerciseReturnTarget = { mainView: state.mainView, subtab: state.subtab };
   if (typeof stopExercisePlayer === 'function') stopExercisePlayer(false);
   state.rootPc = ex.rootPc !== undefined ? ex.rootPc : 0;
   state.scaleId = ex.scaleId || 'major';
@@ -12982,9 +13601,10 @@ async function launchWorkshopExercise(ex) {
   state.subtab = 'exercise';
   state.exerciseSubView = 'composer';
   state.exercisePlayerActive = false;
+  state.exercisePreferredMode = (ex.playerMode && ex.playerMode !== 'preview') ? ex.playerMode : 'tempo';
   syncNavigationChrome();
   await renderAll();
-  startExercisePlayer(ex.playerMode || 'listen');
+  startExercisePlayer('preview');
 }
 
 // Najpopularniejsze akordy do grupy „Podstawowe” (reszta jest w grupach wg kategorii)
@@ -13040,8 +13660,25 @@ function ensureDetectScalePolling() {
 function clearDetectScalePcs() {
   state.detectScalePcs = [];
   state.detectScaleData = null;
+  state.detectRootFilter = -1;
   state.detectedMidi = null;
   state.detectedMidis = [];
+  drawFretboard();
+  refreshDetectScale();
+}
+
+function addDetectScalePcs(pcsArr) {
+  if (!Array.isArray(pcsArr) || pcsArr.length === 0) return;
+  const cur = new Set(Array.isArray(state.detectScalePcs) ? state.detectScalePcs : []);
+  pcsArr.forEach(p => {
+    const pc = ((Number(p) % 12) + 12) % 12;
+    cur.add(pc);
+  });
+  state.detectScalePcs = [...cur].sort((a, b) => a - b);
+  try {
+    const firstPc = ((Number(pcsArr[0]) % 12) + 12) % 12;
+    pluckGuitarFrequency(midiToFreq(52 + (((firstPc - 4) % 12 + 12) % 12)), 0.75);
+  } catch (e) {}
   drawFretboard();
   refreshDetectScale();
 }
@@ -13091,6 +13728,8 @@ async function refreshDetectScale() {
 
   const pcsEl = document.getElementById('detectScalePcsLabel');
   if (pcsEl) pcsEl.textContent = pcArr.length ? pcArr.map(p => getRootLabels()[p]).join('  ') : '—';
+  const countEl = document.getElementById('detectScaleCount');
+  if (countEl) countEl.textContent = String(pcArr.length);
 
   const listEl = document.getElementById('detectScaleList');
   if (pcArr.length === 0) {
@@ -13098,21 +13737,66 @@ async function refreshDetectScale() {
     return;
   }
   const mode = state.detectScaleMode || 'all';
-  const data = await fetchJson(`/api/detect-scale?pcs=${pcArr.join(',')}&mode=${mode}&rootHint=${rootHint}&accMode=${state.accMode}`);
+  const rFilter = (typeof state.detectRootFilter === 'number') ? state.detectRootFilter : -1;
+  const data = await fetchJson(`/api/detect-scale?pcs=${pcArr.join(',')}&mode=${mode}&rootHint=${rootHint}&rootFilter=${rFilter}&accMode=${state.accMode}`);
   state.detectScaleData = data;
   if (listEl) {
-    const scales = (data && data.scales) || [];
-    listEl.innerHTML = scales.length === 0
-      ? '<div style="color:var(--text-muted);font-size:12px;padding:4px 2px;">Brak pasującej skali.</div>'
-      : scales.slice(0, 30).map(s =>
-          `<div class="list-row" style="margin-bottom:5px;cursor:pointer;"
-                onclick="openScaleFromSearch('${s.scaleId}', ${s.rootPc})">
-             <div>
-               <strong>${s.scaleName}</strong>
-               <span style="color:var(--text-muted);margin-left:6px;">${s.category}</span>
-             </div>
-             <span style="font-size:11px;color:var(--accent);font-weight:700;">Otwórz →</span>
-           </div>`).join('');
+    const exactList = Array.isArray(data && data.exact)
+      ? data.exact
+      : ((data && data.scales) || []).filter(s => s.extra === 0);
+    const addedList = Array.isArray(data && data.withAdded)
+      ? data.withAdded
+      : ((data && data.scales) || []).filter(s => s.extra > 0);
+
+    if (exactList.length === 0 && addedList.length === 0) {
+      listEl.innerHTML = '<div style="color:var(--text-muted);font-size:12px;padding:4px 2px;">Brak pasującej skali dla wybranych dźwięków.</div>';
+      return;
+    }
+
+    const renderExactRow = (s) => `
+      <div class="list-row" style="margin-bottom:4px;cursor:pointer;"
+           onclick="openScaleFromSearch('${s.scaleId}', ${s.rootPc})">
+        <div>
+          <strong>${s.scaleName}</strong>
+          <span style="color:var(--text-muted);margin-left:6px;font-size:11.5px;">${s.category} · ${s.scaleSize || pcArr.length} dźw.</span>
+        </div>
+        <span style="font-size:11px;color:var(--accent);font-weight:700;">Otwórz →</span>
+      </div>`;
+
+    const renderAddedRow = (s) => {
+      const mNotes = Array.isArray(s.missingNotes) && s.missingNotes.length ? s.missingNotes.join(', ') : '';
+      const mPcs = Array.isArray(s.missingPcs) ? s.missingPcs : [];
+      return `
+        <div class="list-row" style="margin-bottom:4px;cursor:pointer;"
+             onclick="openScaleFromSearch('${s.scaleId}', ${s.rootPc})">
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+            <strong>${s.scaleName}</strong>
+            <span style="color:var(--text-muted);font-size:11.5px;">${s.category}</span>
+            ${mNotes ? `<button type="button" class="chip-btn" style="padding:1px 7px;font-size:11px;border-color:rgba(243,146,55,0.55);color:var(--accent);"
+                                onclick="event.stopPropagation();addDetectScalePcs(${JSON.stringify(mPcs)})"
+                                title="Dodaj brakujący dźwięk na gryf">+ ${mNotes}</button>` : ''}
+          </div>
+          <span style="font-size:11px;color:var(--text-muted);font-weight:700;">Otwórz →</span>
+        </div>`;
+    };
+
+    let html = `
+      <div>
+        <div class="section-label" style="margin:0 0 6px;">DOKŁADNIE PASUJĄCE SKALE (${exactList.length})</div>
+        ${exactList.length > 0
+          ? exactList.map(renderExactRow).join('')
+          : '<div style="color:var(--text-muted);font-size:12px;padding:4px 2px;">Brak skali złożonej dokładnie z tych dźwięków.</div>'}
+      </div>`;
+
+    if (addedList.length > 0) {
+      html += `
+        <div style="border-top:1px solid var(--border);padding-top:10px;margin-top:2px;">
+          <div class="section-label" style="margin:0 0 6px;">PO DODANIU DŹWIĘKU — INNE SKALE (${addedList.length})</div>
+          ${addedList.slice(0, 24).map(renderAddedRow).join('')}
+        </div>`;
+    }
+
+    listEl.innerHTML = html;
   }
 }
 
@@ -14571,6 +15255,11 @@ function exportStepsToExerciseTab(steps, title) {
   state.exercisePlayerView = 'tab';
   state.exercisePlayerActive = false;
   state.exerciseCompletedSet = new Set();
+  state.exerciseMissedSet = new Set();
+  state.exerciseTempoTimeline = null;
+  state.exerciseTempoCountdown = 0;
+  state.exerciseTempoFinished = false;
+  state.exerciseTempoSummary = null;
   state.exerciseLastHitIdx = -1;
   state.exerciseLastHitTime = 0;
   state.exerciseLastHitLabel = '';
@@ -14618,6 +15307,7 @@ function sendStepsToStudioTab(rawSteps, title, bpm = 120, isSweep = false) {
   const steps = mapRawStepsForStudioTab(rawSteps, { isSweep });
   if (!steps.length) return;
   window.StudioTab.importSteps(steps, { title, bpm, tuningMidis: state.customStringMidis, replaceSong: true });
+  state.studioSubtab = 'editor';
   switchMainView('studio');
 }
 
@@ -14652,6 +15342,7 @@ function sendSelectedChordToStudioTab() {
     tuningMidis: state.customStringMidis,
     replaceSong: true
   });
+  state.studioSubtab = 'editor';
   switchMainView('studio');
 }
 
@@ -14731,7 +15422,87 @@ function sendChangesProgressionToStudioTab() {
     denominator: den,
     tuningMidis: openMidis
   });
+  state.studioSubtab = 'editor';
   switchMainView('studio');
+}
+
+function mapExerciseEventsToStudioSteps(events = []) {
+  return (Array.isArray(events) ? events : []).map(ev => {
+    const dur = Number.isInteger(ev?.dur) ? ev.dur : 1;
+    const tuplet = (ev?.tuplet === 3 || ev?.tuplet === 5 || ev?.tuplet === 6) ? ev.tuplet : 0;
+    if (ev?.rest || !(Number(ev?.f) >= 0) || !(Number(ev?.s) >= 0)) {
+      return { notes: [], duration: dur, tuplet, isRest: true };
+    }
+    const tech = String(ev.tech || '-');
+    const noteObj = {
+      string: Math.max(0, Math.min(7, Number(ev.s) || 0)),
+      fret: Math.max(0, Math.min(24, Number(ev.f) || 0))
+    };
+    if (tech === 'H' || tech === 'P') noteObj.hammerOn = true;
+    else if (tech === '/' || tech === '\\') noteObj.slideType = 'shift';
+    else if (tech === 'B') noteObj.bendPreset = 'full';
+    else if (tech === '~') noteObj.vibrato = true;
+    else if (tech === 'T') noteObj.tap = true;
+    else if (tech === '◊') noteObj.harmonicType = 1;
+    return {
+      notes: [noteObj],
+      duration: dur,
+      tuplet,
+      chordSymbol: ev.chordSymbol || ''
+    };
+  });
+}
+
+function sendExerciseToStudioTab(eventsOverride = null, titleOverride = '', bpmOverride = null) {
+  if (!window.StudioTab || typeof window.StudioTab.importSteps !== 'function') return;
+  const evs = Array.isArray(eventsOverride) ? eventsOverride : (state.recordedEvents || []);
+  const steps = mapExerciseEventsToStudioSteps(evs);
+  if (!steps.length) return;
+  const nStr = getActiveStringCount();
+  window.StudioTab.importSteps(steps, {
+    title: titleOverride || state.exerciseTitle || 'Ćwiczenie TAB',
+    bpm: bpmOverride || state.tempoBpm || 120,
+    numerator: state.timeSigNum || 4,
+    denominator: state.timeSigDen || 4,
+    tuningMidis: state.customStringMidis.slice(0, nStr),
+    replaceSong: true
+  });
+  state.studioSubtab = 'editor';
+  switchMainView('studio');
+}
+
+function copyExerciseToStudioTab(btnEl = null, eventsOverride = null, titleOverride = '') {
+  if (!window.StudioTab || typeof window.StudioTab.copyStepsToClipboard !== 'function') return false;
+  const evs = Array.isArray(eventsOverride) ? eventsOverride : (state.recordedEvents || []);
+  const steps = mapExerciseEventsToStudioSteps(evs);
+  if (!steps.length) return false;
+  const label = titleOverride || state.exerciseTitle || 'Ćwiczenie TAB';
+  const res = window.StudioTab.copyStepsToClipboard(steps, { label });
+  if (res && res.ok && btnEl) {
+    const prevHtml = btnEl.getAttribute('data-prev-label') || btnEl.innerHTML;
+    btnEl.setAttribute('data-prev-label', prevHtml);
+    btnEl.textContent = `✓ Skopiowano (${res.beatCount} nut) — Ctrl+V w Studio`;
+    clearTimeout(btnEl._copyResetTimer);
+    btnEl._copyResetTimer = setTimeout(() => {
+      if (btnEl.isConnected) btnEl.innerHTML = prevHtml;
+    }, 2200);
+  }
+  if (res && res.ok && typeof showTabToast === 'function') {
+    showTabToast(`Skopiowano „${label}” do schowka Studio TAB (Ctrl+V)`);
+  }
+  return Boolean(res && res.ok);
+}
+
+function sendHarmonicExerciseToStudioTab(exId) {
+  const ex = HARMONICS_EXERCISES.find(e => e.id === exId) || HARMONICS_EXERCISES[0];
+  if (!ex) return;
+  sendExerciseToStudioTab(buildHarmonicExerciseEvents(ex), ex.title, ex.bpm || 84);
+}
+
+function copyHarmonicExerciseToStudioTab(exId, btnEl = null) {
+  const ex = HARMONICS_EXERCISES.find(e => e.id === exId) || HARMONICS_EXERCISES[0];
+  if (!ex) return false;
+  return copyExerciseToStudioTab(btnEl, buildHarmonicExerciseEvents(ex), ex.title);
 }
 
 let saveSettingsDiskTimer = null;
@@ -14747,6 +15518,9 @@ function saveSettings() {
       posIdx: state.posIdx,
       labelType: state.labelType,
       scaleRecognitionOn: state.scaleRecognitionOn,
+      tabRecognitionOn: state.tabRecognitionOn,
+      exerciseTempoCountIn: state.exerciseTempoCountIn !== false,
+      exerciseTempoGuideAudio: !!state.exerciseTempoGuideAudio,
       allChordTypes: state.allChordTypes,
       chordGroupFilter: state.chordGroupFilter,
       chordSharpness: state.chordSharpness,
@@ -14888,6 +15662,8 @@ function saveSettings() {
       spRefNote: state.spRefNote,
       spBgChord: state.spBgChord,
       dspModel: state.dspModel,
+      scaleDetectMode: state.scaleDetectMode || 1,
+      exerciseDetectMode: state.exerciseDetectMode || 2,
       dspThresholdOn: state.dspThresholdOn,
       dspHighThresholdOn: state.dspHighThresholdOn,
       dspAmpPreEq: state.dspAmpPreEq !== false,
@@ -14924,6 +15700,23 @@ async function loadSettings() {
       Object.assign(state, diskData);
     }
   } catch (e) {}
+  const savedTabRec = (state.tabRecognitionOn && typeof state.tabRecognitionOn === 'object') ? state.tabRecognitionOn : {};
+  state.tabRecognitionOn = {
+    scale: (typeof savedTabRec.scale === 'boolean') ? savedTabRec.scale : !!state.scaleRecognitionOn,
+    chord: (typeof savedTabRec.chord === 'boolean') ? savedTabRec.chord : true,
+    arpeggio: (typeof savedTabRec.arpeggio === 'boolean') ? savedTabRec.arpeggio : true,
+    sweep: (typeof savedTabRec.sweep === 'boolean') ? savedTabRec.sweep : true,
+    exercise: (typeof savedTabRec.exercise === 'boolean') ? savedTabRec.exercise : false
+  };
+  state.scaleRecognitionOn = state.tabRecognitionOn.scale;
+  if (typeof state.exerciseTempoCountIn !== 'boolean') state.exerciseTempoCountIn = true;
+  state.exerciseTempoGuideAudio = !!state.exerciseTempoGuideAudio;
+  state.scaleDetectMode = (typeof state.scaleDetectMode === 'number' && Number.isFinite(state.scaleDetectMode))
+    ? Math.max(1, Math.min(3, Math.round(state.scaleDetectMode)))
+    : 1;
+  state.exerciseDetectMode = (typeof state.exerciseDetectMode === 'number' && Number.isFinite(state.exerciseDetectMode))
+    ? Math.max(1, Math.min(3, Math.round(state.exerciseDetectMode)))
+    : 2;
   if (!state.harmonicsAllDefaultV1) {
     state.harmonicsAllDefaultV1 = true;
     state.harmonicDiffEnabled = {0: true, 1: true, 2: true, 3: true};
@@ -20650,7 +21443,10 @@ function buildExerciseStaffAndTabSvg(highlightIdx = -1, availWidth = 0) {
   const tabLineCol = light ? '#b5aa9c' : '#524940';
   const isPlayer = highlightIdx >= 0;
   const isPlayMode = isPlayer && state.exercisePlayerMode === 'play';
+  const isTempoMode = isPlayer && state.exercisePlayerMode === 'tempo';
+  const isInteractiveMode = isPlayMode || isTempoMode;
   const completedSet = (state.exerciseCompletedSet instanceof Set) ? state.exerciseCompletedSet : null;
+  const missedSet = (state.exerciseMissedSet instanceof Set) ? state.exerciseMissedSet : null;
   const showStaff = !!state.exerciseShowStaff;
   const showTab = state.tabCreationEnabled || !showStaff;
   const barsPerRow = [0, 2, 4, 6, 8].includes(state.exerciseBarsPerRow) ? state.exerciseBarsPerRow : 0;
@@ -20845,19 +21641,23 @@ function buildExerciseStaffAndTabSvg(highlightIdx = -1, availWidth = 0) {
       m.events.forEach(({ ev, idx }, k) => {
         const x = barStartX + padL + (k + 0.5) * slotW;
         const isActive = (idx === highlightIdx);
-        const isCompleted = isPlayMode && completedSet && completedSet.has(idx);
-        const isGreenHighlight = isCompleted || (!isPlayMode && isActive);
-        const isOrangeTarget = isPlayMode && isActive && !isCompleted;
-        const colColor = isGreenHighlight ? '#22c55e' : (isOrangeTarget ? '#f39237' : '#e7e1d8');
+        const isCompleted = isInteractiveMode && completedSet && completedSet.has(idx);
+        const isMissed = isTempoMode && missedSet && missedSet.has(idx) && !isCompleted;
+        const isGreenHighlight = isCompleted || (!isInteractiveMode && isActive);
+        const isOrangeTarget = isInteractiveMode && isActive && !isCompleted && !isMissed;
+        const colColor = isGreenHighlight ? '#22c55e' : (isMissed ? '#ef4444' : (isOrangeTarget ? '#f39237' : '#e7e1d8'));
         const dur = ev.dur !== undefined ? ev.dur : 0;
         const shortTech = normalizeExerciseTechShort(ev.tech);
 
         svg += `<g style="cursor:pointer" ${isActive ? 'data-ex-active="1"' : ''} onclick="onExerciseScoreNoteClick(${idx})">`;
         if (isActive) {
           const hlW = Math.max(16, Math.min(28, slotW * 0.92));
-          const hlFill = isPlayMode ? 'rgba(243,146,55,0.16)' : 'rgba(34,197,94,0.14)';
-          const hlStroke = isPlayMode ? 'rgba(243,146,55,0.55)' : 'rgba(74,222,128,0.45)';
+          const hlFill = isInteractiveMode ? 'rgba(243,146,55,0.16)' : 'rgba(34,197,94,0.14)';
+          const hlStroke = isInteractiveMode ? 'rgba(243,146,55,0.55)' : 'rgba(74,222,128,0.45)';
           svg += `<rect x="${x - hlW / 2}" y="${topVisual - 14}" width="${hlW}" height="${(endY - topVisual) + 22}" rx="5" fill="${hlFill}" stroke="${hlStroke}" stroke-width="1"/>`;
+          if (isTempoMode) {
+            svg += `<line x1="${x}" y1="${topVisual - 18}" x2="${x}" y2="${endY + 10}" stroke="#f39237" stroke-width="2" opacity="0.88" pointer-events="none"/>`;
+          }
         }
 
         if (ev.rest) {
@@ -20917,7 +21717,7 @@ function buildExerciseStaffAndTabSvg(highlightIdx = -1, availWidth = 0) {
             : nm;
           const labelY = shortTech ? (topVisual - 18) : (topVisual - 7);
           if (state.showExerciseNoteNames) {
-            svg += `<text x="${x}" y="${labelY}" fill="${isGreenHighlight ? '#4ade80' : (isRootPc ? '#d97316' : inkNote)}" font-size="${noteNameFontSize}" font-weight="${isRootPc ? '800' : '700'}" text-anchor="middle">${topNoteLbl}</text>`;
+            svg += `<text x="${x}" y="${labelY}" fill="${isGreenHighlight ? '#4ade80' : (isMissed ? '#ef4444' : (isRootPc ? '#d97316' : inkNote))}" font-size="${noteNameFontSize}" font-weight="${isRootPc ? '800' : '700'}" text-anchor="middle">${topNoteLbl}</text>`;
           } else if (isRootPc && showTab && !showStaff) {
             svg += `<circle cx="${x}" cy="${labelY - 3}" r="2.5" fill="#f39237"><title>Tonika (1)</title></circle>`;
           }
@@ -20936,10 +21736,10 @@ function buildExerciseStaffAndTabSvg(highlightIdx = -1, availWidth = 0) {
               svg += `<path d="M${prevX.toFixed(1)},${(ty - 4).toFixed(1)} Q${((prevX + x) * 0.5).toFixed(1)},${(arcY - 5).toFixed(1)} ${x.toFixed(1)},${(ty - 4).toFixed(1)}" fill="none" stroke="rgba(74,222,128,0.65)" stroke-width="1.2"/>`;
             }
             const boxW = Math.round(((String(ev.f).length > 1 ? 20 : 15) * noteScale) * 10) / 10;
-            const tabBg = isGreenHighlight ? '#22c55e' : (isOrangeTarget ? '#f39237' : cardBg);
-            const tabTxt = (isGreenHighlight || isOrangeTarget) ? '#05140b' : inkNote;
-            const tabStroke = isGreenHighlight ? '#86efac' : (isOrangeTarget ? '#fef08a' : 'none');
-            svg += `<rect x="${x - boxW / 2}" y="${ty - boxH / 2}" width="${boxW}" height="${boxH}" rx="3" fill="${tabBg}" stroke="${tabStroke}" stroke-width="${(isGreenHighlight || isOrangeTarget) ? '1.1' : '0'}"/>`;
+            const tabBg = isGreenHighlight ? '#22c55e' : (isMissed ? '#ef4444' : (isOrangeTarget ? '#f39237' : cardBg));
+            const tabTxt = (isGreenHighlight || isOrangeTarget) ? '#05140b' : (isMissed ? '#ffffff' : inkNote);
+            const tabStroke = isGreenHighlight ? '#86efac' : (isMissed ? '#fca5a5' : (isOrangeTarget ? '#fef08a' : 'none'));
+            svg += `<rect x="${x - boxW / 2}" y="${ty - boxH / 2}" width="${boxW}" height="${boxH}" rx="3" fill="${tabBg}" stroke="${tabStroke}" stroke-width="${(isGreenHighlight || isMissed || isOrangeTarget) ? '1.1' : '0'}"/>`;
             svg += `<text x="${x}" y="${ty + fretFontSize * 0.34}" fill="${tabTxt}" font-size="${fretFontSize}" font-weight="800" text-anchor="middle">${ev.f}</text>`;
           }
         }
@@ -21007,8 +21807,10 @@ function buildExerciseFretboardSvg(highlightIdx = -1, isComposer = true) {
   const maxBoardFret = state.maxDisplayedFret || 24;
   const topY = 24, strGap = (nExStr === 4) ? 32 : 28;
   const labels = getRootLabels();
-  const isPlayMode = !isComposer && state.exercisePlayerMode === 'play';
+  const isPlayMode = !isComposer && (state.exercisePlayerMode === 'play' || state.exercisePlayerMode === 'tempo');
+  const isTempoMode = !isComposer && state.exercisePlayerMode === 'tempo';
   const completedSet = (state.exerciseCompletedSet instanceof Set) ? state.exerciseCompletedSet : null;
+  const missedSet = (state.exerciseMissedSet instanceof Set) ? state.exerciseMissedSet : null;
 
   const shapeSlice = (!isComposer && evs.length > 0) ? getActiveExerciseShapeSlice(evs, highlightIdx) : null;
   const displayEntries = (shapeSlice
@@ -21153,17 +21955,18 @@ function buildExerciseFretboardSvg(highlightIdx = -1, isComposer = true) {
     }
   }
 
-  // Kropki/romby zadeklarowanego kształtu + zielone potwierdzenie dla trafionych dźwięków
+  // Kropki/romby zadeklarowanego kształtu + zielone potwierdzenie dla trafionych dźwięków (+ czerwone pominięte w W tempie)
   const usedPos = new Map();
   displayEntries.forEach(({ ev, idx }) => {
     const key = `${ev.s}_${ev.f}`;
-    const existing = usedPos.get(key) || { ev, completed: false };
+    const existing = usedPos.get(key) || { ev, completed: false, missed: false };
     if (isPlayMode && completedSet && completedSet.has(idx)) existing.completed = true;
+    if (isTempoMode && missedSet && missedSet.has(idx)) existing.missed = true;
     existing.ev = ev;
     usedPos.set(key, existing);
   });
 
-  usedPos.forEach(({ ev, completed }) => {
+  usedPos.forEach(({ ev, completed, missed }) => {
     if (!isFretVisible(ev.f)) return;
     const row = lastStr - ev.s;
     const cy = topY + row * strGap;
@@ -21177,6 +21980,9 @@ function buildExerciseFretboardSvg(highlightIdx = -1, isComposer = true) {
     if (completed) {
       svg += `<circle cx="${cx}" cy="${cy}" r="11" fill="#22c55e" stroke="#86efac" stroke-width="1.5"/>`;
       svg += `<text x="${cx}" y="${cy + 3.8}" fill="#052e16" font-size="10" font-weight="900" text-anchor="middle">${nm}</text>`;
+    } else if (missed) {
+      svg += `<circle cx="${cx}" cy="${cy}" r="10.5" fill="#ef4444" stroke="#fca5a5" stroke-width="1.4"/>`;
+      svg += `<text x="${cx}" y="${cy + 3.8}" fill="#ffffff" font-size="10" font-weight="900" text-anchor="middle">${nm}</text>`;
     } else if (ev.tech === '◊') {
       const d = 12;
       svg += `<polygon points="${cx},${cy - d} ${cx + d},${cy} ${cx},${cy + d} ${cx - d},${cy}" fill="#143524" stroke="#10b981" stroke-width="1.8"/>`;
@@ -21244,8 +22050,10 @@ function buildScaleRibbonFretboardSvg(highlightIdx = 0) {
   const maxBoardFret = state.maxDisplayedFret || 24;
   const topY = 26, strGap = (nRbStr === 4) ? 34 : 31;
   const labels = getRootLabels();
-  const isPlayMode = (state.exercisePlayerMode === 'play');
+  const isPlayMode = (state.exercisePlayerMode === 'play' || state.exercisePlayerMode === 'tempo');
+  const isTempoMode = (state.exercisePlayerMode === 'tempo');
   const completedSet = (state.exerciseCompletedSet instanceof Set) ? state.exerciseCompletedSet : null;
+  const missedSet = (state.exerciseMissedSet instanceof Set) ? state.exerciseMissedSet : null;
 
   const shapeSlice = getActiveExerciseShapeSlice(evs, highlightIdx);
   const shapeEntries = shapeSlice.events.filter(({ ev }) => !ev.rest && ev.s >= 0 && ev.f >= 0);
@@ -21326,14 +22134,15 @@ function buildScaleRibbonFretboardSvg(highlightIdx = 0) {
   const posMap = new Map();
   shapeEntries.forEach(({ ev, idx }) => {
     const key = `${ev.s}_${ev.f}`;
-    const rec = posMap.get(key) || { ev, completed: false, upcoming: false, isCurPos: false };
+    const rec = posMap.get(key) || { ev, completed: false, missed: false, upcoming: false, isCurPos: false };
     if (idx === highlightIdx) rec.isCurPos = true;
     else if (idx > highlightIdx) rec.upcoming = true;
     if (isPlayMode && completedSet && completedSet.has(idx)) rec.completed = true;
+    if (isTempoMode && missedSet && missedSet.has(idx)) rec.missed = true;
     posMap.set(key, rec);
   });
 
-  posMap.forEach(({ ev, completed, upcoming, isCurPos }) => {
+  posMap.forEach(({ ev, completed, missed, upcoming, isCurPos }) => {
     if (!isFretVisible(ev.f) || ev.s < 0 || ev.s > lastRbStr) return;
     const row = lastRbStr - ev.s;
     const sy = topY + row * strGap;
@@ -21345,13 +22154,16 @@ function buildScaleRibbonFretboardSvg(highlightIdx = 0) {
 
     svg += `<g style="cursor:pointer" onclick="onExerciseFretCellClick(${ev.s},${ev.f},false)">`;
     if (isCurPos) {
-      const targetCol = completed ? '#22c55e' : '#f39237';
-      svg += `<circle cx="${cx}" cy="${sy}" r="16" fill="${completed ? 'rgba(34,197,94,0.24)' : 'rgba(243,146,55,0.24)'}" stroke="${targetCol}" stroke-width="2.4"/>`;
+      const targetCol = completed ? '#22c55e' : (missed ? '#ef4444' : '#f39237');
+      svg += `<circle cx="${cx}" cy="${sy}" r="16" fill="${completed ? 'rgba(34,197,94,0.24)' : (missed ? 'rgba(239,68,68,0.24)' : 'rgba(243,146,55,0.24)')}" stroke="${targetCol}" stroke-width="2.4"/>`;
       svg += `<circle cx="${cx}" cy="${sy}" r="11.5" fill="${targetCol}" stroke="#fef08a" stroke-width="1.4"/>`;
-      svg += `<text x="${cx}" y="${sy + 3.8}" fill="#0b140e" font-size="10.5" font-weight="900" text-anchor="middle">${nm}</text>`;
+      svg += `<text x="${cx}" y="${sy + 3.8}" fill="${missed ? '#ffffff' : '#0b140e'}" font-size="10.5" font-weight="900" text-anchor="middle">${nm}</text>`;
     } else if (completed) {
       svg += `<circle cx="${cx}" cy="${sy}" r="11" fill="#22c55e" stroke="#86efac" stroke-width="1.5"/>`;
       svg += `<text x="${cx}" y="${sy + 3.6}" fill="#052e16" font-size="10" font-weight="900" text-anchor="middle">${nm}</text>`;
+    } else if (missed) {
+      svg += `<circle cx="${cx}" cy="${sy}" r="10.5" fill="#ef4444" stroke="#fca5a5" stroke-width="1.4"/>`;
+      svg += `<text x="${cx}" y="${sy + 3.6}" fill="#ffffff" font-size="10" font-weight="900" text-anchor="middle">${nm}</text>`;
     } else if (upcoming) {
       svg += `<circle cx="${cx}" cy="${sy}" r="10.5" fill="#60a5fa" stroke="#93c5fd" stroke-width="1.1"/>`;
       svg += `<text x="${cx}" y="${sy + 3.6}" fill="#0b1320" font-size="10" font-weight="800" text-anchor="middle">${nm}</text>`;
@@ -21613,20 +22425,22 @@ async function launchHarmonicExercise(exId, mode) {
     await renderAll();
     return;
   }
+  state.exerciseReturnTarget = { mainView: 'practice', subtab: 'harmonics_practice' };
   state.recordedEvents = evs;
   state.tempoBpm = ex.bpm || 84;
   state.exerciseTitle = ex.title;
   state.exercisePlayerView = 'tab';
   state.mainView = 'practice';
   state.subtab = 'exercise';
+  state.exerciseSubView = 'composer';
   syncNavigationChrome();
   if (mode === 'edit') {
-    state.exerciseSubView = 'composer';
     state.exercisePlayerActive = false;
+    state.exerciseReturnTarget = null;
     await renderAll();
   } else {
-    state.exerciseSubView = 'harmonics';
-    await startExercisePlayer(mode || 'listen');
+    state.exercisePreferredMode = (mode === 'listen' || mode === 'tempo') ? mode : 'play';
+    await startExercisePlayer(mode || 'preview');
   }
 }
 
@@ -21762,7 +22576,7 @@ function onExerciseFretCellClick(s, f, isComposer) {
       tech: '-'
     });
     renderStageAndInspector();
-  } else if (state.exercisePlayerActive && state.exercisePlayerMode === 'play') {
+  } else if (state.exercisePlayerActive && (state.exercisePlayerMode === 'play' || state.exercisePlayerMode === 'tempo')) {
     checkExercisePlayerPlayedMidi(midi);
   }
 }
@@ -21840,6 +22654,202 @@ let exercisePlayerTimer = null;
 let exerciseMetroTimer = null;
 let exerciseMetroBeat = 0;
 let lastExerciseAdvanceMs = 0;
+let lastExerciseHitMidi = null;
+let exerciseTempoTimer = null;
+let exerciseTempoStartPerfMs = 0;
+let exerciseTempoPausedElapsedMs = 0;
+let exerciseTempoLastMetroBeat = -999;
+const EXERCISE_TEMPO_LATENCY_COMP_MS = 45;
+
+function stopExerciseTempoLoop() {
+  if (exerciseTempoTimer) {
+    clearInterval(exerciseTempoTimer);
+    exerciseTempoTimer = null;
+  }
+}
+
+function buildExerciseTempoTimeline(evs, bpm) {
+  const safeBpm = Math.max(30, Math.min(260, Number(bpm) || 120));
+  const qMs = 60000 / safeBpm;
+  const beatMs = qMs * (4 / Math.max(1, state.timeSigDen || 4));
+  const countInBeats = (state.exerciseTempoCountIn !== false) ? Math.max(2, Math.min(8, state.timeSigNum || 4)) : 0;
+  const countInMs = countInBeats * beatMs;
+  const items = [];
+  let cursorMs = 0;
+  let prevDurMs = qMs;
+
+  (evs || []).forEach((ev, idx) => {
+    const dur = (ev && ev.dur !== undefined) ? ev.dur : state.defaultDuration;
+    const beats = getDurationBeats(dur, !!(ev && ev.tuplet === 3));
+    const durMs = Math.max(45, qMs * beats);
+    let earlyWindowMs = Math.round(Math.max(115, Math.min(220, durMs * 0.45)));
+    const lateWindowMs = Math.round(Math.max(140, Math.min(260, durMs * 0.55)));
+    if (idx > 0) {
+      earlyWindowMs = Math.max(95, Math.min(earlyWindowMs, Math.round(prevDurMs * 0.55)));
+    }
+    const isRest = !!(ev && (ev.rest || !ev.midi));
+    items.push({
+      idx,
+      targetMs: cursorMs,
+      durMs,
+      earlyWindowMs,
+      lateWindowMs,
+      midi: isRest ? 0 : Math.round(ev.midi || 0),
+      rest: isRest,
+      status: isRest ? 'rest' : 'pending',
+      timingErrorMs: null,
+      guidePlayed: false
+    });
+    cursorMs += durMs;
+    prevDurMs = durMs;
+  });
+
+  return { items, countInBeats, countInMs, beatMs, totalDurMs: cursorMs, bpm: safeBpm };
+}
+
+function finalizeExerciseTempoSummary(tl) {
+  stopExerciseTempoLoop();
+  stopExerciseMetronome();
+  if (!(state.exerciseMissedSet instanceof Set)) state.exerciseMissedSet = new Set();
+  let total = 0;
+  let hit = 0;
+  let missed = 0;
+  let sumAbsErr = 0;
+  if (tl && Array.isArray(tl.items)) {
+    for (let i = 0; i < tl.items.length; i++) {
+      const it = tl.items[i];
+      if (it.rest) continue;
+      total++;
+      if (it.status === 'hit') {
+        hit++;
+        if (typeof it.timingErrorMs === 'number' && Number.isFinite(it.timingErrorMs)) {
+          sumAbsErr += Math.abs(it.timingErrorMs);
+        }
+      } else {
+        it.status = 'missed';
+        state.exerciseMissedSet.add(it.idx);
+        missed++;
+      }
+    }
+  }
+  const pct = total > 0 ? Math.round((hit / total) * 100) : 0;
+  const avgErrMs = hit > 0 ? Math.round(sumAbsErr / hit) : 0;
+  state.exerciseTempoSummary = { total, hit, missed, pct, avgErrMs };
+  state.exerciseTempoFinished = true;
+  state.exerciseTempoCountdown = 0;
+  state.exercisePlayerPaused = true;
+  renderStageAndInspector();
+}
+
+function tickExerciseTempoPlayer() {
+  if (!state.exercisePlayerActive || state.exercisePlayerMode !== 'tempo' || state.exercisePlayerPaused) {
+    return;
+  }
+  const tl = state.exerciseTempoTimeline;
+  if (!tl || !Array.isArray(tl.items) || tl.items.length === 0) {
+    stopExerciseTempoLoop();
+    return;
+  }
+
+  const rawElapsedMs = Math.max(0, performance.now() - exerciseTempoStartPerfMs);
+  const songElapsedMs = rawElapsedMs - tl.countInMs;
+  let dirty = false;
+
+  // Zsynchronizowany klik metronomu na granicach uderzeń (zawsze w odliczaniu, opcjonalnie podczas gry)
+  const beatNum = Math.floor(rawElapsedMs / Math.max(40, tl.beatMs));
+  if (beatNum > exerciseTempoLastMetroBeat) {
+    exerciseTempoLastMetroBeat = beatNum;
+    const isCountIn = rawElapsedMs < tl.countInMs - 5;
+    if (isCountIn || state.spMetronome) {
+      const sigBeats = Math.max(1, state.timeSigNum || 4);
+      const beatInBar = isCountIn
+        ? (beatNum % sigBeats)
+        : (Math.floor(Math.max(0, songElapsedMs + 10) / Math.max(40, tl.beatMs)) % sigBeats);
+      playMetronomeTickAudio(beatInBar === 0);
+    }
+  }
+
+  // Odliczanie przed startem
+  const nextCountdown = (rawElapsedMs < tl.countInMs && tl.countInBeats > 0)
+    ? Math.max(1, tl.countInBeats - Math.max(0, beatNum))
+    : 0;
+  if (nextCountdown !== (state.exerciseTempoCountdown || 0)) {
+    state.exerciseTempoCountdown = nextCountdown;
+    dirty = true;
+  }
+
+  if (songElapsedMs >= 0) {
+    let curSlotIdx = 0;
+    for (let i = 0; i < tl.items.length; i++) {
+      if (songElapsedMs >= tl.items[i].targetMs) {
+        curSlotIdx = tl.items[i].idx;
+      } else {
+        break;
+      }
+    }
+    if (curSlotIdx !== state.exercisePlayerStepIdx) {
+      state.exercisePlayerStepIdx = curSlotIdx;
+      dirty = true;
+    }
+
+    if (state.exerciseTempoGuideAudio) {
+      const evs = state.recordedEvents || [];
+      for (let i = 0; i < tl.items.length; i++) {
+        const it = tl.items[i];
+        if (!it.guidePlayed && songElapsedMs >= it.targetMs) {
+          it.guidePlayed = true;
+          const ev = evs[it.idx];
+          if (ev && !ev.rest && ev.midi > 0) {
+            pluckGuitarFrequency(ev.freq || midiToFreq(ev.midi), 0.28);
+          }
+        }
+      }
+    }
+  }
+
+  // Oznaczenie spóźnionych/pominiętych nut na czerwono po zamknięciu okna trafienia
+  const adjustedSongMs = songElapsedMs - EXERCISE_TEMPO_LATENCY_COMP_MS;
+  if (!(state.exerciseMissedSet instanceof Set)) state.exerciseMissedSet = new Set();
+  for (let i = 0; i < tl.items.length; i++) {
+    const it = tl.items[i];
+    if (it.status === 'pending' && !it.rest && adjustedSongMs > (it.targetMs + it.lateWindowMs)) {
+      it.status = 'missed';
+      state.exerciseMissedSet.add(it.idx);
+      dirty = true;
+    }
+  }
+
+  if (adjustedSongMs >= tl.totalDurMs + 160) {
+    finalizeExerciseTempoSummary(tl);
+    return;
+  }
+
+  if (dirty) {
+    renderStageAndInspector();
+  }
+}
+
+function startExerciseTempoLoop() {
+  stopExerciseTempoLoop();
+  tickExerciseTempoPlayer();
+  exerciseTempoTimer = setInterval(tickExerciseTempoPlayer, 20);
+}
+
+function toggleExerciseTempoCountIn() {
+  state.exerciseTempoCountIn = !(state.exerciseTempoCountIn !== false);
+  saveSettings();
+  if (state.exercisePlayerActive && state.exercisePlayerMode === 'tempo') {
+    startExercisePlayer('tempo');
+  } else {
+    renderStageAndInspector();
+  }
+}
+
+function toggleExerciseTempoGuideAudio() {
+  state.exerciseTempoGuideAudio = !state.exerciseTempoGuideAudio;
+  saveSettings();
+  renderStageAndInspector();
+}
 
 function stopExerciseMetronome() {
   if (exerciseMetroTimer) {
@@ -21850,11 +22860,12 @@ function stopExerciseMetronome() {
 
 function startExerciseMetronome() {
   stopExerciseMetronome();
+  if (state.exercisePlayerMode === 'tempo') return;
   if (!state.spMetronome || !state.exercisePlayerActive || state.exercisePlayerPaused) return;
   exerciseMetroBeat = 0;
   const beatMs = 60000 / Math.max(40, state.tempoBpm);
   const tick = () => {
-    if (!state.exercisePlayerActive || state.exercisePlayerPaused || !state.spMetronome) {
+    if (!state.exercisePlayerActive || state.exercisePlayerPaused || !state.spMetronome || state.exercisePlayerMode === 'tempo') {
       stopExerciseMetronome();
       return;
     }
@@ -21868,7 +22879,9 @@ function startExerciseMetronome() {
 function toggleExerciseMetronome() {
   state.spMetronome = !state.spMetronome;
   saveSettings();
-  if (state.spMetronome) startExerciseMetronome(); else stopExerciseMetronome();
+  if (state.exercisePlayerMode !== 'tempo') {
+    if (state.spMetronome) startExerciseMetronome(); else stopExerciseMetronome();
+  }
   renderStageAndInspector();
 }
 
@@ -21880,10 +22893,16 @@ function setExercisePlayerBpm(newBpm) {
     state.exerciseTitle = state.exerciseTitle.replace(/·\s*\d+\s*BPM\b/, `· ${clamped} BPM`);
   }
   saveSettings();
-  if (state.exercisePlayerActive && !state.exercisePlayerPaused) {
-    if (state.spMetronome) startExerciseMetronome();
-    if (state.exercisePlayerMode === 'listen') {
-      scheduleNextExercisePlayerTick();
+  if (state.exercisePlayerActive) {
+    if (state.exercisePlayerMode === 'tempo') {
+      startExercisePlayer('tempo');
+      return;
+    }
+    if (!state.exercisePlayerPaused) {
+      if (state.spMetronome) startExerciseMetronome();
+      if (state.exercisePlayerMode === 'listen') {
+        scheduleNextExercisePlayerTick();
+      }
     }
   }
   renderStageAndInspector();
@@ -21895,23 +22914,40 @@ function setExercisePlayerSpeedRatio(ratio) {
 }
 
 function switchExercisePlayerMode(mode) {
-  const nextMode = (mode === 'listen') ? 'listen' : 'play';
+  const nextMode = (mode === 'preview' || mode === 'listen' || mode === 'tempo') ? mode : 'play';
   if (state.exercisePlayerMode === nextMode && state.exercisePlayerActive) return;
-  if (exercisePlayerTimer) {
-    clearTimeout(exercisePlayerTimer);
-    exercisePlayerTimer = null;
+  if (state.exercisePlayerActive) {
+    startExercisePlayer(nextMode);
+    return;
   }
   state.exercisePlayerMode = nextMode;
-  state.exercisePlayerPaused = false;
-  if (state.exercisePlayerActive) {
-    if (state.spMetronome) startExerciseMetronome();
-    if (nextMode === 'listen') {
-      scheduleNextExercisePlayerTick();
-    } else if (!micStream) {
-      try { toggleLiveAudio().catch(() => {}); } catch (e) {}
-    }
-  }
+  if (nextMode !== 'preview') state.exercisePreferredMode = nextMode;
+  syncActiveViewDetectionConfig();
   renderStageAndInspector();
+}
+
+function openExerciseTrainingPreview(defaultMode = null) {
+  if (!state.recordedEvents || state.recordedEvents.length === 0) return;
+  if (!state.exercisePlayerActive) {
+    state.exerciseReturnTarget = { mainView: state.mainView, subtab: state.subtab };
+  }
+  if (defaultMode === 'tempo' || defaultMode === 'play' || defaultMode === 'listen') {
+    state.exercisePreferredMode = defaultMode;
+  }
+  startExercisePlayer('preview');
+}
+
+function closeExercisePlayerAndReturn() {
+  const ret = state.exerciseReturnTarget;
+  state.exerciseReturnTarget = null;
+  stopExercisePlayer(false);
+  if (ret && ret.mainView) {
+    state.mainView = ret.mainView;
+    state.subtab = ret.subtab || state.subtab;
+    syncNavigationChrome();
+    syncActiveViewDetectionConfig();
+  }
+  renderAll();
 }
 
 function stopExercisePlayer(shouldRender = true) {
@@ -21919,14 +22955,22 @@ function stopExercisePlayer(shouldRender = true) {
     clearTimeout(exercisePlayerTimer);
     exercisePlayerTimer = null;
   }
+  stopExerciseTempoLoop();
   stopExerciseMetronome();
   state.exercisePlayerActive = false;
   state.exercisePlayerPaused = false;
   state.detectedMidi = null;
+  lastExerciseHitMidi = null;
   state.exerciseCompletedSet = new Set();
+  state.exerciseMissedSet = new Set();
+  state.exerciseTempoTimeline = null;
+  state.exerciseTempoCountdown = 0;
+  state.exerciseTempoFinished = false;
+  state.exerciseTempoSummary = null;
   state.exerciseLastHitIdx = -1;
   state.exerciseLastHitTime = 0;
   state.exerciseLastHitLabel = '';
+  syncActiveViewDetectionConfig();
   if (shouldRender) renderAll();
 }
 
@@ -21992,17 +23036,34 @@ async function startExercisePlayer(mode) {
     clearTimeout(exercisePlayerTimer);
     exercisePlayerTimer = null;
   }
+  stopExerciseTempoLoop();
+  stopExerciseMetronome();
   if (!state.exercisePlayerActive) {
     state.exerciseBaseBpm = state.tempoBpm || 120;
   }
   state.exercisePlayerActive = true;
-  state.exercisePlayerMode = mode || 'listen';
+  state.exercisePlayerMode = (mode === 'preview' || mode === 'listen' || mode === 'tempo') ? mode : 'play';
+  if (state.exercisePlayerMode !== 'preview') {
+    state.exercisePreferredMode = state.exercisePlayerMode;
+  }
   state.exercisePlayerPaused = false;
   state.exercisePlayerStepIdx = 0;
+  lastExerciseHitMidi = null;
   state.exerciseCompletedSet = new Set();
+  state.exerciseMissedSet = new Set();
+  state.exerciseTempoTimeline = null;
+  state.exerciseTempoCountdown = 0;
+  state.exerciseTempoFinished = false;
+  state.exerciseTempoSummary = null;
   state.exerciseLastHitIdx = -1;
   state.exerciseLastHitTime = 0;
   state.exerciseLastHitLabel = '';
+  syncActiveViewDetectionConfig();
+
+  if (state.exercisePlayerMode === 'preview') {
+    await renderAll();
+    return;
+  }
 
   if (state.exercisePlayerMode === 'play') {
     while (state.exercisePlayerStepIdx < state.recordedEvents.length - 1 &&
@@ -22012,21 +23073,59 @@ async function startExercisePlayer(mode) {
     if (state.spRefNote) {
       pluckGuitarFrequency(midiToFreq(48 + (state.rootPc || 0)), 0.55);
     }
+  } else if (state.exercisePlayerMode === 'tempo') {
+    state.exerciseTempoTimeline = buildExerciseTempoTimeline(state.recordedEvents, state.tempoBpm || 120);
+    if (state.spRefNote) {
+      pluckGuitarFrequency(midiToFreq(48 + (state.rootPc || 0)), 0.55);
+    }
   }
 
   await renderAll();
-  startExerciseMetronome();
-  if (state.exercisePlayerMode === 'listen') {
+  if (state.exercisePlayerMode === 'tempo') {
+    if (!micStream) {
+      try { await toggleLiveAudio(); } catch (e) {}
+    }
+    if (state.exercisePlayerActive && state.exercisePlayerMode === 'tempo') {
+      exerciseTempoStartPerfMs = performance.now();
+      exerciseTempoPausedElapsedMs = 0;
+      exerciseTempoLastMetroBeat = -1;
+      startExerciseTempoLoop();
+      renderStageAndInspector();
+    }
+  } else if (state.exercisePlayerMode === 'listen') {
+    startExerciseMetronome();
     scheduleNextExercisePlayerTick();
-  } else if (!micStream) {
-    // Tryb „Graj”: do wykrywania dźwięków gitary potrzebny jest mikrofon — włącz go automatycznie.
-    try { await toggleLiveAudio(); } catch (e) {}
-    if (state.exercisePlayerActive) renderStageAndInspector();
+  } else {
+    startExerciseMetronome();
+    if (!micStream) {
+      // Tryb „Czekaj na dźwięk”: do wykrywania dźwięków gitary potrzebny jest mikrofon — włącz go automatycznie.
+      try { await toggleLiveAudio(); } catch (e) {}
+      if (state.exercisePlayerActive) renderStageAndInspector();
+    }
   }
 }
 
 function toggleExercisePlayerPause() {
+  if (state.exercisePlayerMode === 'tempo' && state.exerciseTempoFinished) {
+    startExercisePlayer('tempo');
+    return;
+  }
   state.exercisePlayerPaused = !state.exercisePlayerPaused;
+  if (state.exercisePlayerMode === 'tempo') {
+    if (state.exercisePlayerPaused) {
+      exerciseTempoPausedElapsedMs = Math.max(0, performance.now() - exerciseTempoStartPerfMs);
+      stopExerciseTempoLoop();
+    } else {
+      const tl = state.exerciseTempoTimeline;
+      exerciseTempoStartPerfMs = performance.now() - exerciseTempoPausedElapsedMs;
+      exerciseTempoLastMetroBeat = tl
+        ? Math.floor(exerciseTempoPausedElapsedMs / Math.max(40, tl.beatMs)) - 1
+        : -1;
+      startExerciseTempoLoop();
+    }
+    renderStageAndInspector();
+    return;
+  }
   if (state.exercisePlayerPaused) {
     if (exercisePlayerTimer) {
       clearTimeout(exercisePlayerTimer);
@@ -22044,7 +23143,8 @@ function toggleExercisePlayerPause() {
 
 async function stepExercisePlayer(delta) {
   const n = state.recordedEvents ? state.recordedEvents.length : 0;
-  if (n === 0) return;
+  if (n === 0 || state.exercisePlayerMode === 'tempo') return;
+  lastExerciseHitMidi = null;
   state.exercisePlayerStepIdx = (state.exercisePlayerStepIdx + delta + n) % n;
   const ev = state.recordedEvents[state.exercisePlayerStepIdx];
   if (ev && !ev.rest && ev.midi > 0) {
@@ -22058,8 +23158,70 @@ async function stepExercisePlayer(delta) {
   }
 }
 
-function checkExercisePlayerPlayedMidi(playedMidi) {
-  if (!state.exercisePlayerActive || state.exercisePlayerMode !== 'play' || state.exercisePlayerPaused) return;
+function checkExerciseTempoPlayedMidi(playedMidi, onsetMeta = null) {
+  if (!state.exercisePlayerActive || state.exercisePlayerMode !== 'tempo' || state.exercisePlayerPaused || state.exerciseTempoFinished) return false;
+  const tl = state.exerciseTempoTimeline;
+  if (!tl || !Array.isArray(tl.items) || tl.items.length === 0) return false;
+
+  const now = performance.now();
+  const songElapsedMs = (now - exerciseTempoStartPerfMs) - tl.countInMs;
+  const adjustedSongMs = songElapsedMs - EXERCISE_TEMPO_LATENCY_COMP_MS;
+  const hitMidi = Math.round(playedMidi);
+
+  if (onsetMeta && onsetMeta.fromMic) {
+    const exMode = state.exerciseDetectMode || 2;
+    if (exMode >= 2 && hitMidi === lastExerciseHitMidi) {
+      if ((now - lastExerciseAdvanceMs) < 130) return false;
+      if (onsetMeta.isRetrigger && onsetMeta.rmsJumpRatio < 1.30 && onsetMeta.deltaP < 0.16) return false;
+    }
+    if (exMode >= 3 && onsetMeta.isRetrigger && onsetMeta.rmsJumpRatio < 1.45 && onsetMeta.deltaP < 0.18) {
+      return false;
+    }
+  }
+
+  let bestItem = null;
+  let bestAbsDiff = Infinity;
+  for (let i = 0; i < tl.items.length; i++) {
+    const it = tl.items[i];
+    if (it.status !== 'pending' || it.rest || it.midi !== hitMidi) continue;
+    const errMs = adjustedSongMs - it.targetMs;
+    if (errMs >= -it.earlyWindowMs && errMs <= it.lateWindowMs) {
+      const absErr = Math.abs(errMs);
+      if (absErr < bestAbsDiff) {
+        bestAbsDiff = absErr;
+        bestItem = it;
+      }
+    }
+  }
+  if (!bestItem) return false;
+
+  bestItem.status = 'hit';
+  bestItem.timingErrorMs = Math.round(adjustedSongMs - bestItem.targetMs);
+  lastExerciseAdvanceMs = now;
+  lastExerciseHitMidi = hitMidi;
+  if (!(state.exerciseCompletedSet instanceof Set)) state.exerciseCompletedSet = new Set();
+  if (!(state.exerciseMissedSet instanceof Set)) state.exerciseMissedSet = new Set();
+  state.exerciseCompletedSet.add(bestItem.idx);
+  state.exerciseMissedSet.delete(bestItem.idx);
+  state.exerciseLastHitIdx = bestItem.idx;
+  state.exerciseLastHitTime = now;
+  const evs = state.recordedEvents || [];
+  const cur = evs[bestItem.idx];
+  const labels = getRootLabels();
+  const hitNm = (cur && cur.note) ? cur.note : labels[((hitMidi % 12) + 12) % 12];
+  const hitOct = Math.floor(hitMidi / 12) - 1;
+  state.exerciseLastHitLabel = `${hitNm}${hitOct}`;
+  renderStageAndInspector();
+  return true;
+}
+
+function checkExercisePlayerPlayedMidi(playedMidi, onsetMeta = null) {
+  if (!state.exercisePlayerActive || state.exercisePlayerPaused) return;
+  if (state.exercisePlayerMode === 'tempo') {
+    checkExerciseTempoPlayedMidi(playedMidi, onsetMeta);
+    return;
+  }
+  if (state.exercisePlayerMode !== 'play') return;
   const evs = state.recordedEvents || [];
   if (evs.length === 0) return;
   const now = performance.now();
@@ -22070,9 +23232,22 @@ function checkExercisePlayerPlayedMidi(playedMidi) {
   if (!cur || cur.rest || !cur.midi) return;
 
   // Liczy się konkretna wysokość z oktawą (np. G#3), a nie sama nazwa dźwięku
-  if (Math.round(playedMidi) !== Math.round(cur.midi)) return;
+  const hitMidi = Math.round(playedMidi);
+  if (hitMidi !== Math.round(cur.midi)) return;
+
+  if (onsetMeta && onsetMeta.fromMic) {
+    const exMode = state.exerciseDetectMode || 2;
+    if (exMode >= 2 && hitMidi === lastExerciseHitMidi) {
+      if ((now - lastExerciseAdvanceMs) < 150) return;
+      if (onsetMeta.isRetrigger && onsetMeta.rmsJumpRatio < 1.30 && onsetMeta.deltaP < 0.16) return;
+    }
+    if (exMode >= 3 && onsetMeta.isRetrigger && onsetMeta.rmsJumpRatio < 1.45 && onsetMeta.deltaP < 0.18) {
+      return;
+    }
+  }
 
   lastExerciseAdvanceMs = now;
+  lastExerciseHitMidi = Math.round(cur.midi);
   if (!(state.exerciseCompletedSet instanceof Set)) state.exerciseCompletedSet = new Set();
   state.exerciseCompletedSet.add(idx);
   state.exerciseLastHitIdx = idx;
@@ -22323,10 +23498,15 @@ async function launchScalePractice(mode, viewMode) {
   state.exerciseSubView = 'composer';
   syncNavigationChrome();
   if (mode === 'edit' || mode === 'edit_append') {
+    state.exerciseReturnTarget = null;
     state.exercisePlayerActive = false;
     await renderAll();
   } else {
-    await startExercisePlayer(mode || 'play');
+    state.exerciseReturnTarget = { mainView: 'practice', subtab: 'scale_practice' };
+    if (mode !== 'preview') {
+      state.exercisePreferredMode = (mode === 'listen' || mode === 'tempo') ? mode : 'play';
+    }
+    await startExercisePlayer(mode || 'preview');
   }
 }
 
@@ -22373,7 +23553,8 @@ function surpriseScalePractice() {
   state.spDirection = Math.floor(Math.random() * 4);
   state.spOctaves = Math.random() < 0.5 ? 1 : 2;
   state.spPattern = pats[Math.floor(Math.random() * pats.length)];
-  launchScalePractice('play');
+  state.exercisePreferredMode = 'play';
+  launchScalePractice('preview', 'tab');
 }
 
 let stepNoteCursor = 0;
@@ -22477,7 +23658,7 @@ function handleMidiNoteSideEffects(midi) {
     checkChangesPracticePlayedMidi(midi);
   }
   if (state.subtab === 'exercise') {
-    if (state.exercisePlayerActive && state.exercisePlayerMode === 'play') {
+    if (state.exercisePlayerActive && (state.exercisePlayerMode === 'play' || state.exercisePlayerMode === 'tempo')) {
       checkExercisePlayerPlayedMidi(midi);
     } else if (!state.exercisePlayerActive) {
       recordMidiNoteToTab(midi);
@@ -23129,7 +24310,8 @@ window.__gitaraStudioHost = {
     syncAllUserLibrariesIntoState();
     return res;
   },
-  refreshAfterLibraryImport: () => { syncAllUserLibrariesIntoState(); }
+  refreshAfterLibraryImport: () => { syncAllUserLibrariesIntoState(); },
+  setStudioSubtab: (tab) => { if (typeof switchStudioSubtab === 'function') switchStudioSubtab(tab); }
 };
 
 (() => {

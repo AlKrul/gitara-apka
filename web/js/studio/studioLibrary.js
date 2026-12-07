@@ -1,0 +1,652 @@
+/**
+ * Biblioteka projektów Studia TAB:
+ *  - grupowanie i katalogowanie utworów metodą „przeciągnij i upuść” (w tym wspólne pole tworzenia katalogu),
+ *  - konwersja plików Edytora TAB (.gitara-tab.json) oraz Standard MIDI (.mid/.midi) do StudioSong,
+ *  - renderowanie zwartego panelu Biblioteki z wyszukiwaniem, otwieraniem, eksportem i usuwaniem.
+ */
+import {
+  MAX_STUDIO_TRACKS,
+  buildMeasuresFromSteps,
+  createEmptyMeasure,
+  createEmptySong,
+  createTrackPreset,
+  findFretCandidatesForMidi,
+  getMasterMeasureCount
+} from './studioModel.js';
+import { createEmptyDrumGrid } from './studioDrumBlocks.js';
+import { escapeHtml } from './studioRenderer.js';
+import { uiIcon } from '../uiIcons.js';
+
+export function normalizeFolderName(raw) {
+  return String(raw || '')
+    .trim()
+    .replace(/\s+/g, ' ')
+    .slice(0, 60);
+}
+
+export function collectLibraryFolders(projects = [], customFolders = []) {
+  const byLower = new Map();
+  const addName = (raw) => {
+    const norm = normalizeFolderName(raw);
+    if (!norm) return;
+    const key = norm.toLowerCase();
+    if (!byLower.has(key)) byLower.set(key, norm);
+  };
+  for (const f of (Array.isArray(customFolders) ? customFolders : [])) {
+    addName(f);
+  }
+  for (const pr of (Array.isArray(projects) ? projects : [])) {
+    addName(pr?.folder);
+  }
+  return Array.from(byLower.values()).sort((a, b) => a.localeCompare(b, 'pl', { sensitivity: 'base' }));
+}
+
+export function generateNextFolderName(existingFolders = [], base = 'Katalog') {
+  const cleanBase = normalizeFolderName(base) || 'Katalog';
+  const used = new Set((existingFolders || []).map(f => normalizeFolderName(f).toLowerCase()));
+  let idx = 1;
+  while (idx < 999) {
+    const cand = `${cleanBase} ${idx}`;
+    if (!used.has(cand.toLowerCase())) return cand;
+    idx++;
+  }
+  return `${cleanBase} ${Date.now()}`;
+}
+
+export function filterStudioLibraryProjects(projects = [], { folder = '__all__', query = '' } = {}) {
+  const q = String(query || '').trim().toLowerCase();
+  const normFolder = (folder && folder !== '__all__' && folder !== '__uncat__')
+    ? normalizeFolderName(folder).toLowerCase()
+    : '';
+
+  return (Array.isArray(projects) ? projects : []).filter(pr => {
+    const prFolder = normalizeFolderName(pr?.folder);
+    if (folder === '__uncat__') {
+      if (prFolder) return false;
+    } else if (normFolder) {
+      if (prFolder.toLowerCase() !== normFolder) return false;
+    }
+    if (!q) return true;
+    const title = String(pr?.name || pr?.title || pr?.song?.title || '').toLowerCase();
+    const artist = String(pr?.song?.artist || '').toLowerCase();
+    return title.includes(q) || artist.includes(q) || prFolder.toLowerCase().includes(q);
+  });
+}
+
+/**
+ * Wyznacza atomową akcję katalogowania dla upuszczenia przeciągniętego utworu:
+ *  - targetKind: 'uncat' | 'folder' | 'new-folder' | 'project'
+ */
+export function resolveDropCatalogAction(
+  projects = [],
+  customFolders = [],
+  { draggedId = '', targetKind = '', targetFolder = '', targetProjectId = '' } = {}
+) {
+  const list = Array.isArray(projects) ? projects : [];
+  const dragged = list.find(p => p && p.id === draggedId);
+  if (!dragged) {
+    return { action: 'noop', updates: [], activeFolder: null, createdFolder: null };
+  }
+
+  const knownFolders = collectLibraryFolders(list, customFolders);
+  const currentFolder = normalizeFolderName(dragged.folder);
+
+  if (targetKind === 'uncat') {
+    if (!currentFolder) {
+      return { action: 'noop', updates: [], activeFolder: '__uncat__', createdFolder: null };
+    }
+    return {
+      action: 'move',
+      updates: [{ id: dragged.id, folder: '' }],
+      activeFolder: '__uncat__',
+      createdFolder: null
+    };
+  }
+
+  if (targetKind === 'folder') {
+    const dest = normalizeFolderName(targetFolder);
+    if (!dest || dest.toLowerCase() === currentFolder.toLowerCase()) {
+      return { action: 'noop', updates: [], activeFolder: dest || null, createdFolder: null };
+    }
+    return {
+      action: 'move',
+      updates: [{ id: dragged.id, folder: dest }],
+      activeFolder: dest,
+      createdFolder: null
+    };
+  }
+
+  if (targetKind === 'new-folder') {
+    const newName = generateNextFolderName(knownFolders, 'Katalog');
+    return {
+      action: 'create-and-move',
+      updates: [{ id: dragged.id, folder: newName }],
+      activeFolder: newName,
+      createdFolder: newName
+    };
+  }
+
+  if (targetKind === 'project') {
+    if (!targetProjectId || targetProjectId === dragged.id) {
+      return { action: 'noop', updates: [], activeFolder: null, createdFolder: null };
+    }
+    const targetProj = list.find(p => p && p.id === targetProjectId);
+    if (!targetProj) {
+      return { action: 'noop', updates: [], activeFolder: null, createdFolder: null };
+    }
+    const targetF = normalizeFolderName(targetProj.folder);
+    if (targetF) {
+      if (targetF.toLowerCase() === currentFolder.toLowerCase()) {
+        return { action: 'noop', updates: [], activeFolder: targetF, createdFolder: null };
+      }
+      return {
+        action: 'move',
+        updates: [{ id: dragged.id, folder: targetF }],
+        activeFolder: targetF,
+        createdFolder: null
+      };
+    }
+    const newName = generateNextFolderName(knownFolders, 'Katalog');
+    return {
+      action: 'create-and-move',
+      updates: [
+        { id: targetProj.id, folder: newName },
+        { id: dragged.id, folder: newName }
+      ],
+      activeFolder: newName,
+      createdFolder: newName
+    };
+  }
+
+  return { action: 'noop', updates: [], activeFolder: null, createdFolder: null };
+}
+
+/**
+ * Konwertuje ćwiczenie z Edytora TAB (.gitara-tab.json / recordedEvents) na projekt StudioSong.
+ */
+export function convertExerciseTabToStudioSong(tabObj, fallbackTitle = 'Ćwiczenie TAB') {
+  const src = (tabObj && tabObj.item && Array.isArray(tabObj.item.recordedEvents))
+    ? tabObj.item
+    : tabObj;
+  const evs = Array.isArray(src?.recordedEvents) ? src.recordedEvents : [];
+  if (evs.length === 0) {
+    throw new Error('Plik ćwiczenia TAB nie zawiera zapisanych dźwięków (recordedEvents).');
+  }
+
+  const bpm = Math.max(30, Math.min(280, Math.round(Number(src.tempoBpm) || 120)));
+  const num = Math.max(1, Math.min(16, Math.round(Number(src.timeSigNum) || 4)));
+  const den = [2, 4, 8, 16].includes(Number(src.timeSigDen)) ? Number(src.timeSigDen) : 4;
+  const title = String(src.title || src.name || fallbackTitle || 'Ćwiczenie TAB').trim().slice(0, 120);
+
+  const steps = evs.map(ev => {
+    const dur = Number.isInteger(Number(ev?.dur)) ? Number(ev.dur) : 0;
+    const isTuplet = Number(ev?.tuplet) === 3;
+    const isRest = Boolean(ev?.rest || ev?.s === undefined || ev?.s < 0);
+    const tech = String(ev?.tech || '');
+    return {
+      duration: dur,
+      tupletNumerator: isTuplet ? 3 : 0,
+      tupletDenominator: isTuplet ? 2 : 0,
+      notes: isRest ? [] : [{
+        string: Math.max(0, Math.min(5, Math.round(Number(ev.s) || 0))),
+        fret: Math.max(0, Math.min(24, Math.round(Number(ev.f) || 0))),
+        midi: Number.isFinite(Number(ev.midi)) ? Math.round(Number(ev.midi)) : undefined,
+        hammerOn: tech === 'H' || tech === 'P',
+        slide: tech === 'S' || tech === '/',
+        tapped: tech === 'T',
+        harmonicType: tech === '◊' ? 1 : 0
+      }]
+    };
+  });
+
+  const measures = buildMeasuresFromSteps(steps, {
+    numerator: num,
+    denominator: den,
+    defaultDuration: 0
+  });
+  const song = createEmptySong({
+    title,
+    artist: 'Import TAB',
+    bpm,
+    numerator: num,
+    denominator: den,
+    measureCount: Math.max(1, measures.length)
+  });
+  song.tracks[0].measures = measures;
+  if (song.tracks[1]) {
+    song.tracks[1].muted = true;
+    song.tracks[1].measures = measures.map(m => createEmptyMeasure(m.numerator, m.denominator, 'rock_8th', true));
+  }
+  return song;
+}
+
+function readMidiVlq(bytes, state) {
+  let val = 0;
+  let count = 0;
+  while (state.pos < state.end && count < 4) {
+    const b = bytes[state.pos++];
+    val = (val << 7) | (b & 0x7f);
+    count++;
+    if ((b & 0x80) === 0) break;
+  }
+  return val;
+}
+
+function gmDrumNoteToLane(noteNum) {
+  if (noteNum === 35 || noteNum === 36) return 'kick';
+  if (noteNum === 37 || noteNum === 38 || noteNum === 39 || noteNum === 40 || noteNum === 41 || noteNum === 43 || noteNum === 45 || noteNum === 47 || noteNum === 48 || noteNum === 50) return 'snare';
+  if (noteNum === 49 || noteNum === 52 || noteNum === 55 || noteNum === 57) return 'crash';
+  if (noteNum === 51 || noteNum === 53 || noteNum === 59) return 'ride';
+  return 'hihat';
+}
+
+function classifyMidiChannelRole(ch, prog, avgMidi) {
+  if (ch === 9) return 'drums';
+  if ((prog >= 32 && prog <= 39) || avgMidi < 44) return 'bass';
+  if ((prog >= 0 && prog <= 23) || (prog >= 80 && prog <= 95)) return 'keys';
+  return 'guitar';
+}
+
+/**
+ * Parsuje binarny plik Standard MIDI (.mid/.midi, Format 0/1) i buduje StudioSong.
+ */
+export function parseMidiToStudioSong(arrayBuffer, fallbackTitle = 'Import MIDI') {
+  const bytes = arrayBuffer instanceof Uint8Array
+    ? arrayBuffer
+    : (ArrayBuffer.isView(arrayBuffer)
+        ? new Uint8Array(arrayBuffer.buffer, arrayBuffer.byteOffset, arrayBuffer.byteLength)
+        : new Uint8Array(arrayBuffer || 0));
+
+  if (bytes.length < 14 ||
+      bytes[0] !== 0x4D || bytes[1] !== 0x54 || bytes[2] !== 0x68 || bytes[3] !== 0x64) {
+    throw new Error('Niepoprawny plik MIDI (brak nagłówka MThd).');
+  }
+  const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const headerLen = dv.getUint32(4, false);
+  const trackCount = dv.getUint16(10, false);
+  const division = dv.getUint16(12, false);
+  if (division & 0x8000 || division === 0) {
+    throw new Error('Plik MIDI z kodowaniem SMPTE nie jest obsługiwany.');
+  }
+  const ppq = division;
+
+  let bpm = 120;
+  let num = 4;
+  let den = 4;
+  let songTitle = '';
+
+  const notesByCh = new Map();
+  const progByCh = new Map();
+  const nameByCh = new Map();
+
+  let offset = 8 + headerLen;
+  for (let t = 0; t < trackCount && offset + 8 <= bytes.length; t++) {
+    const isMTrk = bytes[offset] === 0x4D && bytes[offset + 1] === 0x54 && bytes[offset + 2] === 0x72 && bytes[offset + 3] === 0x6B;
+    const chunkLen = dv.getUint32(offset + 4, false);
+    const start = offset + 8;
+    const end = Math.min(bytes.length, start + chunkLen);
+    offset = end;
+    if (!isMTrk) continue;
+
+    const cur = { pos: start, end };
+    let absTick = 0;
+    let runningStatus = 0;
+    let trackName = '';
+
+    while (cur.pos < cur.end) {
+      absTick += readMidiVlq(bytes, cur);
+      if (cur.pos >= cur.end) break;
+
+      let status = bytes[cur.pos];
+      if (status < 0x80) {
+        if (!runningStatus) break;
+        status = runningStatus;
+      } else {
+        cur.pos++;
+        if (status < 0xF0) runningStatus = status;
+      }
+
+      if (status === 0xFF) {
+        if (cur.pos >= cur.end) break;
+        const metaType = bytes[cur.pos++];
+        const metaLen = readMidiVlq(bytes, cur);
+        const dataStart = cur.pos;
+        const dataEnd = Math.min(cur.end, dataStart + metaLen);
+        if (metaType === 0x51 && metaLen >= 3) {
+          const usPerQuarter = (bytes[dataStart] << 16) | (bytes[dataStart + 1] << 8) | bytes[dataStart + 2];
+          if (usPerQuarter > 0) bpm = Math.max(30, Math.min(280, Math.round(60000000 / usPerQuarter)));
+        } else if (metaType === 0x58 && metaLen >= 2 && absTick === 0) {
+          const nn = bytes[dataStart];
+          const ddPow = bytes[dataStart + 1];
+          const ddVal = 1 << ddPow;
+          if (nn >= 1 && nn <= 16 && [2, 4, 8, 16].includes(ddVal)) {
+            num = nn;
+            den = ddVal;
+          }
+        } else if (metaType === 0x03 && metaLen > 0) {
+          const txt = new TextDecoder().decode(bytes.subarray(dataStart, dataEnd)).replace(/\0+$/, '').trim();
+          if (txt) {
+            trackName = txt;
+            if (!songTitle && absTick === 0) songTitle = txt;
+          }
+        }
+        cur.pos = dataEnd;
+      } else if (status === 0xF0 || status === 0xF7) {
+        const syxLen = readMidiVlq(bytes, cur);
+        cur.pos = Math.min(cur.end, cur.pos + syxLen);
+      } else {
+        const msgType = status & 0xF0;
+        const ch = status & 0x0F;
+        const d1 = bytes[cur.pos++] ?? 0;
+        const hasTwo = msgType !== 0xC0 && msgType !== 0xD0;
+        const d2 = hasTwo ? (bytes[cur.pos++] ?? 0) : 0;
+
+        if (msgType === 0xC0) {
+          if (!progByCh.has(ch)) progByCh.set(ch, d1);
+        } else if (msgType === 0x90 && d2 > 0) {
+          if (!notesByCh.has(ch)) notesByCh.set(ch, []);
+          notesByCh.get(ch).push({ tick: absTick, midi: d1, vel: d2 });
+          if (trackName && !nameByCh.has(ch)) nameByCh.set(ch, trackName);
+        }
+      }
+    }
+  }
+
+  const entries = Array.from(notesByCh.entries())
+    .filter(([, list]) => list.length > 0)
+    .sort((a, b) => {
+      if (a[0] === 9) return 1;
+      if (b[0] === 9) return -1;
+      return b[1].length - a[1].length;
+    })
+    .slice(0, MAX_STUDIO_TRACKS);
+
+  if (entries.length === 0) {
+    throw new Error('Plik MIDI nie zawiera żadnych nut do zaimportowania.');
+  }
+
+  const measureQ = num * (4 / den);
+  let maxBeatQ = measureQ;
+  for (const [, list] of entries) {
+    for (const n of list) {
+      const q = n.tick / ppq;
+      if (q > maxBeatQ) maxBeatQ = q;
+    }
+  }
+  const maxBars = 64;
+  const barCount = Math.max(1, Math.min(maxBars, Math.ceil((maxBeatQ + 0.01) / measureQ)));
+  const titleClean = String(songTitle || fallbackTitle || 'Import MIDI').replace(/\.midi?$/i, '').trim().slice(0, 120) || 'Import MIDI';
+
+  const song = {
+    title: titleClean,
+    artist: 'Import MIDI',
+    album: '',
+    tempoBpm: bpm,
+    keyRootPc: 4,
+    keyScaleId: 'natural_minor',
+    tracks: []
+  };
+
+  let gIdx = 0;
+  for (const [ch, rawList] of entries) {
+    const list = rawList.filter(n => (n.tick / ppq) < barCount * measureQ);
+    const avgMidi = list.length > 0 ? list.reduce((a, b) => a + b.midi, 0) / list.length : 60;
+    const prog = progByCh.get(ch) ?? 25;
+    const roleKind = classifyMidiChannelRole(ch, prog, avgMidi);
+
+    if (roleKind === 'drums') {
+      const tr = createTrackPreset('drums', barCount, num, den);
+      tr.name = nameByCh.get(ch) || 'Perkusja (MIDI)';
+      const spb = 4;
+      const stepQ = (4 / den) / spb;
+      for (let m = 0; m < barCount; m++) {
+        tr.measures[m] = createEmptyMeasure(num, den, 'rock_8th', true);
+        tr.measures[m].customDrumGrid = createEmptyDrumGrid(num, den, spb);
+      }
+      for (const n of list) {
+        const q = n.tick / ppq;
+        const mIdx = Math.min(barCount - 1, Math.floor(q / measureQ));
+        const inBarQ = q - mIdx * measureQ;
+        const grid = tr.measures[mIdx].customDrumGrid;
+        const sIdx = Math.max(0, Math.min(grid.stepCount - 1, Math.round(inBarQ / stepQ)));
+        const lane = gmDrumNoteToLane(n.midi);
+        const lvl = n.vel >= 110 ? 3 : (n.vel <= 55 ? 1 : 2);
+        if (grid.lanes[lane]) {
+          grid.lanes[lane][sIdx] = Math.max(grid.lanes[lane][sIdx], lvl);
+        }
+      }
+      song.tracks.push(tr);
+      continue;
+    }
+
+    const presetRole = roleKind === 'bass'
+      ? 'bass'
+      : (roleKind === 'keys' ? 'keys' : (gIdx === 0 ? 'guitar1' : 'guitar2'));
+    if (roleKind === 'guitar') gIdx++;
+    const tr = createTrackPreset(presetRole, barCount, num, den);
+    if (nameByCh.get(ch)) tr.name = nameByCh.get(ch);
+
+    const stepQ = 0.25; // Siatka 1/16
+    const slotsPerBar = Math.max(1, Math.round(measureQ / stepQ));
+    const slotNoteMap = Array.from({ length: barCount }, () => new Map());
+
+    for (const n of list) {
+      const q = n.tick / ppq;
+      const mIdx = Math.min(barCount - 1, Math.floor(q / measureQ));
+      const slot = Math.max(0, Math.min(slotsPerBar - 1, Math.round((q - mIdx * measureQ) / stepQ)));
+      if (!slotNoteMap[mIdx].has(slot)) slotNoteMap[mIdx].set(slot, []);
+      slotNoteMap[mIdx].get(slot).push(n);
+    }
+
+    for (let m = 0; m < barCount; m++) {
+      const slots = slotNoteMap[m];
+      if (slots.size === 0) {
+        tr.measures[m] = createEmptyMeasure(num, den);
+        continue;
+      }
+      const steps = [];
+      const sortedSlots = Array.from(slots.keys()).sort((a, b) => a - b);
+      if (sortedSlots[0] > 0) {
+        steps.push({ notes: [], duration: 2, _qSpan: sortedSlots[0] * stepQ });
+      }
+      for (let i = 0; i < sortedSlots.length; i++) {
+        const sPos = sortedSlots[i];
+        const nextPos = (i + 1 < sortedSlots.length) ? sortedSlots[i + 1] : slotsPerBar;
+        const spanQ = Math.max(0.25, (nextPos - sPos) * stepQ);
+        const rawNotes = slots.get(sPos) || [];
+        const usedStrings = new Set();
+        const mapped = [];
+        for (const rn of rawNotes) {
+          if (tr.instrumentType === 'keys') {
+            if (mapped.length < 4 && !mapped.some(x => x.midi === rn.midi)) {
+              mapped.push({ string: 0, fret: Math.max(21, Math.min(108, rn.midi)), midi: rn.midi, velocity: rn.vel });
+            }
+          } else {
+            const cands = findFretCandidatesForMidi(tr, rn.midi, 0, 24);
+            const pick = cands.find(c => !usedStrings.has(c.string));
+            if (pick) {
+              usedStrings.add(pick.string);
+              mapped.push({ string: pick.string, fret: pick.fret, midi: rn.midi, velocity: rn.vel });
+            }
+          }
+        }
+        // Dobierz najbliższą wartość rytmiczną z tabeli Studio TAB
+        const durs = [
+          { q: 4, dur: -2 }, { q: 2, dur: -1 }, { q: 1, dur: 0 }, { q: 0.5, dur: 1 }, { q: 0.25, dur: 2 }
+        ];
+        let remQ = spanQ;
+        if (mapped.length > 0) {
+          const fit = durs.find(d => d.q <= remQ + 0.01) || durs[durs.length - 1];
+          steps.push({ notes: mapped, duration: fit.dur });
+          remQ -= fit.q;
+        }
+        while (remQ >= 0.24) {
+          const rFit = durs.find(d => d.q <= remQ + 0.01) || durs[durs.length - 1];
+          steps.push({ notes: [], duration: rFit.dur });
+          remQ -= rFit.q;
+        }
+      }
+      // Dla ewentualnej początkowej pauzy użyj pociętych pauz 1/4..1/16
+      const normalizedSteps = [];
+      for (const st of steps) {
+        if (st._qSpan) {
+          let rem = st._qSpan;
+          const durs = [
+            { q: 4, dur: -2 }, { q: 2, dur: -1 }, { q: 1, dur: 0 }, { q: 0.5, dur: 1 }, { q: 0.25, dur: 2 }
+          ];
+          while (rem >= 0.24) {
+            const rFit = durs.find(d => d.q <= rem + 0.01) || durs[durs.length - 1];
+            normalizedSteps.push({ notes: [], duration: rFit.dur });
+            rem -= rFit.q;
+          }
+        } else {
+          normalizedSteps.push(st);
+        }
+      }
+      const built = buildMeasuresFromSteps(normalizedSteps, { numerator: num, denominator: den, defaultDuration: 1 });
+      tr.measures[m] = built[0] || createEmptyMeasure(num, den);
+    }
+    song.tracks.push(tr);
+  }
+
+  return song;
+}
+
+/**
+ * Renderuje panel Biblioteki Studia TAB z importem wielu plików oraz katalogowaniem Drag & Drop.
+ */
+export function renderStudioLibraryPanelHtml({
+  projects = [],
+  customFolders = [],
+  activeFolder = '__all__',
+  query = '',
+  activeProjectId = null,
+  activeDemoId = 'rock_riff_em',
+  renamingFolder = null,
+  fullPage = false
+} = {}) {
+  const list = Array.isArray(projects) ? projects : [];
+  const folders = collectLibraryFolders(list, customFolders);
+  const counts = new Map();
+  let uncatCount = 0;
+  for (const f of folders) counts.set(f.toLowerCase(), 0);
+  for (const pr of list) {
+    const f = normalizeFolderName(pr?.folder);
+    if (!f) uncatCount++;
+    else counts.set(f.toLowerCase(), (counts.get(f.toLowerCase()) || 0) + 1);
+  }
+
+  const effFolder = (activeFolder === '__all__' || activeFolder === '__uncat__' ||
+    folders.some(f => f.toLowerCase() === normalizeFolderName(activeFolder).toLowerCase()))
+    ? activeFolder
+    : '__all__';
+
+  const visible = filterStudioLibraryProjects(list, { folder: effFolder, query });
+
+  const folderPillsHtml = folders.map(fName => {
+    const isAct = effFolder !== '__all__' && effFolder !== '__uncat__' &&
+      normalizeFolderName(effFolder).toLowerCase() === fName.toLowerCase();
+    const isRenaming = renamingFolder && normalizeFolderName(renamingFolder).toLowerCase() === fName.toLowerCase();
+    const cnt = counts.get(fName.toLowerCase()) || 0;
+    if (isRenaming) {
+      return `<div class="studio-lib-folder-pill editing ${isAct ? 'active' : ''}" data-lib-drop-kind="folder" data-folder="${escapeHtml(fName)}">
+        ${uiIcon('folder')}
+        <input id="studioLibRenameInput" type="text" class="studio-lib-rename-input" value="${escapeHtml(fName)}"
+               data-action="lib-rename-folder-input" data-old-folder="${escapeHtml(fName)}" maxlength="60">
+        <button type="button" class="studio-lib-mini-btn" data-action="lib-rename-folder-save" data-old-folder="${escapeHtml(fName)}" title="Zapisz nazwę">✓</button>
+        <button type="button" class="studio-lib-mini-btn" data-action="lib-rename-folder-cancel" title="Anuluj">✕</button>
+      </div>`;
+    }
+    return `<div class="studio-lib-folder-pill ${isAct ? 'active' : ''}" data-lib-drop-kind="folder" data-folder="${escapeHtml(fName)}"
+                 title="Kliknij, aby filtrować. Przeciągnij tu utwór z dołu, aby przypisać go do tego katalogu.">
+      <button type="button" class="studio-lib-folder-select" data-action="lib-select-folder" data-folder="${escapeHtml(fName)}">
+        ${uiIcon('folder')} <span>${escapeHtml(fName)}</span> <small>(${cnt})</small>
+      </button>
+      <button type="button" class="studio-lib-mini-btn" data-action="lib-rename-folder-start" data-folder="${escapeHtml(fName)}" title="Zmień nazwę katalogu">${uiIcon('edit')}</button>
+      <button type="button" class="studio-lib-mini-btn danger" data-action="lib-delete-folder" data-folder="${escapeHtml(fName)}" title="Usuń katalog (utwory trafią do „Bez katalogu”)">✕</button>
+    </div>`;
+  }).join('');
+
+  const cardsHtml = visible.length > 0
+    ? visible.map(pr => {
+        const title = pr.name || pr.title || pr.song?.title || 'Projekt Studio TAB';
+        const artist = pr.song?.artist || 'Apka Gitarowa';
+        const bpm = pr.song?.tempoBpm || 120;
+        const trackCnt = Array.isArray(pr.song?.tracks) ? pr.song.tracks.length : 1;
+        const barCnt = pr.song ? getMasterMeasureCount(pr.song) : 0;
+        const folderName = normalizeFolderName(pr.folder);
+        const isCurrent = activeProjectId === pr.id;
+        const srcBadge = pr.source === 'imported' ? 'Import' : 'Zapis';
+        return `<div class="studio-lib-card ${isCurrent ? 'active-song' : ''}" draggable="true"
+                     data-lib-project-id="${escapeHtml(pr.id)}" data-lib-drop-kind="project"
+                     title="Przeciągnij na katalog powyżej, na wspólne pole „+ Nowy katalog” lub na inny utwór, aby połączyć je w katalog">
+          <div class="studio-lib-card-top">
+            <span class="studio-lib-grip" aria-hidden="true">⋮⋮</span>
+            <strong class="studio-lib-card-title">${escapeHtml(title)}</strong>
+            <span class="studio-lib-src-badge">${srcBadge}</span>
+          </div>
+          <div class="studio-lib-card-meta">
+            <span>${escapeHtml(artist)}</span>
+            <span>· ${bpm} BPM · ${trackCnt} ś. · ${barCnt} t.</span>
+          </div>
+          <div class="studio-lib-card-bottom">
+            <span class="studio-lib-folder-tag ${folderName ? '' : 'muted'}">
+              ${uiIcon('folder')} ${escapeHtml(folderName || 'Bez katalogu')}
+            </span>
+            <div class="studio-lib-card-btns">
+              <button type="button" class="studio-btn sm ${isCurrent ? 'primary' : ''}" data-action="lib-open-project" data-id="${escapeHtml(pr.id)}">Otwórz</button>
+              <button type="button" class="studio-btn sm" data-action="lib-export-project" data-id="${escapeHtml(pr.id)}" title="Eksportuj do pliku JSON">${uiIcon('upload')}</button>
+              <button type="button" class="studio-btn sm danger" data-action="lib-delete-project" data-id="${escapeHtml(pr.id)}" title="Usuń z biblioteki">${uiIcon('trash')}</button>
+            </div>
+          </div>
+        </div>`;
+      }).join('')
+    : `<div class="studio-lib-empty">
+        <strong>${list.length === 0 ? 'Brak własnych utworów w bibliotece' : 'Brak utworów w tym widoku'}</strong>
+        <span>Przeciągnij tu pliki <code>.gitara-studio.json</code>, <code>.gitara.json</code>, <code>.gitara-tab.json</code> lub <code>.mid</code> albo kliknij „Importuj pliki”.</span>
+      </div>`;
+
+  return `<div id="studioLibraryPanel" class="studio-lib-panel${fullPage ? ' fullpage' : ''}">
+    <div class="studio-lib-head">
+      <div class="studio-lib-title-row">
+        <strong>${uiIcon('book')} Biblioteka Studia TAB (${list.length})</strong>
+        <span class="studio-lib-hint">Przeciągaj utwory na katalogi lub na wspólne pole, aby je porządkować</span>
+      </div>
+      <div class="studio-lib-actions">
+        <input id="studioLibSearchInput" type="search" class="studio-lib-search" placeholder="Szukaj tytułu, artysty, katalogu..."
+               value="${escapeHtml(query)}" data-action="lib-search">
+        <button type="button" class="studio-btn sm primary" data-action="save-project-local">${uiIcon('save')} Zapisz bieżący</button>
+        <button type="button" class="studio-btn sm" data-action="import-json-trigger">${uiIcon('folder')} Importuj pliki</button>
+        <button type="button" class="studio-btn sm" data-action="lib-new-folder">${uiIcon('plus')} Katalog</button>
+        <button type="button" class="studio-btn sm" data-action="toggle-library" title="${fullPage ? 'Wróć do edytora Studio TAB' : 'Zamknij bibliotekę'}">${fullPage ? '← Edytor TAB' : '✕'}</button>
+      </div>
+    </div>
+
+    <div class="studio-lib-folders">
+      <button type="button" class="studio-lib-folder-pill ${effFolder === '__all__' ? 'active' : ''}" data-action="lib-select-folder" data-folder="__all__">
+        ${uiIcon('layers')} <span>Wszystkie</span> <small>(${list.length})</small>
+      </button>
+      <div class="studio-lib-folder-pill ${effFolder === '__uncat__' ? 'active' : ''}" data-lib-drop-kind="uncat" data-folder="__uncat__"
+           title="Przeciągnij tu utwór, aby odpiąć go od katalogu">
+        <button type="button" class="studio-lib-folder-select" data-action="lib-select-folder" data-folder="__uncat__">
+          <span>Bez katalogu</span> <small>(${uncatCount})</small>
+        </button>
+      </div>
+      ${folderPillsHtml}
+      <div class="studio-lib-drop-new" data-lib-drop-kind="new-folder"
+           title="Upuść tu dowolny utwór, aby utworzyć nowy wspólny katalog i przenieść go do środka">
+        ${uiIcon('plus')} Wspólne pole — przeciągnij tu utwór, aby utworzyć katalog
+      </div>
+    </div>
+
+    <div class="studio-lib-grid">
+      ${cardsHtml}
+    </div>
+
+    <div class="studio-lib-demos">
+      <span class="section-label" style="margin:0;">PRZYKŁADY DEMO:</span>
+      <button type="button" class="studio-btn sm ${!activeProjectId && activeDemoId === 'rock_riff_em' ? 'active' : ''}" data-action="lib-open-demo" data-demo="rock_riff_em">Neon Riff (Em)</button>
+      <button type="button" class="studio-btn sm ${!activeProjectId && activeDemoId === 'blues_shuffle_a' ? 'active' : ''}" data-action="lib-open-demo" data-demo="blues_shuffle_a">Blues Shuffle (A)</button>
+    </div>
+  </div>`;
+}
