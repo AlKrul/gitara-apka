@@ -1,86 +1,102 @@
 # Apka Gitarowa
 
-A guitar practice app in C++20: music theory, a DSP engine (pitch, chord and onset detection), tablature with GP5/MIDI export, and a GUI.
+Aplikacja gitarowa w C++20 łącząca teorię muzyki na gryfie, **Kompozytora Progresji** (z kierunkami progresji, trybem praktycznym skali i Pulpitem Biblioteki), edytor wielościeżkowy **Studio TAB** (eksport GP5/MIDI, perkusja, SoundFont2), precyzyjny **stroik DSP** oraz hybrydowy silnik rozpoznawania dźwięków i akordów na żywo (**PitchPlease WASM** + [dechorder](https://github.com/Airflame/dechorder)).
 
-Detection runs a hybrid engine: PitchPlease (a neural WASM model) supplies the notes, onsets and velocities, while a chord namer ported from [dechorder](https://github.com/Airflame/dechorder) (28 qualities plus inversions/slash chords) names the chord — improving chord precision and expanding multi-note recognition.
+---
 
-## Standalone Windows Executable (No WSL / VS Code Required)
+## Jak uruchomić aplikację
 
-End users can download the ready-to-run Windows x64 executable directly from GitHub Releases:
+### 1. Najprostszy start — Windows bez WSL (gotowy plik `.exe`)
 
-- **Direct download (always latest `main`):** https://github.com/AlKrul/gitara-apka/releases/latest/download/ApkaGitarowa.exe
+Nie musisz instalować WSL, VS Code, Pythona ani Node.js. Cały interfejs, silnik WASM i modele są spakowane w jednym pliku wykonywalnym.
 
-### Features of `ApkaGitarowa.exe`
-- **Zero setup:** single self-contained `.exe` (~4–5 MB) with HTML, JS, CSS, PitchPlease WASM, and neural models embedded inside. Opens in a dedicated Microsoft Edge app window (`--app`) with no terminal window, and shuts down cleanly when you close the window.
-- **Automatic pre-launch updates:** on every launch, it checks `manifest.json` from the public `AlKrul/gitara-apka` `latest` release, verifies SHA-256 checksums, swaps the executable in place, and relaunches the new version. If offline or skipped (`Pomiń` / `Esc`), it starts offline immediately.
-- **Persistent user data:** settings and `user_library/` are stored in `%APPDATA%\ApkaGitarowa` so updates never overwrite your saved tabs, progressions, or sessions.
-- **Windows SmartScreen notice:** because the open-source binary is not signed with a commercial EV certificate, Windows may show *"Windows protected your PC"* on first launch — click **More info → Run anyway**.
+1. **Pobierz gotowy plik `ApkaGitarowa.exe` z GitHub Releases:**
+   - **Bezpośrednie pobranie (zawsze najnowsza wersja z `main`):** https://github.com/AlKrul/gitara-apka/releases/latest/download/ApkaGitarowa.exe
+   - **Strona wydania (`latest`):** https://github.com/AlKrul/gitara-apka/releases/tag/latest
+   - **Status automatycznego budowania (GitHub Actions):** https://github.com/AlKrul/gitara-apka/actions
+2. Zapisz `ApkaGitarowa.exe` w dowolnym folderze (np. `C:\ApkaGitarowa`) i kliknij go dwukrotnie. Aplikacja otworzy dedykowane okno Microsoft Edge (`--app`) bez okna konsoli i zamyka się czysto po jego zamknięciu.
+3. **Pierwsze uruchomienie (Windows SmartScreen):** ponieważ plik open-source nie posiada płatnego certyfikatu EV, Windows może wyświetlić komunikat *„System Windows ochronił ten komputer”* → kliknij **Więcej informacji → Uruchom mimo to**.
+4. **Automatyczne aktualizacje i zapis danych:** przy każdym uruchomieniu aplikacja sprawdza `manifest.json` wydania `latest` (z weryfikacją SHA-256) i sama aktualizuje plik `.exe`; w każdej chwili możesz kliknąć **Pomiń** (`Esc`), żeby uruchomić ją od razu offline. Twoje ustawienia i własna biblioteka (`settings.json`, `user_library/`) zapisują się w `%APPDATA%\ApkaGitarowa`, dzięki czemu aktualizacje ich nie nadpisują.
 
-### Optional CLI Flags
-- `--no-update` — skip the pre-launch GitHub update check (also respects `GITARA_NO_UPDATE=1`)
-- `--portable` — store `settings.json` and `user_library/` next to the `.exe` instead of `%APPDATA%`
-- `--headless-check` — validate theory API and embedded web/WASM/model assets and exit (`0` = OK)
-- `--version` — print build version, commit SHA, timestamp, and update repository
+#### Opcjonalne flagi linii poleceń (`ApkaGitarowa.exe`)
+- `--no-update` — pomija sprawdzanie aktualizacji na GitHubie (działa też zmienna środowiskowa `GITARA_NO_UPDATE=1`)
+- `--portable` — zapisuje `settings.json` i `user_library/` w folderze obok pliku `.exe` zamiast w `%APPDATA%`
+- `--headless-check` — sprawdza spójność API teorii i wbudowanych zasobów (`0` = OK)
+- `--version` — wyświetla numer wersji, skrót commita i repozytorium aktualizacji
 
-## Repository layout
+#### Opcjonalne budowanie własnego `.exe` bezpośrednio na Windows (bez WSL)
+Jeśli chcesz skompilować plik `dist\ApkaGitarowa.exe` lokalnie na Windows:
+1. Zainstaluj **Visual Studio Build Tools** (pakiet C++), **CMake 3.24+** oraz **Python 3**.
+2. W folderze repozytorium uruchom dwuklikiem lub z wiersza poleceń:
+   ```bat
+   build.bat
+   ```
+   Skrypt zbuduje projekt (`--no-tests` pomija testy, `--clean` czyści `build\`) i umieści gotowy plik w `dist\ApkaGitarowa.exe`. Każdy push na gałąź `main` uruchamia też workflow `.github/workflows/release-windows.yml`, który automatycznie aktualizuje wydanie `latest` na GitHubie.
 
-| Path | Contents |
-|------|----------|
-| `libs/theory` | Music theory (notes, intervals, scales, chords, fretboard, arpeggios), pure C++20 |
-| `libs/score` | Score/tab model, GP5 and MIDI export |
-| `libs/dsp` | Pitch/onset/chord detection, signal conditioning, Karplus-Strong synth |
-| `libs/engine` | Practice engine, metronome, ear trainer, progressions, sessions |
-| `app/` | Application entry point (`Main.cpp`), embedded GUI HTML, and `app/platform/` host/updater |
-| `web/` | JS DSP modules, the hybrid chord namer ported from [dechorder](https://github.com/Airflame/dechorder) (`web/js/dsp/dechorder`), and the vendored PitchPlease WASM engine |
-| `tools/` | Asset packer (`pack_assets.py`), icon generator (`make_icon.py`), release manifest generator (`make_manifest.py`) |
-| `tests/` | C++ unit tests (`test_main.cpp`) and JS DSP/Studio tests |
+---
 
-## Requirements (Building from Source)
+### 2. Uruchomienie dla użytkowników z WSL / Linux (ze źródeł)
 
-- A C++20 compiler: MSVC (Visual Studio 2022 or newer), GCC 13+ or Clang 16+
-- CMake 3.24+ and Python 3 (for standalone embedded asset builds via CMake or `EMBED_ASSETS=1`)
-- Node.js 18+, only to run the JS DSP / Studio tests
+1. **Zainstaluj wymagane narzędzia (Ubuntu / Debian w WSL):**
+   ```sh
+   sudo apt update && sudo apt install -y g++ make cmake python3 nodejs
+   ```
+   *(Kompilator C++20: GCC 13+ lub Clang 16+, CMake 3.24+, Python 3 oraz Node.js 18+ do testów JS.)*
 
-## Building Standalone App with CMake (Windows / Linux)
+2. **Pobierz repozytorium i wejdź do katalogu:**
+   ```sh
+   git clone https://github.com/AlKrul/gitara-apka.git
+   cd gitara-apka
+   ```
 
-```sh
-cmake -B build -DGITARA_BUILD_JUCE_APP=OFF -DGITARA_BUILD_DESKTOP_APP=ON -DGITARA_BUILD_TESTS=ON
-cmake --build build --config Release --parallel
-ctest --test-dir build --output-on-failure -C Release
-```
+3. **Zbuduj i uruchom przez `make`:**
+   - **Tryb deweloperski** (wczytuje `app/ui/DesktopGuiHtml.h` i `web/` na żywo z dysku, ustawienia trzyma w `.apka_gitara_settings.json` i `user_library/`):
+     ```sh
+     make all
+     ./build/GitaraApp
+     ```
+   - **Samodzielna binarka z wbudowanymi zasobami** (`EMBED_ASSETS=1`):
+     ```sh
+     EMBED_ASSETS=1 make build/GitaraApp
+     ./build/GitaraApp --headless-check   # kod wyjścia 0 = OK
+     ./build/GitaraApp
+     ```
+   Możesz też zmienić kompilator, np. `make CXX=clang++`.
 
-This produces `build/Release/ApkaGitarowa.exe` on Windows or `build/ApkaGitarowa` on Linux with all `web/` assets embedded. Every push to `main` automatically runs `.github/workflows/release-windows.yml` to build, test, and update the rolling `latest` GitHub Release.
+4. **Alternatywnie — budowanie przez CMake:**
+   ```sh
+   cmake -B build -DGITARA_BUILD_JUCE_APP=OFF -DGITARA_BUILD_DESKTOP_APP=ON -DGITARA_BUILD_TESTS=ON
+   cmake --build build --config Release --parallel
+   ctest --test-dir build --output-on-failure -C Release
+   ```
+   Powstaje samodzielna binarka `build/ApkaGitarowa` (Linux/WSL) lub `build/Release/ApkaGitarowa.exe` (Windows) z wbudowanym katalogiem `web/`.
 
-## Building with Make (Linux / WSL / macOS)
+5. **Uruchamianie wszystkich testów (C++ oraz JS):**
+   ```sh
+   # Testy jednostkowe C++
+   make test
 
-```sh
-make all                  # builds build/GitaraTests and build/GitaraApp (dev mode)
-EMBED_ASSETS=1 make all   # builds GitaraApp with embedded web/ assets
-make test                 # builds and runs the unit tests
-make clean
-```
+   # Testy JS: dechorder, DSP/PitchPlease, kształcenie słuchu, Studio TAB, Kompozytor i stroik
+   node tests/dechorder_web_test.mjs
+   node tests/dsp_web_test.mjs
+   node tests/ear_web_test.mjs
+   node tests/studio_web_test.mjs
+   node tests/chord_composer_test.mjs
+   node tests/tuner_dsp_test.mjs
+   ```
 
-You can override the compiler with `make CXX=clang++`.
+---
 
-## Running in Development
+## Struktura repozytorium
 
-From the repository root, `./build/GitaraApp` live-reloads `app/ui/DesktopGuiHtml.h` and `web/` directly from disk and stores dev settings in `.apka_gitara_settings.json` and `user_library/`.
-
-To check that the theory API and all web assets (DSP modules, PitchPlease WASM and model) can be loaded without starting the server:
-
-```sh
-./build/GitaraApp --headless-check   # exit code 0 = OK
-```
-
-## Tests
-
-```sh
-# C++ unit tests
-make test
-
-# JS DSP, dechorder, ear trainer, and Studio TAB tests (from the repository root)
-node tests/dechorder_web_test.mjs
-node tests/dsp_web_test.mjs
-node tests/ear_web_test.mjs
-node tests/studio_web_test.mjs
-```
+| Katalog / plik | Zawartość |
+|---|---|
+| `libs/theory` | Teoria muzyki w C++20 (dźwięki, interwały, skale, akordy, gryf, arpeggia) |
+| `libs/score` | Model zapisu nutowego/TAB, kodek JSON oraz eksport GP5 i MIDI |
+| `libs/dsp` | Silnik analizy wysokości dźwięku, detekcja ataku i akordów, synteza Karplus-Strong |
+| `libs/engine` | Silnik ćwiczeń, metronom, kształcenie słuchu, progresje i sesje |
+| `app/` | Punkt wejścia (`Main.cpp`), wbudowany interfejs (`DesktopGuiHtml.h`) i platforma/updater (`app/platform/`) |
+| `web/` | Moduły JS (Kompozytor, Studio TAB, filtr stroika DSP, port dechorder i PitchPlease WASM) |
+| `tools/` | Pakowanie zasobów (`pack_assets.py`), generowanie ikon (`make_icon.py`) i manifestów (`make_manifest.py`) |
+| `tests/` | Testy C++ (`test_main.cpp`) oraz testy modułów JS |
+| `build.bat` | Skrypt budowania samodzielnego `dist\ApkaGitarowa.exe` bezpośrednio na Windows |
