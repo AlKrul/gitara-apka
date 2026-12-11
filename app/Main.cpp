@@ -2336,9 +2336,22 @@ int appMain(int argc, char** argv) {
 
     gitara::platform::cleanupPreviousUpdateArtifacts();
 
+    auto notifyStartupError = [&](const char* asciiMsg, const wchar_t* wideMsg) {
+        std::cerr << asciiMsg << "\n";
+#ifdef _WIN32
+        if (!cfg.noBrowser) {
+            ::MessageBoxW(nullptr, wideMsg, L"Apka Gitarowa — Błąd uruchomienia", MB_OK | MB_ICONERROR);
+        }
+#else
+        (void)wideMsg;
+#endif
+    };
+
     gitara::platform::SocketInit socketInit;
     if (!socketInit.ok()) {
-        std::cerr << "Blad inicjalizacji warstwy sieciowej.\n";
+        notifyStartupError(
+            "Blad inicjalizacji warstwy sieciowej.",
+            L"Nie udało się zainicjalizować warstwy sieciowej Windows (Winsock).");
         return 1;
     }
 
@@ -2380,7 +2393,9 @@ int appMain(int argc, char** argv) {
 
     gitara::platform::SocketHandle serverFd = ::socket(AF_INET, SOCK_STREAM, 0);
     if (serverFd == gitara::platform::kInvalidSocket) {
-        std::cerr << "Blad utworzenia gniazda GUI.\n";
+        notifyStartupError(
+            "Blad utworzenia gniazda GUI.",
+            L"Nie udało się utworzyć lokalnego gniazda sieciowego dla interfejsu aplikacji.");
         return 1;
     }
 
@@ -2401,7 +2416,9 @@ int appMain(int argc, char** argv) {
         }
     }
     if (!bound || ::listen(serverFd, 32) < 0) {
-        std::cerr << "Nie udalo sie uruchomic lokalnego serwera GUI.\n";
+        notifyStartupError(
+            "Nie udalo sie uruchomic lokalnego serwera GUI.",
+            L"Nie udało się uruchomić lokalnego serwera (porty 8765–8784 są zajęte lub zablokowane).");
         gitara::platform::closeSocket(serverFd);
         return 1;
     }
@@ -2420,6 +2437,13 @@ int appMain(int argc, char** argv) {
     gitara::platform::BrowserLaunchResult browserLaunch{};
     if (!cfg.noBrowser) {
         browserLaunch = gitara::platform::launchAppWindow(port, cfg.paths);
+        if (!browserLaunch.launched) {
+            notifyStartupError(
+                "Nie udalo sie otworzyc okna przegladarki.",
+                L"Nie udało się uruchomić okna przeglądarki (Edge / Chrome / domyślna przeglądarka).");
+            gitara::platform::closeSocket(serverFd);
+            return 1;
+        }
     }
 
     const long long startTimeMs = nowSteadyMs();
@@ -2454,13 +2478,13 @@ int appMain(int argc, char** argv) {
             if (browserLaunch.dedicatedProcess && gitara::platform::isBrowserProcessExited(browserLaunch)) {
                 if (browserExitedAtMs == 0) {
                     browserExitedAtMs = nowMs;
-                } else if (nowMs - browserExitedAtMs >= 1500) {
-                    // Jeśli aplikacja przekazała okno do istniejącego procesu Edge i nadal wysyła heartbeat,
-                    // nie zamykamy serwera — przechodzimy na kontrolę przez /api/closing i heartbeat.
-                    if (connected && (nowMs - lastAct) < 2500) {
+                } else if (nowMs - browserExitedAtMs >= 3500) {
+                    // Jeśli Edge przekazał okno do procesu w tle (Startup Boost) albo nadal tworzy
+                    // świeży profil na nowym komputerze, nie zamykamy serwera przedwcześnie.
+                    if (connected && (nowMs - lastAct) < 6000) {
                         gitara::platform::closeBrowserHandle(browserLaunch);
                         browserExitedAtMs = 0;
-                    } else if (connected || (nowMs - startTimeMs) >= 5000) {
+                    } else if (connected || (nowMs - startTimeMs) >= 30000) {
                         gStopRequested.store(true);
                     }
                 }
@@ -2468,7 +2492,9 @@ int appMain(int argc, char** argv) {
 
             if (closingAt > 0 && (nowMs - closingAt) >= 4000) {
                 gStopRequested.store(true);
-            } else if (connected && (nowMs - lastAct) >= 15000) {
+            } else if (connected && (nowMs - lastAct) >= 90000) {
+                // Dłuższy limit (90 s), aby tryb oszczędzania energii / Sleeping Tabs w Edge
+                // nie zamykał serwera w tle po zminimalizowaniu okna aplikacji.
                 gStopRequested.store(true);
             } else if (!connected && (nowMs - startTimeMs) >= 60000) {
                 gStopRequested.store(true);

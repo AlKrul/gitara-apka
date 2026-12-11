@@ -52,7 +52,12 @@ if not defined CMAKE (
 )
 echo [build] CMake: %CMAKE%
 
-where python >nul 2>&1 || where py >nul 2>&1 || (
+set "PY_CMD="
+where python >nul 2>&1 && set "PY_CMD=python"
+if not defined PY_CMD (
+    where py >nul 2>&1 && set "PY_CMD=py -3"
+)
+if not defined PY_CMD (
     echo [build] BLAD: nie znaleziono Pythona 3 ^(wymagany do osadzania zasobow web/^).
     exit /b 1
 )
@@ -97,6 +102,10 @@ echo [build] Smoke test ...
 if errorlevel 1 ( echo [build] BLAD: --version zwrocil blad. & exit /b 1 )
 "dist\ApkaGitarowa.exe" --headless-check --no-update
 if errorlevel 1 ( echo [build] BLAD: --headless-check zwrocil blad. & exit /b 1 )
+if /i "%CONFIG%"=="Release" (
+    %PY_CMD% tools\check_win_deps.py "dist\ApkaGitarowa.exe"
+    if errorlevel 1 ( echo [build] BLAD: ApkaGitarowa.exe wymaga zewnetrznych DLL MSVC! & exit /b 1 )
+)
 
 echo.
 echo [build] Gotowe: %CD%\dist\ApkaGitarowa.exe

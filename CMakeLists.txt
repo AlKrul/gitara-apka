@@ -43,6 +43,9 @@ if(NOT GITARA_BUILD_TIMESTAMP)
 endif()
 
 if(MSVC)
+    # Statyczne linkowanie CRT/STL (/MT w Release, /MTd w Debug), aby ApkaGitarowa.exe
+    # dzialala na czystym Windows bez zainstalowanego Visual C++ Redistributable.
+    set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
     add_compile_options(/utf-8)
 endif()
 if(WIN32)
@@ -280,6 +283,9 @@ elseif(GITARA_BUILD_DESKTOP_APP)
             gdi32
             advapi32
         )
+        if(MINGW)
+            target_link_options(ApkaGitarowa PRIVATE -static -static-libgcc -static-libstdc++)
+        endif()
     endif()
 endif()
 

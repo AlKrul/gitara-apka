@@ -59,6 +59,12 @@ jobs:
           $pCheck = Start-Process -FilePath $smokeExe -ArgumentList "--headless-check","--no-update" -Wait -NoNewWindow -PassThru
           if ($pCheck.ExitCode -ne 0) { throw "--headless-check failed with exit code $($pCheck.ExitCode)" }
 
+      - name: Verify Zero External Runtime DLL Dependencies
+        shell: pwsh
+        run: |
+          python tools/check_win_deps.py "build\Release\ApkaGitarowa.exe"
+          if ($LASTEXITCODE -ne 0) { throw "DLL dependency verification failed" }
+
       - name: Prepare Release Bundle (EXE, Checksums, Manifest)
         shell: pwsh
         run: |
