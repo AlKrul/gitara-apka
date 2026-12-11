@@ -276,6 +276,10 @@ export function createStudioInputController(deps) {
 
   function executeCommand(cmdId, arg = undefined) {
     const ui = deps.getState();
+    if (deps.isListenMode?.(ui) && cmdId !== 'clip:copy') {
+      deps.onToast?.('Tryb Odsłuch — przełącz na ✎ Edycja, aby modyfikować partyturę');
+      return false;
+    }
     const tIdx = ui.activeTrackIdx;
     const mIdx = ui.cursor.measureIdx;
     const bIdx = ui.cursor.beatIdx;
@@ -681,7 +685,7 @@ export function createStudioInputController(deps) {
     }
     ui.cursor.stringIdx = stringIdx;
     deps.onAuditionFret?.(tr, stringIdx, fret);
-    if (ui.fretInputMode === 'edit' || shiftKey) {
+    if ((ui.fretInputMode === 'edit' || shiftKey) && !deps.isListenMode?.(ui)) {
       deps.pushUndo();
       applyActiveDurationIfRest(ui, ui.activeTrackIdx, ui.cursor.measureIdx, ui.cursor.beatIdx);
       setNoteAt(ui.song, ui.activeTrackIdx, ui.cursor.measureIdx, ui.cursor.beatIdx, stringIdx, fret);
@@ -695,6 +699,7 @@ export function createStudioInputController(deps) {
 
   function handleMidiNote(midi) {
     const ui = deps.getState();
+    if (deps.isListenMode?.(ui)) return false;
     const tr = ui.song.tracks[ui.activeTrackIdx];
     if (!tr || tr.instrumentType === 'drums' || tr.isPercussion) return false;
     deps.pushUndo();
@@ -877,13 +882,11 @@ export function createStudioInputController(deps) {
       return true;
     }
     if (key === 'F9') {
-      if (ui.studioPrefs?.uiMode === 'simple') return false;
       e.preventDefault?.();
       deps.onSetLoop?.({ enabled: !ui.loopEnabled, start: ui.loopStart, end: ui.loopEnd });
       return true;
     }
     if (!ctrl && !alt && !shift && key === '[') {
-      if (ui.studioPrefs?.uiMode === 'simple') return false;
       e.preventDefault?.();
       const start = ui.cursor.measureIdx;
       const end = Math.max(start, ui.loopEnd);
@@ -891,11 +894,45 @@ export function createStudioInputController(deps) {
       return true;
     }
     if (!ctrl && !alt && !shift && key === ']') {
-      if (ui.studioPrefs?.uiMode === 'simple') return false;
       e.preventDefault?.();
       const end = ui.cursor.measureIdx;
       const start = Math.min(ui.loopStart, end);
       deps.onSetLoop?.({ enabled: true, start, end });
+      return true;
+    }
+
+    if (deps.isListenMode?.(ui)) {
+      const trListen = ui.song?.tracks?.[ui.activeTrackIdx];
+      const maxMListen = Math.max(0, (trListen?.measures?.length || 1) - 1);
+      if (ctrl && shift && !alt && (key === 'ArrowUp' || key === 'ArrowDown')) {
+        e.preventDefault?.();
+        ui.activeTrackIdx = key === 'ArrowUp'
+          ? Math.max(0, ui.activeTrackIdx - 1)
+          : Math.min((ui.song?.tracks?.length || 1) - 1, ui.activeTrackIdx + 1);
+        deps.onCursorMoved?.();
+        deps.onRender();
+        return true;
+      }
+      if (!alt && !shift && (key === 'ArrowLeft' || key === 'ArrowRight')) {
+        e.preventDefault?.();
+        if (ctrl) {
+          ui.cursor.measureIdx = key === 'ArrowLeft'
+            ? Math.max(0, ui.cursor.measureIdx - 1)
+            : Math.min(maxMListen, ui.cursor.measureIdx + 1);
+          ui.cursor.beatIdx = 0;
+          deps.onSeek?.(ui.cursor.measureIdx, 0);
+          deps.onRender();
+        } else if (key === 'ArrowRight') {
+          moveCursorNext(false);
+        } else {
+          moveCursorPrev();
+        }
+        return true;
+      }
+      if (/^[0-9]$/.test(key) || key === 'Delete' || key === 'Backspace') {
+        e.preventDefault?.();
+        deps.onToast?.('Tryb Odsłuch — przełącz na ✎ Edycja, aby modyfikować partyturę');
+      }
       return true;
     }
 

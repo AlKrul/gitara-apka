@@ -720,8 +720,10 @@ export function createGuitarPitchDetector(options = {}) {
 
   let rawSrcNode = null;
   let tunerHpFilter = null;
+  let tunerNotchFilter = null;
+  let tunerLpFilter = null;
   let tunerAnalyserNode = null;
-  let tunerPcmBuf = new Float32Array(2048);
+  let tunerPcmBuf = new Float32Array(4096);
 
   let condHpFilter = null;
   let condLowShelf = null;
@@ -813,11 +815,11 @@ export function createGuitarPitchDetector(options = {}) {
   return {
     async start(stream, sharedAudioCtx) {
       const disconnectNodes = () => {
-        const nodes = [rawSrcNode, tunerHpFilter, tunerAnalyserNode, condHpFilter, condLowShelf, condHighShelf, condLeveler, condAnalyserNode, condDestNode];
+        const nodes = [rawSrcNode, tunerHpFilter, tunerNotchFilter, tunerLpFilter, tunerAnalyserNode, condHpFilter, condLowShelf, condHighShelf, condLeveler, condAnalyserNode, condDestNode];
         for (const n of nodes) {
           try { if (n && typeof n.disconnect === 'function') n.disconnect(); } catch {}
         }
-        rawSrcNode = tunerHpFilter = tunerAnalyserNode = null;
+        rawSrcNode = tunerHpFilter = tunerNotchFilter = tunerLpFilter = tunerAnalyserNode = null;
         condHpFilter = condLowShelf = condHighShelf = condLeveler = condAnalyserNode = condDestNode = null;
       };
       disconnectNodes();
@@ -834,20 +836,34 @@ export function createGuitarPitchDetector(options = {}) {
         try {
           analyserSampleRate = sharedAudioCtx.sampleRate || 48000;
           const fftSize = analyserSampleRate > 54000 ? 4096 : 2048;
+          const tunerFftSize = analyserSampleRate > 54000 ? 8192 : 4096;
 
           rawSrcNode = sharedAudioCtx.createMediaStreamSource(stream);
 
-          // 1. Surowa gałąź pod Stroik (Tuner MPM)
+          // 1. Kondycjonowana gałąź pod Stroik (HPF 35 Hz -> Notch 50 Hz -> LPF 1400 Hz -> 4096 próbek)
           tunerHpFilter = sharedAudioCtx.createBiquadFilter();
           tunerHpFilter.type = 'highpass';
-          tunerHpFilter.frequency.value = 55;
+          tunerHpFilter.frequency.value = 35;
           tunerHpFilter.Q.value = 0.707;
+
+          tunerNotchFilter = sharedAudioCtx.createBiquadFilter();
+          tunerNotchFilter.type = 'notch';
+          tunerNotchFilter.frequency.value = 50;
+          tunerNotchFilter.Q.value = 8.0;
+
+          tunerLpFilter = sharedAudioCtx.createBiquadFilter();
+          tunerLpFilter.type = 'lowpass';
+          tunerLpFilter.frequency.value = 1400;
+          tunerLpFilter.Q.value = 0.707;
+
           tunerAnalyserNode = sharedAudioCtx.createAnalyser();
-          tunerAnalyserNode.fftSize = fftSize;
+          tunerAnalyserNode.fftSize = tunerFftSize;
           tunerAnalyserNode.smoothingTimeConstant = 0;
-          tunerPcmBuf = new Float32Array(fftSize);
+          tunerPcmBuf = new Float32Array(tunerFftSize);
           rawSrcNode.connect(tunerHpFilter);
-          tunerHpFilter.connect(tunerAnalyserNode);
+          tunerHpFilter.connect(tunerNotchFilter);
+          tunerNotchFilter.connect(tunerLpFilter);
+          tunerLpFilter.connect(tunerAnalyserNode);
 
           // 2. Gałąź kondycjonowania pod wzmacniacz / mikrofon (wyrównanie cienkich strun G3/B2/E1)
           condHpFilter = sharedAudioCtx.createBiquadFilter();
@@ -911,11 +927,11 @@ export function createGuitarPitchDetector(options = {}) {
       lastMaxGuitarProb = 0;
       lastMaxLowProb = 0;
       lastMaxHighProb = 0;
-      const nodes = [rawSrcNode, tunerHpFilter, tunerAnalyserNode, condHpFilter, condLowShelf, condHighShelf, condLeveler, condAnalyserNode, condDestNode];
+      const nodes = [rawSrcNode, tunerHpFilter, tunerNotchFilter, tunerLpFilter, tunerAnalyserNode, condHpFilter, condLowShelf, condHighShelf, condLeveler, condAnalyserNode, condDestNode];
       for (const n of nodes) {
         try { if (n && typeof n.disconnect === 'function') n.disconnect(); } catch {}
       }
-      rawSrcNode = tunerHpFilter = tunerAnalyserNode = null;
+      rawSrcNode = tunerHpFilter = tunerNotchFilter = tunerLpFilter = tunerAnalyserNode = null;
       condHpFilter = condLowShelf = condHighShelf = condLeveler = condAnalyserNode = condDestNode = null;
     },
 
@@ -949,6 +965,19 @@ export function createGuitarPitchDetector(options = {}) {
       if (!tunerAnalyserNode) return null;
       tunerAnalyserNode.getFloatTimeDomainData(tunerPcmBuf);
       return tunerPcmBuf;
+    },
+
+    getTunerRms(refresh = false) {
+      if (!tunerAnalyserNode || !tunerPcmBuf) return 0;
+      if (refresh) tunerAnalyserNode.getFloatTimeDomainData(tunerPcmBuf);
+      const winLen = Math.min(1024, tunerPcmBuf.length);
+      const start = tunerPcmBuf.length - winLen;
+      let sum = 0;
+      for (let i = start; i < tunerPcmBuf.length; i++) {
+        const v = tunerPcmBuf[i];
+        sum += v * v;
+      }
+      return Math.sqrt(sum / winLen);
     },
 
     getAnalyserSampleRate() {

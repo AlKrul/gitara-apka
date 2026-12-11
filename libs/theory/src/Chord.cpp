@@ -53,6 +53,7 @@ const std::vector<ChordDefinition>& allChordDefinitions() {
         {"sus2",   "sus2",  "Zawieszony sus2",     "Trójdźwięki", {P1, M2, P5}, {}},
         {"sus4",   "sus4",  "Zawieszony sus4",     "Trójdźwięki", {P1, P4, P5}, {}},
         {"5",      "5",     "Power chord (kwinta)","Dwudźwięki",  {P1, P5},     {}},
+        {"5b5",    "5(b5)", "Power chord ♭5 (tryton)", "Dwudźwięki", {P1, d5}, {}},
 
         // Septymowe
         {"7",      "7",     "Dominantowy septymowy", "Septymowe", {P1, M3, P5, m7}, {2}},
@@ -62,6 +63,8 @@ const std::vector<ChordDefinition>& allChordDefinitions() {
         {"m7b5",   "m7♭5",  "Półzmniejszony",        "Septymowe", {P1, m3, d5, m7}, {}},
         {"dim7",   "dim7",  "Zmniejszony septymowy", "Septymowe", {P1, m3, d5, d7}, {}},
         {"7sus4",  "7sus4", "Dominantowy sus4",      "Septymowe", {P1, P4, P5, m7}, {2}},
+        {"7no3",   "7(no3)","Septymowy bez tercji (1-5-♭7)","Septymowe",{P1, P5, m7}, {}},
+        {"maj7no3","maj7(no3)","Wielki septymowy bez tercji (1-5-7)","Septymowe",{P1, P5, M7}, {}},
         {"aug7",   "aug7",  "Zwiększony septymowy",  "Septymowe", {P1, M3, A5, m7}, {}},
         {"augMaj7","maj7♯5","Zwiększony z wielką septymą","Septymowe",{P1, M3, A5, M7},{}},
 
@@ -104,9 +107,10 @@ bool chordMatchesGroup(const ChordDefinition& def, std::string_view group) noexc
     if (group.empty() || group == "all") return true;
     if (group == "basic") {
         return def.id == "major" || def.id == "minor" || def.id == "7" ||
-               def.id == "maj7"  || def.id == "m7"    || def.id == "sus2" ||
-               def.id == "sus4"  || def.id == "5"     || def.id == "dim" ||
-               def.id == "add9";
+               def.id == "maj7"  || def.id == "m7"    || def.id == "7no3" ||
+               def.id == "maj7no3" ||
+               def.id == "sus2"  || def.id == "sus4"  || def.id == "5" ||
+               def.id == "5b5"   || def.id == "dim"   || def.id == "add9";
     }
     if (group == "triad")    return def.category == "Trójdźwięki";
     if (group == "seventh")  return def.category == "Septymowe";

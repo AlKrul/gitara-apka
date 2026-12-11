@@ -200,6 +200,11 @@
   max-height: 500px;
 }
 
+.studio-tab-scroll.listen-mode {
+  max-height: calc(100vh - 255px);
+  min-height: 440px;
+}
+
 .studio-tab-scroll svg {
   display: block;
   max-width: 100%;
@@ -515,7 +520,7 @@
 
 .studio-insp-tabs {
   display: grid;
-  grid-template-columns: 1fr 1fr auto;
+  grid-template-columns: 1fr 1fr auto auto;
   gap: 4px;
   background: var(--bg-card);
   border: 1px solid var(--border);
@@ -859,7 +864,7 @@
 .studio-mic-bar {
   margin-top: 6px;
   padding: 6px 9px;
-  border-radius: var(--radius);
+  border-radius: 8px;
   border: 1px solid var(--border);
   background: var(--bg-panel);
   display: flex;
@@ -902,7 +907,7 @@
 .studio-pos-bar {
   margin-top: 6px;
   padding: 6px 9px;
-  border-radius: var(--radius);
+  border-radius: 8px;
   border: 1px solid rgba(245, 158, 11, 0.38);
   background: rgba(245, 158, 11, 0.08);
   display: flex;
@@ -1370,7 +1375,7 @@
   border: 1px solid var(--border);
   border-radius: 7px;
   overflow: hidden;
-  background: var(--bg-dark);
+  background: var(--bg-main);
 }
 
 .studio-uimode-switch button {
@@ -1386,6 +1391,39 @@
 .studio-uimode-switch button.active {
   background: var(--accent);
   color: #111;
+}
+
+.studio-dual-mode-switch {
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid rgba(74, 222, 128, 0.45);
+  border-radius: 8px;
+  overflow: hidden;
+  background: var(--bg-main);
+}
+
+.studio-dual-mode-switch button {
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 11px;
+  font-weight: 800;
+  padding: 4px 10px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  transition: 0.14s;
+}
+
+.studio-dual-mode-switch button.active.is-listen {
+  background: #22c55e;
+  color: #05140b;
+}
+
+.studio-dual-mode-switch button.active.is-edit {
+  background: var(--accent);
+  color: #14100d;
 }
 
 .studio-btn.sm.danger {
@@ -1416,7 +1454,7 @@
   padding: 2px 6px;
   border-radius: 7px;
   border: 1px solid var(--border);
-  background: var(--bg-dark);
+  background: var(--bg-main);
   font-size: 11px;
   color: var(--text-muted);
 }
@@ -2257,4 +2295,302 @@
 .studio-shortcuts-row span {
   color: var(--text-muted);
   line-height: 1.25;
+}
+
+/* Word / MuseScore Start Hub + Pulpit wizualny */
+.studio-hub-templates {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+
+.studio-hub-tpl-lead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.studio-hub-tpl-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+  gap: 8px;
+}
+
+.studio-hub-tpl-card {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 11px;
+  background: var(--bg-panel);
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  color: var(--text);
+  cursor: pointer;
+  text-align: left;
+  transition: transform 0.12s ease, border-color 0.14s ease, box-shadow 0.14s ease;
+}
+
+.studio-hub-tpl-card:hover {
+  border-color: var(--accent);
+  transform: translateY(-1px);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.25);
+}
+
+.studio-hub-tpl-card.primary-tpl {
+  border-color: rgba(243, 146, 55, 0.45);
+  background: linear-gradient(135deg, rgba(243, 146, 55, 0.14) 0%, var(--bg-panel) 100%);
+}
+
+.studio-hub-tpl-ico {
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--accent);
+  flex-shrink: 0;
+}
+
+.studio-hub-tpl-meta {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.studio-hub-tpl-meta strong {
+  font-size: 12.5px;
+  line-height: 1.2;
+}
+
+.studio-hub-tpl-meta small {
+  font-size: 10.5px;
+  color: var(--text-muted);
+}
+
+.studio-lib-breadcrumbs {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.studio-crumb-sep {
+  color: var(--text-muted);
+  font-weight: 700;
+}
+
+.studio-crumb-cur {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12.5px;
+  font-weight: 800;
+  color: var(--accent);
+  padding: 3px 9px;
+  border-radius: 7px;
+  background: rgba(243, 146, 55, 0.12);
+  border: 1px solid rgba(243, 146, 55, 0.32);
+}
+
+.studio-lib-folder-pill.is-demo-folder {
+  border-color: rgba(243, 146, 55, 0.45);
+  background: rgba(243, 146, 55, 0.08);
+}
+
+.studio-lib-src-badge.demo {
+  color: var(--accent);
+  border-color: rgba(243, 146, 55, 0.4);
+  background: rgba(243, 146, 55, 0.12);
+}
+
+.studio-desktop-canvas {
+  position: relative;
+  min-height: 430px;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background-color: var(--bg-main);
+  background-image: radial-gradient(rgba(255, 255, 255, 0.07) 1px, transparent 1px);
+  background-size: 20px 20px;
+  overflow: auto;
+  box-shadow: inset 0 2px 12px rgba(0, 0, 0, 0.35);
+}
+
+.studio-desk-tile {
+  position: absolute;
+  width: 208px;
+  min-height: 126px;
+  padding: 11px 11px 10px;
+  border-radius: 11px;
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.34);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  cursor: grab;
+  user-select: none;
+  transition: box-shadow 0.14s ease, border-color 0.14s ease, transform 0.1s ease;
+}
+
+.studio-desk-tile:hover {
+  border-color: var(--accent);
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.45);
+}
+
+.studio-desk-tile.active-song {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent), 0 8px 22px rgba(243, 146, 55, 0.18);
+}
+
+.studio-desk-tile.is-dragging {
+  cursor: grabbing;
+  z-index: 40;
+  opacity: 0.94;
+  transform: scale(1.03);
+  border-color: var(--accent);
+  box-shadow: 0 16px 32px rgba(0, 0, 0, 0.58);
+}
+
+.studio-desk-tile.drag-over {
+  border-color: #4ade80;
+  box-shadow: 0 0 0 2px #4ade80, 0 8px 22px rgba(74, 222, 128, 0.24);
+  background: rgba(74, 222, 128, 0.09);
+}
+
+.studio-desk-tile.is-folder {
+  padding-top: 14px;
+  border-top-left-radius: 4px;
+}
+
+.studio-desk-folder-tab {
+  position: absolute;
+  top: -7px;
+  left: -1px;
+  width: 72px;
+  height: 8px;
+  border-radius: 6px 6px 0 0;
+  background: var(--border);
+  border: 1px solid var(--border);
+  border-bottom: none;
+}
+
+.studio-desk-tile.is-folder.is-demo .studio-desk-folder-tab,
+.studio-desk-tile.is-folder:hover .studio-desk-folder-tab {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+.studio-desk-tile.is-up {
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  border-style: dashed;
+  cursor: pointer;
+}
+
+.studio-desk-tile-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.studio-desk-tile-icon {
+  color: var(--accent);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 16px;
+  flex-shrink: 0;
+}
+
+.studio-desk-tile-title {
+  flex: 1;
+  min-width: 0;
+  font-size: 12.5px;
+  font-weight: 800;
+  color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.studio-desk-count {
+  font-size: 10.5px;
+  font-weight: 800;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: rgba(243, 146, 55, 0.14);
+  color: var(--accent);
+}
+
+.studio-desk-preview-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-height: 36px;
+}
+
+.studio-desk-mini-item {
+  font-size: 10.5px;
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.studio-desk-mini-item::before {
+  content: '♪ ';
+  color: var(--accent);
+}
+
+.studio-desk-mini-item.muted::before {
+  content: '';
+}
+
+.studio-desk-tile-sub {
+  font-size: 10.5px;
+  color: var(--text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.studio-desk-tile-actions {
+  margin-top: auto;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+/* Minimal Studio (Nowy UI — Beta) — Studio spójność minimalistyczna */
+:root[data-ui-style="luthier"] .studio-zone-a,
+:root[data-ui-style="luthier"] .studio-zone-d,
+:root[data-ui-style="luthier"] .studio-lib-panel {
+  border-radius: 10px;
+  border-color: var(--border);
+  box-shadow: none;
+}
+
+:root[data-ui-style="luthier"] .studio-btn {
+  border-radius: 999px;
+}
+
+:root[data-ui-style="luthier"] .studio-btn.primary {
+  box-shadow: none;
+  background: var(--accent);
+  color: #04131c;
+}
+
+:root[data-ui-style="luthier"] .studio-desktop-canvas {
+  background-color: var(--bg-main);
+  background-image: radial-gradient(rgba(148, 163, 184, 0.11) 1px, transparent 1px);
 }

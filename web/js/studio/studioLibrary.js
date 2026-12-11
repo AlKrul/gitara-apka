@@ -7,6 +7,7 @@
 import {
   MAX_STUDIO_TRACKS,
   buildMeasuresFromSteps,
+  createDemoSong,
   createEmptyMeasure,
   createEmptySong,
   createTrackPreset,
@@ -16,6 +17,31 @@ import {
 import { createEmptyDrumGrid } from './studioDrumBlocks.js';
 import { escapeHtml } from './studioRenderer.js';
 import { uiIcon } from '../uiIcons.js';
+
+export const BUILTIN_DEMO_FOLDER = 'Demo';
+
+export function buildBuiltinDemoLibraryItems() {
+  return [
+    {
+      id: 'demo:rock_riff_em',
+      demoKey: 'rock_riff_em',
+      isBuiltinDemo: true,
+      folder: BUILTIN_DEMO_FOLDER,
+      source: 'demo',
+      name: 'Neon Riff (Em)',
+      song: createDemoSong('rock_riff_em')
+    },
+    {
+      id: 'demo:blues_shuffle_a',
+      demoKey: 'blues_shuffle_a',
+      isBuiltinDemo: true,
+      folder: BUILTIN_DEMO_FOLDER,
+      source: 'demo',
+      name: 'Blues Shuffle (A)',
+      song: createDemoSong('blues_shuffle_a')
+    }
+  ];
+}
 
 export function normalizeFolderName(raw) {
   return String(raw || '')
@@ -513,7 +539,8 @@ export function parseMidiToStudioSong(arrayBuffer, fallbackTitle = 'Import MIDI'
 }
 
 /**
- * Renderuje panel Biblioteki Studia TAB z importem wielu plików oraz katalogowaniem Drag & Drop.
+ * Renderuje Start Hub / Pulpit Studia TAB (szablony jak Word/MuseScore, pulpit z przesuwanymi ikonami i folderami,
+ * wbudowany folder „Demo” z 2 melodiami oraz widok klasycznej siatki).
  */
 export function renderStudioLibraryPanelHtml({
   projects = [],
@@ -523,14 +550,26 @@ export function renderStudioLibraryPanelHtml({
   activeProjectId = null,
   activeDemoId = 'rock_riff_em',
   renamingFolder = null,
-  fullPage = false
+  fullPage = false,
+  viewMode = 'grid',
+  desktopPositions = {},
+  activeSongTitle = '',
+  hasOpenSong = false,
+  includeBuiltinDemos = true
 } = {}) {
-  const list = Array.isArray(projects) ? projects : [];
-  const folders = collectLibraryFolders(list, customFolders);
+  const userList = Array.isArray(projects) ? projects : [];
+  const demoItems = includeBuiltinDemos ? buildBuiltinDemoLibraryItems() : [];
+  const allItems = includeBuiltinDemos ? [...userList, ...demoItems] : userList;
+
+  const userFolders = collectLibraryFolders(userList, customFolders).filter(
+    f => f.toLowerCase() !== BUILTIN_DEMO_FOLDER.toLowerCase()
+  );
+  const folders = includeBuiltinDemos ? [BUILTIN_DEMO_FOLDER, ...userFolders] : userFolders;
+
   const counts = new Map();
   let uncatCount = 0;
   for (const f of folders) counts.set(f.toLowerCase(), 0);
-  for (const pr of list) {
+  for (const pr of allItems) {
     const f = normalizeFolderName(pr?.folder);
     if (!f) uncatCount++;
     else counts.set(f.toLowerCase(), (counts.get(f.toLowerCase()) || 0) + 1);
@@ -541,12 +580,13 @@ export function renderStudioLibraryPanelHtml({
     ? activeFolder
     : '__all__';
 
-  const visible = filterStudioLibraryProjects(list, { folder: effFolder, query });
+  const visible = filterStudioLibraryProjects(allItems, { folder: effFolder, query });
 
   const folderPillsHtml = folders.map(fName => {
+    const isDemoFolder = (fName.toLowerCase() === BUILTIN_DEMO_FOLDER.toLowerCase());
     const isAct = effFolder !== '__all__' && effFolder !== '__uncat__' &&
       normalizeFolderName(effFolder).toLowerCase() === fName.toLowerCase();
-    const isRenaming = renamingFolder && normalizeFolderName(renamingFolder).toLowerCase() === fName.toLowerCase();
+    const isRenaming = !isDemoFolder && renamingFolder && normalizeFolderName(renamingFolder).toLowerCase() === fName.toLowerCase();
     const cnt = counts.get(fName.toLowerCase()) || 0;
     if (isRenaming) {
       return `<div class="studio-lib-folder-pill editing ${isAct ? 'active' : ''}" data-lib-drop-kind="folder" data-folder="${escapeHtml(fName)}">
@@ -557,94 +597,251 @@ export function renderStudioLibraryPanelHtml({
         <button type="button" class="studio-lib-mini-btn" data-action="lib-rename-folder-cancel" title="Anuluj">✕</button>
       </div>`;
     }
-    return `<div class="studio-lib-folder-pill ${isAct ? 'active' : ''}" data-lib-drop-kind="folder" data-folder="${escapeHtml(fName)}"
-                 title="Kliknij, aby filtrować. Przeciągnij tu utwór z dołu, aby przypisać go do tego katalogu.">
+    return `<div class="studio-lib-folder-pill ${isAct ? 'active' : ''} ${isDemoFolder ? 'is-demo-folder' : ''}" data-lib-drop-kind="folder" data-folder="${escapeHtml(fName)}"
+                 title="${isDemoFolder ? 'Wbudowany folder z przykładowymi melodiami' : 'Kliknij, aby otworzyć. Przeciągnij tu utwór, aby przenieść.'}">
       <button type="button" class="studio-lib-folder-select" data-action="lib-select-folder" data-folder="${escapeHtml(fName)}">
         ${uiIcon('folder')} <span>${escapeHtml(fName)}</span> <small>(${cnt})</small>
       </button>
-      <button type="button" class="studio-lib-mini-btn" data-action="lib-rename-folder-start" data-folder="${escapeHtml(fName)}" title="Zmień nazwę katalogu">${uiIcon('edit')}</button>
-      <button type="button" class="studio-lib-mini-btn danger" data-action="lib-delete-folder" data-folder="${escapeHtml(fName)}" title="Usuń katalog (utwory trafią do „Bez katalogu”)">✕</button>
+      ${isDemoFolder ? '' : `
+        <button type="button" class="studio-lib-mini-btn" data-action="lib-rename-folder-start" data-folder="${escapeHtml(fName)}" title="Zmień nazwę katalogu">${uiIcon('edit')}</button>
+        <button type="button" class="studio-lib-mini-btn danger" data-action="lib-delete-folder" data-folder="${escapeHtml(fName)}" title="Usuń katalog (utwory trafią do „Bez katalogu”)">✕</button>
+      `}
     </div>`;
   }).join('');
 
-  const cardsHtml = visible.length > 0
-    ? visible.map(pr => {
-        const title = pr.name || pr.title || pr.song?.title || 'Projekt Studio TAB';
-        const artist = pr.song?.artist || 'Apka Gitarowa';
-        const bpm = pr.song?.tempoBpm || 120;
-        const trackCnt = Array.isArray(pr.song?.tracks) ? pr.song.tracks.length : 1;
-        const barCnt = pr.song ? getMasterMeasureCount(pr.song) : 0;
-        const folderName = normalizeFolderName(pr.folder);
-        const isCurrent = activeProjectId === pr.id;
-        const srcBadge = pr.source === 'imported' ? 'Import' : 'Zapis';
-        return `<div class="studio-lib-card ${isCurrent ? 'active-song' : ''}" draggable="true"
-                     data-lib-project-id="${escapeHtml(pr.id)}" data-lib-drop-kind="project"
-                     title="Przeciągnij na katalog powyżej, na wspólne pole „+ Nowy katalog” lub na inny utwór, aby połączyć je w katalog">
-          <div class="studio-lib-card-top">
-            <span class="studio-lib-grip" aria-hidden="true">⋮⋮</span>
-            <strong class="studio-lib-card-title">${escapeHtml(title)}</strong>
-            <span class="studio-lib-src-badge">${srcBadge}</span>
+  const renderGridCard = (pr) => {
+    const isDemo = Boolean(pr.isBuiltinDemo);
+    const title = pr.name || pr.title || pr.song?.title || 'Projekt Studio TAB';
+    const artist = pr.song?.artist || (isDemo ? 'Przykład wbudowany' : 'Apka Gitarowa');
+    const bpm = pr.song?.tempoBpm || 120;
+    const trackCnt = Array.isArray(pr.song?.tracks) ? pr.song.tracks.length : 1;
+    const barCnt = pr.song ? getMasterMeasureCount(pr.song) : 0;
+    const folderName = normalizeFolderName(pr.folder);
+    const isCurrent = isDemo ? (!activeProjectId && activeDemoId === pr.demoKey) : (activeProjectId === pr.id);
+    const srcBadge = isDemo ? 'Demo' : (pr.source === 'imported' ? 'Import' : 'Zapis');
+    return `<div class="studio-lib-card ${isCurrent ? 'active-song' : ''} ${isDemo ? 'is-demo' : ''}" ${isDemo ? '' : 'draggable="true"'}
+                 ${isDemo ? `data-lib-demo-key="${escapeHtml(pr.demoKey)}"` : `data-lib-project-id="${escapeHtml(pr.id)}" data-lib-drop-kind="project"`}
+                 title="${isDemo ? 'Przykładowa melodia w folderze Demo' : 'Przeciągnij na folder powyżej albo na inny utwór, aby skatalogować'}">
+      <div class="studio-lib-card-top">
+        <span class="studio-lib-grip" aria-hidden="true">${isDemo ? '★' : '⋮⋮'}</span>
+        <strong class="studio-lib-card-title">${escapeHtml(title)}</strong>
+        <span class="studio-lib-src-badge ${isDemo ? 'demo' : ''}">${srcBadge}</span>
+      </div>
+      <div class="studio-lib-card-meta">
+        <span>${escapeHtml(artist)}</span>
+        <span>· ${bpm} BPM · ${trackCnt} ś. · ${barCnt} t.</span>
+      </div>
+      <div class="studio-lib-card-bottom">
+        <span class="studio-lib-folder-tag ${folderName ? '' : 'muted'}">
+          ${uiIcon('folder')} ${escapeHtml(folderName || 'Bez katalogu')}
+        </span>
+        <div class="studio-lib-card-btns">
+          ${isDemo ? `
+            <button type="button" class="studio-btn sm ${isCurrent ? 'primary' : ''}" data-action="lib-open-demo" data-demo="${escapeHtml(pr.demoKey)}">Otwórz</button>
+            <button type="button" class="studio-btn sm" data-action="lib-clone-demo" data-demo="${escapeHtml(pr.demoKey)}" title="Zapisz własną kopię w bibliotece">+ Kopia</button>
+          ` : `
+            <button type="button" class="studio-btn sm ${isCurrent ? 'primary' : ''}" data-action="lib-open-project" data-id="${escapeHtml(pr.id)}">Otwórz</button>
+            <button type="button" class="studio-btn sm" data-action="lib-export-project" data-id="${escapeHtml(pr.id)}" title="Eksportuj do pliku JSON">${uiIcon('upload')}</button>
+            <button type="button" class="studio-btn sm danger" data-action="lib-delete-project" data-id="${escapeHtml(pr.id)}" title="Usuń z biblioteki">${uiIcon('trash')}</button>
+          `}
+        </div>
+      </div>
+    </div>`;
+  };
+
+  const renderDesktopCanvasHtml = () => {
+    const posMap = (desktopPositions && typeof desktopPositions === 'object') ? desktopPositions : {};
+    const tiles = [];
+
+    if (effFolder === '__all__') {
+      folders.forEach(fName => {
+        const inFolder = allItems.filter(p => normalizeFolderName(p?.folder).toLowerCase() === fName.toLowerCase());
+        tiles.push({
+          key: `folder:${fName.toLowerCase()}`,
+          kind: 'folder',
+          folderName: fName,
+          isDemoFolder: fName.toLowerCase() === BUILTIN_DEMO_FOLDER.toLowerCase(),
+          count: inFolder.length,
+          previewNames: inFolder.slice(0, 3).map(p => p.name || p.title || p.song?.title || 'Utwór')
+        });
+      });
+      userList
+        .filter(p => !normalizeFolderName(p?.folder))
+        .forEach(pr => tiles.push({ key: `proj:${pr.id}`, kind: 'project', project: pr }));
+    } else {
+      tiles.push({ key: '__up__', kind: 'up', targetFolder: effFolder });
+      visible.forEach(pr => tiles.push({
+        key: pr.isBuiltinDemo ? `demo:${pr.demoKey}` : `proj:${pr.id}`,
+        kind: pr.isBuiltinDemo ? 'demo' : 'project',
+        project: pr
+      }));
+    }
+
+    const colW = 224;
+    const rowH = 152;
+    const cols = 4;
+    let maxBottom = 420;
+
+    const tileHtmlList = tiles.map((tile, idx) => {
+      const savedPos = tile.kind === 'up' ? null : posMap[tile.key];
+      const defX = 18 + (idx % cols) * colW;
+      const defY = 18 + Math.floor(idx / cols) * rowH;
+      const x = Number.isFinite(savedPos?.x) ? Math.max(8, savedPos.x) : defX;
+      const y = Number.isFinite(savedPos?.y) ? Math.max(8, savedPos.y) : defY;
+      maxBottom = Math.max(maxBottom, y + 150);
+
+      if (tile.kind === 'up') {
+        return `<div class="studio-desk-tile is-up" style="left:${x}px;top:${y}px;"
+                     data-action="lib-select-folder" data-folder="__all__"
+                     data-lib-drop-kind="uncat" data-folder-drop="__uncat__"
+                     title="Kliknij, aby wrócić na Pulpit. Upuść tu utwór, aby wypiąć go z folderu.">
+          <div class="studio-desk-tile-icon">↖</div>
+          <div class="studio-desk-tile-title">Wróć na Pulpit</div>
+          <div class="studio-desk-tile-sub">Katalog nadrzędny</div>
+        </div>`;
+      }
+
+      if (tile.kind === 'folder') {
+        const preview = tile.previewNames.length > 0
+          ? tile.previewNames.map(nm => `<span class="studio-desk-mini-item">${escapeHtml(nm)}</span>`).join('')
+          : `<span class="studio-desk-mini-item muted">Pusty folder</span>`;
+        return `<div class="studio-desk-tile is-folder ${tile.isDemoFolder ? 'is-demo' : ''}"
+                     style="left:${x}px;top:${y}px;"
+                     data-desktop-key="${escapeHtml(tile.key)}"
+                     data-desktop-kind="folder"
+                     data-lib-drop-kind="folder"
+                     data-folder="${escapeHtml(tile.folderName)}"
+                     title="Kliknij dwukrotnie, aby otworzyć folder. Przeciągnij, aby przestawić na pulpicie lub upuść utwór do środka.">
+          <div class="studio-desk-folder-tab"></div>
+          <div class="studio-desk-tile-head">
+            <span class="studio-desk-tile-icon">${uiIcon('folder')}</span>
+            <strong class="studio-desk-tile-title">${escapeHtml(tile.folderName)}</strong>
+            <span class="studio-desk-count">${tile.count}</span>
           </div>
-          <div class="studio-lib-card-meta">
-            <span>${escapeHtml(artist)}</span>
-            <span>· ${bpm} BPM · ${trackCnt} ś. · ${barCnt} t.</span>
-          </div>
-          <div class="studio-lib-card-bottom">
-            <span class="studio-lib-folder-tag ${folderName ? '' : 'muted'}">
-              ${uiIcon('folder')} ${escapeHtml(folderName || 'Bez katalogu')}
-            </span>
-            <div class="studio-lib-card-btns">
-              <button type="button" class="studio-btn sm ${isCurrent ? 'primary' : ''}" data-action="lib-open-project" data-id="${escapeHtml(pr.id)}">Otwórz</button>
-              <button type="button" class="studio-btn sm" data-action="lib-export-project" data-id="${escapeHtml(pr.id)}" title="Eksportuj do pliku JSON">${uiIcon('upload')}</button>
-              <button type="button" class="studio-btn sm danger" data-action="lib-delete-project" data-id="${escapeHtml(pr.id)}" title="Usuń z biblioteki">${uiIcon('trash')}</button>
-            </div>
+          <div class="studio-desk-preview-list">${preview}</div>
+          <div class="studio-desk-tile-actions">
+            <button type="button" class="studio-btn sm" data-action="lib-select-folder" data-folder="${escapeHtml(tile.folderName)}">Otwórz folder</button>
           </div>
         </div>`;
-      }).join('')
+      }
+
+      const pr = tile.project;
+      const isDemo = tile.kind === 'demo';
+      const title = pr.name || pr.title || pr.song?.title || 'Projekt Studio TAB';
+      const artist = pr.song?.artist || (isDemo ? 'Przykład wbudowany' : 'Apka Gitarowa');
+      const bpm = pr.song?.tempoBpm || 120;
+      const barCnt = pr.song ? getMasterMeasureCount(pr.song) : 0;
+      const isCurrent = isDemo ? (!activeProjectId && activeDemoId === pr.demoKey) : (activeProjectId === pr.id);
+
+      return `<div class="studio-desk-tile ${isDemo ? 'is-demo' : 'is-project'} ${isCurrent ? 'active-song' : ''}"
+                   style="left:${x}px;top:${y}px;"
+                   data-desktop-key="${escapeHtml(tile.key)}"
+                   data-desktop-kind="${isDemo ? 'demo' : 'project'}"
+                   ${isDemo ? `data-demo-key="${escapeHtml(pr.demoKey)}"` : `data-lib-project-id="${escapeHtml(pr.id)}" data-lib-drop-kind="project"`}
+                   title="Przeciągnij, aby ułożyć na pulpicie · Kliknij dwukrotnie lub „Otwórz”, aby wczytać">
+        <div class="studio-desk-tile-head">
+          <span class="studio-desk-tile-icon">${uiIcon('score')}</span>
+          <strong class="studio-desk-tile-title">${escapeHtml(title)}</strong>
+          <span class="studio-lib-src-badge ${isDemo ? 'demo' : ''}">${isDemo ? 'Demo' : 'TAB'}</span>
+        </div>
+        <div class="studio-desk-tile-sub">${escapeHtml(artist)} · ${bpm} BPM · ${barCnt} t.</div>
+        <div class="studio-desk-tile-actions">
+          ${isDemo ? `
+            <button type="button" class="studio-btn sm ${isCurrent ? 'primary' : ''}" data-action="lib-open-demo" data-demo="${escapeHtml(pr.demoKey)}">Otwórz</button>
+            <button type="button" class="studio-btn sm" data-action="lib-clone-demo" data-demo="${escapeHtml(pr.demoKey)}" title="Zapisz kopię w moich projektach">+ Kopia</button>
+          ` : `
+            <button type="button" class="studio-btn sm ${isCurrent ? 'primary' : ''}" data-action="lib-open-project" data-id="${escapeHtml(pr.id)}">Otwórz</button>
+            <button type="button" class="studio-btn sm" data-action="lib-export-project" data-id="${escapeHtml(pr.id)}" title="Eksportuj">${uiIcon('upload')}</button>
+            <button type="button" class="studio-btn sm danger" data-action="lib-delete-project" data-id="${escapeHtml(pr.id)}" title="Usuń">${uiIcon('trash')}</button>
+          `}
+        </div>
+      </div>`;
+    }).join('');
+
+    return `<div id="studioDesktopCanvas" class="studio-desktop-canvas" style="min-height:${maxBottom}px;">
+      ${tileHtmlList}
+    </div>`;
+  };
+
+  const showDesktopMode = (viewMode === 'desktop' && !String(query || '').trim());
+  const cardsHtml = visible.length > 0
+    ? visible.map(renderGridCard).join('')
     : `<div class="studio-lib-empty">
-        <strong>${list.length === 0 ? 'Brak własnych utworów w bibliotece' : 'Brak utworów w tym widoku'}</strong>
-        <span>Przeciągnij tu pliki <code>.gitara-studio.json</code>, <code>.gitara.json</code>, <code>.gitara-tab.json</code> lub <code>.mid</code> albo kliknij „Importuj pliki”.</span>
+        <strong>${userList.length === 0 ? 'Brak własnych utworów w tym widoku' : 'Brak pasujących utworów'}</strong>
+        <span>Przeciągnij tu pliki <code>.gitara-studio.json</code>, <code>.gitara-tab.json</code> lub <code>.mid</code> albo wybierz szablon powyżej.</span>
       </div>`;
 
+  const activeFolderLabel = (effFolder === '__all__')
+    ? 'Wszystkie elementy'
+    : (effFolder === '__uncat__' ? 'Bez katalogu' : effFolder);
+
   return `<div id="studioLibraryPanel" class="studio-lib-panel${fullPage ? ' fullpage' : ''}">
+    <div class="studio-hub-templates">
+      <div class="studio-hub-tpl-lead">
+        <span class="section-label" style="margin:0;">UTWÓRZ NOWY LUB OTWÓRZ</span>
+        ${hasOpenSong ? `<button type="button" class="studio-btn sm primary" data-action="toggle-library">${uiIcon('play')} Wróć do: ${escapeHtml(activeSongTitle || 'Edytora TAB')}</button>` : ''}
+      </div>
+      <div class="studio-hub-tpl-row">
+        <button type="button" class="studio-hub-tpl-card primary-tpl" data-action="lib-template-new" data-template="guitar_drums">
+          <span class="studio-hub-tpl-ico">${uiIcon('file-plus')}</span>
+          <span class="studio-hub-tpl-meta"><strong>Pusty projekt</strong><small>Gitara + Perkusja · 4/4</small></span>
+        </button>
+        <button type="button" class="studio-hub-tpl-card" data-action="lib-template-new" data-template="guitar_solo">
+          <span class="studio-hub-tpl-ico">${uiIcon('guitar')}</span>
+          <span class="studio-hub-tpl-meta"><strong>Gitara solo</strong><small>1 ścieżka gitarowa</small></span>
+        </button>
+        <button type="button" class="studio-hub-tpl-card" data-action="lib-template-new" data-template="bass_drums">
+          <span class="studio-hub-tpl-ico">${uiIcon('layers')}</span>
+          <span class="studio-hub-tpl-meta"><strong>Sekcja rytmiczna</strong><small>Bas 4-str. + Perkusja</small></span>
+        </button>
+        <button type="button" class="studio-hub-tpl-card" data-action="import-json-trigger">
+          <span class="studio-hub-tpl-ico">${uiIcon('folder')}</span>
+          <span class="studio-hub-tpl-meta"><strong>Otwórz z dysku</strong><small>Plik .json lub .mid</small></span>
+        </button>
+      </div>
+    </div>
+
     <div class="studio-lib-head">
-      <div class="studio-lib-title-row">
-        <strong>${uiIcon('book')} Biblioteka Studia TAB (${list.length})</strong>
-        <span class="studio-lib-hint">Przeciągaj utwory na katalogi lub na wspólne pole, aby je porządkować</span>
+      <div class="studio-lib-breadcrumbs">
+        <button type="button" class="studio-btn sm ${effFolder === '__all__' ? 'active' : ''}" data-action="lib-select-folder" data-folder="__all__" data-lib-drop-kind="uncat" title="Pulpit główny (możesz tu upuścić utwór, aby wyjąć go z folderu)">
+          ${uiIcon('grid')} Pulpit (${userList.length} własnych + 2 Demo)
+        </button>
+        ${effFolder !== '__all__' ? `<span class="studio-crumb-sep">›</span><span class="studio-crumb-cur">${uiIcon('folder')} ${escapeHtml(activeFolderLabel)}</span>` : ''}
       </div>
       <div class="studio-lib-actions">
-        <input id="studioLibSearchInput" type="search" class="studio-lib-search" placeholder="Szukaj tytułu, artysty, katalogu..."
+        <div class="studio-dual-mode-switch" title="Przełącz widok Pulpit / Siatka">
+          <button type="button" class="${viewMode === 'desktop' ? 'active' : ''}" data-action="lib-set-view-mode" data-mode="desktop">Pulpit</button>
+          <button type="button" class="${viewMode !== 'desktop' ? 'active' : ''}" data-action="lib-set-view-mode" data-mode="grid">Siatka</button>
+        </div>
+        <input id="studioLibSearchInput" type="search" class="studio-lib-search" placeholder="Szukaj tytułu, artysty, folderu..."
                value="${escapeHtml(query)}" data-action="lib-search">
         <button type="button" class="studio-btn sm primary" data-action="save-project-local">${uiIcon('save')} Zapisz bieżący</button>
-        <button type="button" class="studio-btn sm" data-action="import-json-trigger">${uiIcon('folder')} Importuj pliki</button>
-        <button type="button" class="studio-btn sm" data-action="lib-new-folder">${uiIcon('plus')} Katalog</button>
-        <button type="button" class="studio-btn sm" data-action="toggle-library" title="${fullPage ? 'Wróć do edytora Studio TAB' : 'Zamknij bibliotekę'}">${fullPage ? '← Edytor TAB' : '✕'}</button>
+        <button type="button" class="studio-btn sm" data-action="lib-new-folder">${uiIcon('plus')} Folder</button>
+        ${showDesktopMode ? `<button type="button" class="studio-btn sm" data-action="lib-reset-desktop-layout" title="Wyrównaj kafelki na pulpicie do siatki">${uiIcon('grid')} Wyrównaj</button>` : ''}
       </div>
     </div>
 
     <div class="studio-lib-folders">
       <button type="button" class="studio-lib-folder-pill ${effFolder === '__all__' ? 'active' : ''}" data-action="lib-select-folder" data-folder="__all__">
-        ${uiIcon('layers')} <span>Wszystkie</span> <small>(${list.length})</small>
+        ${uiIcon('layers')} <span>Wszystkie</span> <small>(${allItems.length})</small>
       </button>
       <div class="studio-lib-folder-pill ${effFolder === '__uncat__' ? 'active' : ''}" data-lib-drop-kind="uncat" data-folder="__uncat__"
-           title="Przeciągnij tu utwór, aby odpiąć go od katalogu">
+           title="Przeciągnij tu utwór, aby odpiąć go od folderu">
         <button type="button" class="studio-lib-folder-select" data-action="lib-select-folder" data-folder="__uncat__">
           <span>Bez katalogu</span> <small>(${uncatCount})</small>
         </button>
       </div>
       ${folderPillsHtml}
       <div class="studio-lib-drop-new" data-lib-drop-kind="new-folder"
-           title="Upuść tu dowolny utwór, aby utworzyć nowy wspólny katalog i przenieść go do środka">
-        ${uiIcon('plus')} Wspólne pole — przeciągnij tu utwór, aby utworzyć katalog
+           title="Upuść tu dowolny utwór, aby utworzyć nowy folder i przenieść go do środka">
+        ${uiIcon('plus')} Nowy folder — przeciągnij tu utwór
       </div>
     </div>
 
-    <div class="studio-lib-grid">
-      ${cardsHtml}
-    </div>
+    ${showDesktopMode ? renderDesktopCanvasHtml() : `<div class="studio-lib-grid">${cardsHtml}</div>`}
 
     <div class="studio-lib-demos">
-      <span class="section-label" style="margin:0;">PRZYKŁADY DEMO:</span>
+      <span class="section-label" style="margin:0;">FOLDER DEMO (SZYBKI START):</span>
       <button type="button" class="studio-btn sm ${!activeProjectId && activeDemoId === 'rock_riff_em' ? 'active' : ''}" data-action="lib-open-demo" data-demo="rock_riff_em">Neon Riff (Em)</button>
       <button type="button" class="studio-btn sm ${!activeProjectId && activeDemoId === 'blues_shuffle_a' ? 'active' : ''}" data-action="lib-open-demo" data-demo="blues_shuffle_a">Blues Shuffle (A)</button>
     </div>

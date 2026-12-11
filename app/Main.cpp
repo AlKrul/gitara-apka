@@ -641,6 +641,7 @@ std::string handleVoicingsApi(std::string_view query) {
     int maxFret = std::clamp(getQueryInt(query, "maxFret", 24), minFret, 24);
     std::string maskLeftStr = getQueryParam(query, "maskLeft");
     std::string maskRightStr = getQueryParam(query, "maskRight");
+    std::string disabledStr = getQueryParam(query, "disabledStrings");
 
     auto parseCsvInts = [](std::string_view csv) {
         std::vector<int> out;
@@ -677,6 +678,14 @@ std::string handleVoicingsApi(std::string_view query) {
         }
         for (int f = 0; f <= 24; ++f) {
             mask.setAllowed(s, f, f >= ml && f <= mr);
+        }
+    }
+    for (int ds : parseCsvInts(disabledStr)) {
+        if (ds >= 0 && ds < fb.stringCount()) {
+            useMask = true;
+            for (int f = 0; f <= 24; ++f) {
+                mask.setAllowed(ds, f, false);
+            }
         }
     }
 
@@ -783,6 +792,25 @@ std::string handleVoicingsApi(std::string_view query) {
                 info += " · kapo " + std::to_string(capo) + " (kształt " + shapeSym + ")";
             }
             if (!v.openStringsNote.empty()) info += " · " + v.openStringsNote;
+            bool rootInBass = false;
+            int firstSounded = -1;
+            int lastSounded = -1;
+            for (int s = 0; s < fb.stringCount(); ++s) {
+                int fr = v.frets[static_cast<std::size_t>(s)];
+                if (fr >= 0) {
+                    if (firstSounded < 0) {
+                        firstSounded = s;
+                        rootInBass = ((fb.midiAt(s, fr) % 12) == rootPc);
+                    }
+                    lastSounded = s;
+                }
+            }
+            int skippedStrings = 0;
+            if (firstSounded >= 0 && lastSounded > firstSounded) {
+                for (int s = firstSounded + 1; s < lastSounded; ++s) {
+                    if (v.frets[static_cast<std::size_t>(s)] < 0) ++skippedStrings;
+                }
+            }
 
             oss << "{\"symbol\":\"" << jsonEscape(ch.symbol(false, mode))
                 << "\",\"shapeSymbol\":\"" << jsonEscape(shapeSym)
@@ -790,6 +818,8 @@ std::string handleVoicingsApi(std::string_view query) {
                 << ",\"rootPc\":" << rootPc
                 << ",\"activeStrings\":" << v.activeStrings
                 << ",\"fretSpan\":" << v.fretSpan
+                << ",\"rootInBass\":" << (rootInBass ? "true" : "false")
+                << ",\"skippedStrings\":" << skippedStrings
                 << ",\"info\":\"" << jsonEscape(info)
                 << "\",\"usesTapping\":" << (v.usesTapping ? "true" : "false")
                 << ",\"isSharp\":" << (v.isSharpVoicing ? "true" : "false")
@@ -1978,6 +2008,54 @@ void handleClientConnection(gitara::platform::SocketHandle clientFd, const Runti
                 (path.size() >= 5 && path.substr(path.size() - 5) == ".wasm");
             sendResponse("200 OK", assetMime, assetBody.data(), assetBody.size(),
                          isHeavyModelOrWasm ? "Cache-Control: public, max-age=3600\r\n" : "");
+        } else {
+            const char* notFound = "Not Found";
+            sendResponse("404 Not Found", "text/plain; charset=utf-8", notFound, std::strlen(notFound));
+        }
+    } else if (path.size() > 11 && path.substr(0, 11) == "/local-lab/") {
+        const std::string rel(path.substr(11));
+        const bool safeRel = !rel.empty() && rel.find("..") == std::string::npos &&
+            std::all_of(rel.begin(), rel.end(), [](unsigned char c) {
+                return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
+                       (c >= '0' && c <= '9') || c == '/' || c == '.' || c == '_' || c == '-';
+            });
+        std::string_view labMime;
+        bool isHeavyLabAsset = false;
+        if (safeRel) {
+            if ((rel.size() >= 3 && rel.substr(rel.size() - 3) == ".js") ||
+                (rel.size() >= 4 && rel.substr(rel.size() - 4) == ".mjs")) {
+                labMime = "application/javascript; charset=utf-8";
+            } else if (rel.size() >= 4 && rel.substr(rel.size() - 4) == ".css") {
+                labMime = "text/css; charset=utf-8";
+            } else if (rel.size() >= 5 && rel.substr(rel.size() - 5) == ".json") {
+                labMime = "application/json; charset=utf-8";
+            } else if ((rel.size() >= 12 && rel.substr(rel.size() - 12) == ".safetensors") ||
+                       (rel.size() >= 4 && rel.substr(rel.size() - 4) == ".bin")) {
+                labMime = "application/octet-stream";
+                isHeavyLabAsset = true;
+            }
+        }
+        std::string labBody;
+        bool loadedLab = false;
+        if (safeRel && !labMime.empty()) {
+            const std::array<std::string, 2> candidates = {
+                std::string("local_lab/") + rel,
+                std::string("../local_lab/") + rel
+            };
+            for (const auto& cand : candidates) {
+                std::ifstream ifs(cand, std::ios::binary);
+                if (ifs.good()) {
+                    std::ostringstream ss;
+                    ss << ifs.rdbuf();
+                    labBody = ss.str();
+                    loadedLab = true;
+                    break;
+                }
+            }
+        }
+        if (loadedLab) {
+            sendResponse("200 OK", labMime, labBody.data(), labBody.size(),
+                         isHeavyLabAsset ? "Cache-Control: public, max-age=3600\r\n" : "Cache-Control: no-store\r\n");
         } else {
             const char* notFound = "Not Found";
             sendResponse("404 Not Found", "text/plain; charset=utf-8", notFound, std::strlen(notFound));

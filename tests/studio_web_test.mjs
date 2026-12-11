@@ -137,6 +137,8 @@ import {
   sanitizeItemId
 } from '../web/js/userLibrary.js';
 import {
+  BUILTIN_DEMO_FOLDER,
+  buildBuiltinDemoLibraryItems,
   collectLibraryFolders,
   convertExerciseTabToStudioSong,
   filterStudioLibraryProjects,
@@ -2702,4 +2704,133 @@ await (async () => {
   console.log('[OK] Test 37: Jedno źródło prawdy skrótów GP8 (paleta, dymki, dispatcher, modal F1)');
 }
 
-console.log('\nWszystkie testy Studio TAB (37/37) zakończone sukcesem!');
+// 38. Tryb dualny Studio TAB: Odsłuch (Read-Only blokuje edycję, zezwala na transport/F9/[/]/kopiowanie) + Pętla A–B w trybie Uproszczonym
+{
+  const song = createEmptySong({ title: 'Listen Mode Guard Test', measureCount: 3 });
+  setNoteAt(song, 0, 0, 0, 2, 7);
+  const initialDur = song.tracks[0].measures[0].beats[0].duration;
+  const ui = {
+    song,
+    workMode: 'listen',
+    activeTrackIdx: 0,
+    cursor: { measureIdx: 0, beatIdx: 0, stringIdx: 2 },
+    studioPrefs: { uiMode: 'simple' },
+    history: createStudioHistory(50),
+    inlinePrompt: null,
+    cmdPalette: { open: false, query: '', selectedIdx: 0 },
+    shortcutsModalOpen: false,
+    selectionStart: null,
+    selectionEnd: null,
+    beatSelection: null,
+    clipboard: null,
+    clipboardScope: 'track',
+    clipboardPasteMode: 'overwrite',
+    loopEnabled: false,
+    loopStart: 0,
+    loopEnd: 2
+  };
+  let playCalls = 0;
+  let loopCalls = 0;
+  let seekCalls = 0;
+  const ctrl = createStudioInputController({
+    getState: () => ui,
+    isListenMode: (s) => (s || ui).workMode === 'listen',
+    pushUndo: () => ui.history.push(ui.song),
+    onSongChanged: () => {},
+    onRender: () => {},
+    onPlayToggle: () => { playCalls++; },
+    onSeek: () => { seekCalls++; },
+    onSetLoop: ({ enabled, start, end }) => {
+      loopCalls++;
+      ui.loopEnabled = enabled;
+      ui.loopStart = start;
+      ui.loopEnd = end;
+    }
+  });
+  const kEv = (key, extra = {}) => ({ key, ctrlKey: false, metaKey: false, altKey: false, shiftKey: false, preventDefault() {}, ...extra });
+
+  // Edycja w trybie Odsłuchu jest zablokowana (cyfry, Delete, technika H, executeCommand dur:4, MIDI, kliknięcie gryfu w trybie edit)
+  ui.fretInputMode = 'edit';
+  assert.equal(ctrl.handleKeyDown(kEv('5')), true);
+  assert.equal(getNoteAt(ui.song, 0, 0, 0, 2).fret, 7);
+  assert.equal(ctrl.handleKeyDown(kEv('Delete')), true);
+  assert.equal(getNoteAt(ui.song, 0, 0, 0, 2).fret, 7);
+  assert.equal(ctrl.handleKeyDown(kEv('h')), true);
+  assert.equal(Boolean(getNoteAt(ui.song, 0, 0, 0, 2).hammerOn), false);
+  assert.equal(ctrl.executeCommand('dur:4'), false);
+  assert.equal(ui.song.tracks[0].measures[0].beats[0].duration, initialDur);
+  assert.equal(ctrl.handleMidiNote(64), false);
+  assert.equal(ctrl.handleFretClick(0, 9, { shiftKey: true }), true); // odsłuch działa, ale NIE zapisuje nuty do TAB
+  assert.equal(getNoteAt(ui.song, 0, 0, 0, 0), null);
+
+  // Natomiast transport, nawigacja kursorem, kopiowanie oraz Pętla A–B (F9 / [ / ]) działają
+  assert.equal(ctrl.handleKeyDown(kEv(' ')), true);
+  assert.equal(playCalls, 1);
+  assert.equal(ctrl.handleKeyDown(kEv('ArrowRight')), true);
+  assert.ok(seekCalls >= 1);
+  ui.cursor.beatIdx = 0;
+  assert.equal(ctrl.executeCommand('clip:copy'), true);
+  assert.ok(ui.clipboard && ui.clipboard.barCount >= 1);
+
+  assert.equal(ctrl.handleKeyDown(kEv('F9')), true);
+  assert.equal(ui.loopEnabled, true);
+  ui.cursor.measureIdx = 1;
+  assert.equal(ctrl.handleKeyDown(kEv('[')), true);
+  assert.equal(ui.loopStart, 1);
+  ui.cursor.measureIdx = 2;
+  assert.equal(ctrl.handleKeyDown(kEv(']')), true);
+  assert.equal(ui.loopEnd, 2);
+  assert.ok(loopCalls >= 3);
+
+  // W trybie Edycji i UI 'simple' klawisze F9 / [ / ] również pozostają dostępne, a cyfra 5 nadpisuje próg
+  ui.workMode = 'edit';
+  ui.cursor.measureIdx = 0;
+  ui.cursor.beatIdx = 0;
+  ui.cursor.stringIdx = 2;
+  assert.equal(ctrl.handleKeyDown(kEv('5')), true);
+  assert.equal(getNoteAt(ui.song, 0, 0, 0, 2).fret, 5);
+  assert.equal(ctrl.handleKeyDown(kEv('F9')), true);
+  assert.equal(ui.loopEnabled, false);
+
+  console.log('[OK] Test 38: Studio TAB tryb Odsłuch (ochrona przed edycją) + Pętla A–B w trybie Uproszczonym');
+}
+
+// 39. Start Hub / Pulpit Studio TAB ("jak Word") + wbudowany folder Demo z 2 melodiami
+{
+  assert.equal(BUILTIN_DEMO_FOLDER, 'Demo');
+  const demos = buildBuiltinDemoLibraryItems();
+  assert.equal(demos.length, 2);
+  assert.ok(demos.every(d => d.folder === 'Demo' && d.isBuiltinDemo === true));
+  assert.deepEqual(demos.map(d => d.name), ['Neon Riff (Em)', 'Blues Shuffle (A)']);
+
+  const rootDesktopHtml = renderStudioLibraryPanelHtml({
+    projects: [],
+    customFolders: ['Moje Riffy'],
+    activeFolder: '__all__',
+    viewMode: 'desktop',
+    desktopPositions: { 'folder:demo': { x: 40, y: 32 } },
+    activeSongTitle: 'Neon Riff (Em)',
+    hasOpenSong: true
+  });
+  assert.ok(rootDesktopHtml.includes('studio-hub-templates'));
+  assert.ok(rootDesktopHtml.includes('id="studioDesktopCanvas"'));
+  assert.ok(rootDesktopHtml.includes('data-desktop-key="folder:demo"'));
+  assert.ok(rootDesktopHtml.includes('left:40px;top:32px;'));
+  assert.ok(rootDesktopHtml.includes('Neon Riff (Em)'));
+  assert.ok(rootDesktopHtml.includes('Blues Shuffle (A)'));
+  assert.ok(rootDesktopHtml.includes('data-action="lib-template-new"'));
+  assert.ok(rootDesktopHtml.includes('data-lib-drop-kind="new-folder"'));
+
+  const insideDemoHtml = renderStudioLibraryPanelHtml({
+    projects: [],
+    activeFolder: 'Demo',
+    viewMode: 'desktop'
+  });
+  assert.ok(insideDemoHtml.includes('Wróć na Pulpit'));
+  assert.ok(insideDemoHtml.includes('data-action="lib-open-demo"'));
+  assert.ok(insideDemoHtml.includes('data-action="lib-clone-demo"'));
+
+  console.log('[OK] Test 39: Studio TAB Start Hub / Pulpit (szablony, przesuwne kafelki) oraz folder Demo (2 melodie)');
+}
+
+console.log('\nWszystkie testy Studio TAB (39/39) zakończone sukcesem!');

@@ -264,9 +264,9 @@ void testFretboardMaskVoicingsAndHarmonics() {
             }
         }
     }
-    CHECK(basicDefs == 10);
+    CHECK(basicDefs == 13);
     CHECK(triadDefs == 6);
-    CHECK(seventhDefs == 9);
+    CHECK(seventhDefs == 11);
     CHECK(extDefs == 13);
     CHECK(altDefs == 6);
 
@@ -335,6 +335,70 @@ void testFretboardMaskVoicingsAndHarmonics() {
     CHECK(!harmonics.empty());
     CHECK(harmonics.front().soundingPitch.toString(false) == "E3");
     CHECK(harmonics.front().polishLocation == "nad progiem 12");
+
+    // Eb Standard + G#5 w obszarze 7..12 oraz wykluczenie strun 0 i 5 przez FretboardMask
+    Fretboard ebFb{findTuning("eb_standard"), 24};
+    FretboardMask mask712(6, 24);
+    mask712.restrictToFretRange(7, 12);
+    Chord gs5Chord{Note{Letter::G, Accidental::Sharp}, findChordDefinition("5")};
+    auto gs5Mild = ebFb.generateChordVoicings(gs5Chord, true, &mask712, VoicingSharpness::Mild, 0, 0);
+    CHECK(!gs5Mild.empty());
+    const std::vector<int> expectedGs5 = {-1, -1, 7, 9, 10, -1};
+    CHECK(std::any_of(gs5Mild.begin(), gs5Mild.end(), [&](const ChordVoicing& v) {
+        return v.frets == expectedGs5;
+    }));
+    FretboardMask mutedStringsMask(6, 24);
+    mutedStringsMask.restrictToFretRange(5, 12);
+    for (int f = 0; f <= 24; ++f) {
+        mutedStringsMask.setAllowed(0, f, false);
+        mutedStringsMask.setAllowed(5, f, false);
+    }
+    auto gs5Muted = ebFb.generateChordVoicings(gs5Chord, false, &mutedStringsMask, VoicingSharpness::Mild, 0, 0);
+    CHECK(!gs5Muted.empty());
+    for (const auto& v : gs5Muted) {
+        CHECK(v.frets[0] == -1);
+        CHECK(v.frets[5] == -1);
+    }
+
+    // Eb Standard + progi 7..9 z wyłączonymi strunami 0 i 1: G#7(no3) = {-1, -1, 7, 9, 8, -1} oraz G#m7 = {-1, -1, 7, 9, 8, 8}
+    FretboardMask mask79Muted01(6, 24);
+    mask79Muted01.restrictToFretRange(7, 9);
+    for (int f = 0; f <= 24; ++f) {
+        mask79Muted01.setAllowed(0, f, false);
+        mask79Muted01.setAllowed(1, f, false);
+    }
+    Chord gs7No3{Note{Letter::G, Accidental::Sharp}, findChordDefinition("7no3")};
+    CHECK(gs7No3.definition != nullptr);
+    auto gs7No3Voicings = ebFb.generateChordVoicings(gs7No3, false, &mask79Muted01, VoicingSharpness::Mild, 0, 0);
+    const std::vector<int> expectedGs7No3 = {-1, -1, 7, 9, 8, -1};
+    CHECK(std::any_of(gs7No3Voicings.begin(), gs7No3Voicings.end(), [&](const ChordVoicing& v) {
+        return v.frets == expectedGs7No3;
+    }));
+    Chord gsm7Chord{Note{Letter::G, Accidental::Sharp}, findChordDefinition("m7")};
+    auto gsm7Voicings = ebFb.generateChordVoicings(gsm7Chord, false, &mask79Muted01, VoicingSharpness::Mild, 0, 0);
+    const std::vector<int> expectedGsm7 = {-1, -1, 7, 9, 8, 8};
+    CHECK(std::any_of(gsm7Voicings.begin(), gsm7Voicings.end(), [&](const ChordVoicing& v) {
+        return v.frets == expectedGsm7;
+    }));
+
+    // Eb Standard + G#7(no3) z wyłączoną tylko struną 0 w obszarze 6..12 -> chwyt nr 1 na liście MUSI być zwartym {-1, -1, 7, 9, 8, -1} (bez pominiętych strun w środku!)
+    FretboardMask mask612Muted0(6, 24);
+    mask612Muted0.restrictToFretRange(6, 12);
+    for (int f = 0; f <= 24; ++f) {
+        mask612Muted0.setAllowed(0, f, false);
+    }
+    auto gs7No3Ranked = ebFb.generateChordVoicings(gs7No3, false, &mask612Muted0, VoicingSharpness::Mild, 0, 0);
+    CHECK(!gs7No3Ranked.empty());
+    CHECK(gs7No3Ranked.front().frets == expectedGs7No3);
+
+    // Eb Standard + Emaj7(no3) w obszarze 7..12 -> zawiera {-1, 8, 10, 9, -1, -1} (E-B-D# w tym samym kształcie)
+    Chord eMaj7No3{Note{Letter::E, Accidental::Natural}, findChordDefinition("maj7no3")};
+    CHECK(eMaj7No3.definition != nullptr);
+    auto eMaj7No3Voicings = ebFb.generateChordVoicings(eMaj7No3, false, &mask712, VoicingSharpness::Mild, 0, 0);
+    const std::vector<int> expectedEMaj7No3 = {-1, 8, 10, 9, -1, -1};
+    CHECK(std::any_of(eMaj7No3Voicings.begin(), eMaj7No3Voicings.end(), [&](const ChordVoicing& v) {
+        return v.frets == expectedEMaj7No3;
+    }));
 }
 
 void testDspPitchChordAndSynth() {

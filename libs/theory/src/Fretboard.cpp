@@ -427,6 +427,32 @@ std::vector<ChordVoicing> Fretboard::generateChordVoicings(
             if (lhMin <= lhMax && (lhMax - lhMin) > 3) return false;
         } else {
             if (span > 5) return false;
+            if (minFretPos <= maxFretPos) {
+                int countAtMin = 0;
+                int aboveMinCount = 0;
+                int lowestStrAtMin = nStrings;
+                for (int s = 0; s < nStrings; ++s) {
+                    int f = frets[static_cast<std::size_t>(s)];
+                    if (f == minFretPos) {
+                        ++countAtMin;
+                        lowestStrAtMin = std::min(lowestStrAtMin, s);
+                    } else if (f > minFretPos) {
+                        ++aboveMinCount;
+                    }
+                }
+                bool openAboveMin = false;
+                for (int s = lowestStrAtMin + 1; s < nStrings; ++s) {
+                    if (frets[static_cast<std::size_t>(s)] == 0) {
+                        openAboveMin = true;
+                        break;
+                    }
+                }
+                const bool canBarreMin = (countAtMin >= 2) && !openAboveMin;
+                const int reqFingers = (canBarreMin ? 1 : countAtMin) + aboveMinCount;
+                if (reqFingers > 4) return false;
+                if (span >= 5 && (reqFingers >= 4 || countAtMin >= 2 || minFretPos <= 3)) return false;
+                if (span == 4 && canBarreMin && aboveMinCount >= 3) return false;
+            }
         }
 
         auto hasDuplicate = [&](const std::vector<ChordVoicing>& list) {
@@ -647,11 +673,44 @@ std::vector<ChordVoicing> Fretboard::generateChordVoicings(
         for (int f : v.frets) if (f > 0 && f < m) m = f;
         return m == 99 ? 0 : m;
     };
+    const int rootPcTarget = chord.root.pitchClass();
+    auto isRootInBass = [&](const ChordVoicing& v) {
+        for (int s = 0; s < nStrings; ++s) {
+            int f = v.frets[static_cast<std::size_t>(s)];
+            if (f >= 0) return (midiAt(s, f) % 12) == rootPcTarget;
+        }
+        return false;
+    };
+    auto countSkippedStrings = [&](const ChordVoicing& v) {
+        int firstS = -1;
+        int lastS = -1;
+        for (int s = 0; s < nStrings; ++s) {
+            if (v.frets[static_cast<std::size_t>(s)] >= 0) {
+                if (firstS < 0) firstS = s;
+                lastS = s;
+            }
+        }
+        if (firstS < 0 || lastS <= firstS) return 0;
+        int skipped = 0;
+        for (int s = firstS + 1; s < lastS; ++s) {
+            if (v.frets[static_cast<std::size_t>(s)] < 0) ++skipped;
+        }
+        return skipped;
+    };
 
     if (sharpness == VoicingSharpness::Mild) {
         voicings = !mildCompact.empty() ? std::move(mildCompact) : std::move(mildSpan4Fallback);
         std::stable_sort(voicings.begin(), voicings.end(), [&](const ChordVoicing& a, const ChordVoicing& b) {
-            return minPosOf(a) < minPosOf(b);
+            const bool ra = isRootInBass(a);
+            const bool rb = isRootInBass(b);
+            if (ra != rb) return ra;
+            const int sa = countSkippedStrings(a);
+            const int sb = countSkippedStrings(b);
+            if (sa != sb) return sa < sb;
+            const int ma = minPosOf(a);
+            const int mb = minPosOf(b);
+            if (ma != mb) return ma < mb;
+            return a.fretSpan < b.fretSpan;
         });
     } else if (sharpness == VoicingSharpness::Sharp) {
         std::stable_sort(sharpStretch.begin(), sharpStretch.end(), [&](const ChordVoicing& a, const ChordVoicing& b) {
@@ -669,6 +728,18 @@ std::vector<ChordVoicing> Fretboard::generateChordVoicings(
     } else {
         const bool usedSpan4Fallback = mildCompact.empty();
         auto& base = !usedSpan4Fallback ? mildCompact : mildSpan4Fallback;
+        std::stable_sort(base.begin(), base.end(), [&](const ChordVoicing& a, const ChordVoicing& b) {
+            const bool ra = isRootInBass(a);
+            const bool rb = isRootInBass(b);
+            if (ra != rb) return ra;
+            const int sa = countSkippedStrings(a);
+            const int sb = countSkippedStrings(b);
+            if (sa != sb) return sa < sb;
+            const int ma = minPosOf(a);
+            const int mb = minPosOf(b);
+            if (ma != mb) return ma < mb;
+            return a.fretSpan < b.fretSpan;
+        });
         for (auto& v : base) voicings.push_back(std::move(v));
         for (auto& v : sharpStretch) {
             if (usedSpan4Fallback && v.fretSpan == 4) continue; // unika duplikacji po fallbacku span==4
