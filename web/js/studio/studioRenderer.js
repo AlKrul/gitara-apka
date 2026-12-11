@@ -318,6 +318,7 @@ export function renderStudioTabSvg(song, opts = {}) {
   const loopEnd = Math.max(Number(opts.loopStart) || 0, Number(opts.loopEnd) || 0);
   const showNoteNames = opts.showNoteNames !== false;
   const showAutoChords = opts.showAutoChords !== false;
+  const showGhostAddBar = Boolean(opts.showGhostAddBar);
   const keyRootPc = Number.isFinite(Number(song?.keyRootPc)) ? ((Number(song.keyRootPc) % 12) + 12) % 12 : 4;
 
   const normSel = normalizeBeatSelection(song, {
@@ -465,6 +466,7 @@ export function renderStudioTabSvg(song, opts = {}) {
     let laneTop = rowTop;
     let firstSystemTopY = null;
     let lastSystemBotY = null;
+    let primaryGhostGeom = null;
 
     laneGeomList.forEach((lg, lanePos) => {
       const { tIdx, tr, lm, isTopLane, laneHeaderH, staffH, staffBottomGap, tabH } = lg;
@@ -475,6 +477,9 @@ export function renderStudioTabSvg(song, opts = {}) {
       const systemBotY = lm.showTabLines ? (tabTopY + tabH) : (staffTopY + staffH);
       if (firstSystemTopY === null) firstSystemTopY = systemTopY;
       lastSystemBotY = systemBotY;
+      if (tIdx === activeTrackIdx || primaryGhostGeom === null) {
+        primaryGhostGeom = { tabTopY, tabGap: lm.tabLineGap, nStrings: lm.nStrings, showTabLines: lm.showTabLines };
+      }
 
       const isActiveTrack = tIdx === activeTrackIdx;
       const laneOpacity = (isAllTracks && tr.muted) ? '0.45' : '1';
@@ -1004,6 +1009,41 @@ export function renderStudioTabSvg(song, opts = {}) {
     }
 
     rowTop = laneTop + (numRows > 1 ? 10 : 4);
+
+    if (showGhostAddBar && row === numRows - 1) {
+      const usedRowRight = leftHeadW + targetRowW;
+      const availRight = svgW - 14 - usedRowRight;
+      const nextBarNum = totalBars + 1;
+      const tabTopAttr = primaryGhostGeom ? ` data-tab-top="${primaryGhostGeom.tabTopY.toFixed(1)}" data-tab-gap="${primaryGhostGeom.tabGap}" data-nstrings="${primaryGhostGeom.nStrings}"` : '';
+      if (availRight >= 104) {
+        const gx = usedRowRight + 8;
+        const gw = Math.min(156, availRight - 8);
+        const gh = Math.max(44, rowSysBot - rowSysTop);
+        const cy = rowSysTop + gh * 0.5;
+        let gStrSvg = '';
+        if (primaryGhostGeom && primaryGhostGeom.showTabLines) {
+          for (let li = 0; li < primaryGhostGeom.nStrings; li++) {
+            const ly = primaryGhostGeom.tabTopY + li * primaryGhostGeom.tabGap;
+            gStrSvg += `<line x1="${(gx + 6).toFixed(1)}" y1="${ly.toFixed(1)}" x2="${(gx + gw - 6).toFixed(1)}" y2="${ly.toFixed(1)}" stroke="var(--border)" stroke-width="1" stroke-dasharray="3,4" opacity="0.35"/>`;
+          }
+        }
+        svgParts.push(`<g class="studio-ghost-bar" data-action="append-and-focus-measure"${tabTopAttr} style="cursor:pointer;" data-tip-name="Dodaj takt ${nextBarNum}" data-tip-desc="Kliknij lub wciśnij → / Tab na końcu taktu, aby dopisać kolejny takt jak w TuxGuitar.">
+          <rect class="studio-ghost-bar-rect" x="${gx.toFixed(1)}" y="${rowSysTop.toFixed(1)}" width="${gw.toFixed(1)}" height="${gh.toFixed(1)}" rx="7" fill="rgba(255,255,255,0.015)" stroke="var(--border)" stroke-width="1.3" stroke-dasharray="5,4"/>
+          ${gStrSvg}
+          <rect x="${(gx + gw * 0.5 - 42).toFixed(1)}" y="${(cy - 12).toFixed(1)}" width="84" height="22" rx="11" fill="var(--bg-panel)" stroke="var(--border)" stroke-width="1"/>
+          <text x="${(gx + gw * 0.5).toFixed(1)}" y="${(cy + 2.5).toFixed(1)}" fill="var(--accent)" font-family="Segoe UI, sans-serif" font-size="11.5" font-weight="800" text-anchor="middle">+ Takt ${nextBarNum}</text>
+          <text x="${(gx + gw * 0.5).toFixed(1)}" y="${Math.min(rowSysBot - 5, cy + 23).toFixed(1)}" fill="var(--text-muted)" font-family="Segoe UI, sans-serif" font-size="9.5" font-weight="600" text-anchor="middle">Kliknij lub →</text>
+        </g>`);
+      } else {
+        const bx = leftHeadW;
+        const by = rowTop + 4;
+        svgParts.push(`<g class="studio-ghost-bar" data-action="append-and-focus-measure"${tabTopAttr} style="cursor:pointer;" data-tip-name="Dodaj takt ${nextBarNum}" data-tip-desc="Kliknij lub wciśnij → / Tab na końcu taktu, aby dopisać kolejny takt jak w TuxGuitar.">
+          <rect class="studio-ghost-bar-rect" x="${bx}" y="${by}" width="188" height="30" rx="8" fill="rgba(255,255,255,0.015)" stroke="var(--border)" stroke-width="1.3" stroke-dasharray="5,4"/>
+          <text x="${bx + 94}" y="${by + 19}" fill="var(--accent)" font-family="Segoe UI, sans-serif" font-size="11.5" font-weight="800" text-anchor="middle">+ Takt ${nextBarNum} · kliknij lub →</text>
+        </g>`);
+        rowTop += 40;
+      }
+    }
   }
 
   const svgH = Math.max(148, Math.ceil(rowTop + 6));
@@ -1202,6 +1242,16 @@ export function renderStudioFretboardSvg(track, opts = {}) {
         maxFret: Math.max(0, Math.min(fretCount, Math.round(Number(opts.positionAreaRange.maxFret))))
       }
     : null;
+  const selectedPhraseNotes = Array.isArray(opts.selectedPhraseNotes) ? opts.selectedPhraseNotes : [];
+  const phrasePosMap = new Map();
+  for (const pn of selectedPhraseNotes) {
+    if (Number.isFinite(pn?.string) && Number.isFinite(pn?.fret)) {
+      const k = `${pn.string}:${pn.fret}`;
+      if (!phrasePosMap.has(k)) phrasePosMap.set(k, pn);
+    }
+  }
+  const hasDraggablePhrase = Boolean(opts.hasDraggablePhrase && selectedPhraseNotes.length > 0);
+  const phraseDrag = (opts.phraseDrag && opts.phraseDrag.active) ? opts.phraseDrag : null;
 
   const svgW = 1240;
   const topPad = 18;
@@ -1259,14 +1309,51 @@ export function renderStudioFretboardSvg(track, opts = {}) {
   const numAll = (opts.numberAllFrets === undefined) ? true : Boolean(opts.numberAllFrets);
   const lockUnmarked = Boolean(opts.lockUnmarkedNotes);
 
-  let svg = `<svg id="studioFretboardSvg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${svgW} ${svgH}" width="${fbWidthAttr}" height="${fbScaledH}" style="${fbStyle}">`;
+  let svg = `<svg id="studioFretboardSvg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${svgW} ${svgH}" width="${fbWidthAttr}" height="${fbScaledH}" style="${fbStyle}" data-nut-x="${nutX}" data-fret-w="${fretW.toFixed(3)}" data-fret-count="${fretCount}" data-top-pad="${topPad}" data-string-gap="${stringGap}" data-n-strings="${nStrings}" data-vb-w="${svgW}" data-vb-h="${svgH}">`;
   svg += `<rect x="${nutX}" y="${topPad - 6}" width="${(svgW - nutX - 12).toFixed(1)}" height="${((nStrings - 1) * stringGap + 12).toFixed(1)}" rx="6" fill="${boardBg}" stroke="${boardStroke}" stroke-width="1"/>`;
 
-  // Podświetlenie zakresu wybranej pozycji ręki (Pozycja 1 / 2 / 3...)
-  if (posArea) {
+  // Strefy docelowe podczas przeciągania zaznaczonej frazy (inna pozycja / inna oktawa)
+  if (phraseDrag && Array.isArray(phraseDrag.targets)) {
+    const snapped = phraseDrag.snappedTarget || null;
+    phraseDrag.targets.forEach((t) => {
+      const xStart = t.minFret === 0 ? (nutX - 24) : (nutX + (t.minFret - 1) * fretW + 2);
+      const xEnd = t.maxFret === 0 ? (nutX - 2) : (nutX + t.maxFret * fretW - 2);
+      const wZone = Math.max(24, xEnd - xStart);
+      const rowTop = Math.max(0, Math.min(nStrings - 1, nStrings - 1 - Number(t.maxString)));
+      const rowBot = Math.max(rowTop, Math.min(nStrings - 1, nStrings - 1 - Number(t.minString)));
+      const yTop = topPad + rowTop * stringGap - 11;
+      const yBot = topPad + rowBot * stringGap + 11;
+      const hZone = Math.max(22, yBot - yTop);
+      const isSnapped = Boolean(snapped && snapped.kind === t.kind && snapped.targetIdx === t.targetIdx);
+      const isOct = t.kind === 'octave';
+      const strokeCol = isOct ? '#38bdf8' : '#f59e0b';
+      const fillCol = isSnapped
+        ? (isOct ? 'rgba(56, 189, 248, 0.24)' : 'rgba(245, 158, 11, 0.24)')
+        : (isOct ? 'rgba(56, 189, 248, 0.08)' : 'rgba(245, 158, 11, 0.08)');
+      svg += `<rect class="studio-fb-drop-zone ${isSnapped ? 'snapped' : ''}" x="${xStart.toFixed(1)}" y="${yTop.toFixed(1)}" width="${wZone.toFixed(1)}" height="${hZone.toFixed(1)}" rx="6" fill="${fillCol}" stroke="${strokeCol}" stroke-width="${isSnapped ? 2.4 : 1.1}" ${isSnapped ? '' : 'stroke-dasharray="4,3"'} opacity="${isSnapped ? '1' : '0.68'}" pointer-events="none"/>`;
+      const lblX = Math.max(nutX + 6, Math.min(svgW - 60, xStart + wZone * 0.5));
+      if (!isSnapped) {
+        const miniLbl = isOct ? `${t.octaveShift > 0 ? '+' : ''}${t.octaveShift}o` : `pr.${t.minFret}`;
+        svg += `<text x="${lblX.toFixed(1)}" y="${Math.max(11, yTop + 9).toFixed(1)}" fill="${strokeCol}" font-size="8.5" font-weight="800" text-anchor="middle" opacity="0.85" pointer-events="none">${escapeHtml(miniLbl)}</text>`;
+      }
+    });
+  } else if (posArea) {
+    // Podświetlenie zakresu wybranej pozycji ręki (z opcją chwycenia i przeciągnięcia całej frazy)
     const xStart = posArea.minFret === 0 ? (nutX - 24) : (nutX + (posArea.minFret - 1) * fretW + 2);
     const xEnd = posArea.maxFret === 0 ? (nutX - 2) : (nutX + posArea.maxFret * fretW - 2);
-    svg += `<rect class="studio-fb-pos-box" x="${xStart.toFixed(1)}" y="${topPad - 8}" width="${Math.max(22, xEnd - xStart).toFixed(1)}" height="${((nStrings - 1) * stringGap + 16).toFixed(1)}" rx="6" fill="rgba(245, 158, 11, 0.14)" stroke="#f59e0b" stroke-width="1.5" stroke-dasharray="4,3"/>`;
+    const boxW = Math.max(24, xEnd - xStart);
+    const dragAttr = hasDraggablePhrase ? ' data-fb-drag-phrase="1" style="cursor:grab;"' : '';
+    svg += `<rect class="studio-fb-pos-box"${dragAttr} x="${xStart.toFixed(1)}" y="${topPad - 8}" width="${boxW.toFixed(1)}" height="${((nStrings - 1) * stringGap + 16).toFixed(1)}" rx="6" fill="rgba(245, 158, 11, 0.13)" stroke="#f59e0b" stroke-width="${hasDraggablePhrase ? 1.8 : 1.5}" stroke-dasharray="4,3"/>`;
+    if (hasDraggablePhrase) {
+      const rangeLbl = posArea.minFret === posArea.maxFret ? `pr. ${posArea.minFret}` : `pr. ${posArea.minFret}–${posArea.maxFret}`;
+      const gripText = boxW >= 150 ? `✥ Przeciągnij (${rangeLbl})` : `✥ ${rangeLbl}`;
+      const gripW = Math.max(64, Math.min(boxW + 26, gripText.length * 6.3 + 14));
+      const gripX = Math.max(nutX - 18, Math.min(svgW - gripW - 8, xStart + boxW * 0.5 - gripW * 0.5));
+      svg += `<g class="studio-fb-pos-grip" data-fb-drag-phrase="1" style="cursor:grab;">
+        <rect x="${gripX.toFixed(1)}" y="1.5" width="${gripW.toFixed(1)}" height="13.5" rx="6.5" fill="#f59e0b" stroke="#fff7ed" stroke-width="0.9"/>
+        <text x="${(gripX + gripW * 0.5).toFixed(1)}" y="11" fill="#14100d" font-size="9" font-weight="900" text-anchor="middle">${escapeHtml(gripText)}</text>
+      </g>`;
+    }
   }
 
   // Progi i znaczniki progów zsynchronizowane z globalnymi ustawieniami gryfu
@@ -1354,7 +1441,19 @@ export function renderStudioFretboardSvg(track, opts = {}) {
     svg += `<text x="20" y="${(cy + 4).toFixed(1)}" fill="${numBaseCol}" font-size="12" font-weight="800" text-anchor="middle">${escapeHtml(openLbl)}</text>`;
   }
 
-  // Nuty na gryfie (tło skali + następne + aktywne + kandydaci)
+  // Kontur zaznaczonej frazy (łączy nuty zaznaczenia w kolejności gry)
+  if (selectedPhraseNotes.length > 1 && !phraseDrag) {
+    const pathPts = selectedPhraseNotes.map(pn => {
+      const s = Math.max(0, Math.min(nStrings - 1, Number(pn.string) || 0));
+      const f = Math.max(0, Math.min(fretCount, Number(pn.fret) || 0));
+      const px = (f === 0) ? (nutX - 14) : (nutX + (f - 0.5) * fretW);
+      const py = topPad + (nStrings - 1 - s) * stringGap;
+      return `${px.toFixed(1)},${py.toFixed(1)}`;
+    });
+    svg += `<polyline class="studio-fb-phrase-path" points="${pathPts.join(' ')}" fill="none" stroke="rgba(251, 191, 36, 0.55)" stroke-width="2" stroke-dasharray="4,3" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>`;
+  }
+
+  // Nuty na gryfie (tło skali + fraza zaznaczenia + następne + aktywne + kandydaci)
   for (let s = 0; s < nStrings; s++) {
     const row = nStrings - 1 - s;
     const cy = topPad + row * stringGap;
@@ -1370,6 +1469,7 @@ export function renderStudioFretboardSvg(track, opts = {}) {
       const isActiveExact = activePosMap.has(key);
       const isActiveByMidi = !isActiveExact && activePosMap.size === 0 && activeMidiSet.has(midi);
       const isActive = isActiveExact || isActiveByMidi;
+      const phraseNote = phrasePosMap.get(key) || null;
       const isNext = nextPosMap.has(key);
       const isCandidate = candidateSet.has(key);
       const isLiveMic = liveMidiSet.has(midi);
@@ -1382,11 +1482,26 @@ export function renderStudioFretboardSvg(track, opts = {}) {
         if (pc === keyRootPc) { fill = '#f39237'; stroke = '#fff5eb'; }
         else if (triadPcs.has(pc)) { fill = '#22c55e'; stroke = '#bbf7d0'; }
         else if (!inScale) { fill = '#a855f7'; stroke = '#e9d5ff'; txt = '#ffffff'; }
-        svg += `<g class="studio-fb-cell active" data-action="fb-click" data-fb-string="${s}" data-fb-fret="${f}" style="cursor:pointer;">
+        const dragRoleAttr = hasDraggablePhrase
+          ? 'data-fb-drag-phrase="1" style="cursor:grab;"'
+          : 'data-fb-drag-single="1" style="cursor:grab;"';
+        svg += `<g class="studio-fb-cell active${phraseNote ? ' phrase-note' : ''}" data-action="fb-click" data-fb-string="${s}" data-fb-fret="${f}" ${dragRoleAttr}>
           ${isNext ? `<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="13.8" fill="none" stroke="#38bdf8" stroke-width="1.8" stroke-dasharray="3.5,2.5"/>` : ''}
           ${isLiveMic ? `<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="14.5" fill="none" stroke="#22c55e" stroke-width="1.9"/>` : ''}
-          <circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="11.2" fill="${fill}" stroke="${stroke}" stroke-width="2"/>
+          <circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="11.2" fill="${fill}" stroke="${stroke}" stroke-width="2.2"/>
           <text x="${cx.toFixed(1)}" y="${(cy + 3.8).toFixed(1)}" fill="${txt}" font-size="11" font-weight="900" text-anchor="middle">${escapeHtml(noteName)}</text>
+        </g>`;
+      } else if (phraseNote) {
+        let fill = '#b45309';
+        let txt = '#fff7ed';
+        if (pc === keyRootPc) { fill = '#d97706'; txt = '#fff7ed'; }
+        else if (triadPcs.has(pc)) { fill = '#15803d'; txt = '#ecfdf5'; }
+        else if (!inScale) { fill = '#7e22ce'; txt = '#faf5ff'; }
+        const dragRoleAttr = hasDraggablePhrase ? 'data-fb-drag-phrase="1" style="cursor:grab;"' : 'style="cursor:pointer;"';
+        svg += `<g class="studio-fb-cell phrase-note" data-action="fb-click" data-fb-string="${s}" data-fb-fret="${f}" ${dragRoleAttr}>
+          ${isLiveMic ? `<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="13.8" fill="none" stroke="#22c55e" stroke-width="1.8"/>` : ''}
+          <circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="10.4" fill="${fill}" stroke="#fbbf24" stroke-width="1.9"/>
+          <text x="${cx.toFixed(1)}" y="${(cy + 3.6).toFixed(1)}" fill="${txt}" font-size="10.5" font-weight="900" text-anchor="middle">${escapeHtml(noteName)}</text>
         </g>`;
       } else if (isLiveMic) {
         svg += `<g class="studio-fb-cell detected" data-action="fb-click" data-fb-string="${s}" data-fb-fret="${f}" style="cursor:pointer;">
@@ -1423,6 +1538,44 @@ export function renderStudioFretboardSvg(track, opts = {}) {
         svg += `<circle data-action="fb-click" data-fb-string="${s}" data-fb-fret="${f}" ${isLockedCell ? 'data-locked="1"' : ''} cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="10.2" fill="transparent" style="cursor:${isLockedCell ? 'not-allowed' : 'pointer'};"/>`;
       }
     }
+  }
+
+  // Podgląd docelowej pozycji/oktawy podczas przeciągania frazy (nuty-duchy + kapsułka docelowa)
+  if (phraseDrag && phraseDrag.snappedTarget) {
+    const snapT = phraseDrag.snappedTarget;
+    const isOct = snapT.kind === 'octave';
+    const accentCol = isOct ? '#38bdf8' : '#f59e0b';
+    const txtDark = '#0f172a';
+    const seenGhost = new Set();
+    const ghostPts = [];
+    for (const a of snapT.assignments || []) {
+      const gs = Math.max(0, Math.min(nStrings - 1, Math.round(Number(a.newString) || 0)));
+      const gf = Math.max(0, Math.min(fretCount, Math.round(Number(a.newFret) || 0)));
+      const gx = (gf === 0) ? (nutX - 14) : (nutX + (gf - 0.5) * fretW);
+      const gy = topPad + (nStrings - 1 - gs) * stringGap;
+      ghostPts.push(`${gx.toFixed(1)},${gy.toFixed(1)}`);
+      const gKey = `${gs}:${gf}`;
+      if (seenGhost.has(gKey)) continue;
+      seenGhost.add(gKey);
+      const gm = Number.isFinite(Number(a.midi)) ? Number(a.midi) : (openMidis[gs] + capo + gf);
+      const gLabel = midiToNoteName(gm, accMode);
+      svg += `<g class="studio-fb-ghost-note" pointer-events="none">
+        <circle cx="${gx.toFixed(1)}" cy="${gy.toFixed(1)}" r="12.2" fill="rgba(15, 23, 42, 0.84)" stroke="${accentCol}" stroke-width="2.2"/>
+        <text x="${gx.toFixed(1)}" y="${(gy + 3.8).toFixed(1)}" fill="${accentCol}" font-size="10.5" font-weight="900" text-anchor="middle">${escapeHtml(gLabel)}</text>
+      </g>`;
+    }
+    if (ghostPts.length > 1) {
+      svg += `<polyline points="${ghostPts.join(' ')}" fill="none" stroke="${accentCol}" stroke-width="1.8" stroke-dasharray="3,3" opacity="0.72" pointer-events="none"/>`;
+    }
+    const xStart = snapT.minFret === 0 ? (nutX - 24) : (nutX + (snapT.minFret - 1) * fretW + 2);
+    const xEnd = snapT.maxFret === 0 ? (nutX - 2) : (nutX + snapT.maxFret * fretW - 2);
+    const badgeTxt = `${snapT.isCurrent ? '• Bieżąca: ' : '✓ Przenieś: '}${snapT.shortBadge}`;
+    const badgeW = Math.max(96, badgeTxt.length * 6.4 + 18);
+    const badgeX = Math.max(nutX - 16, Math.min(svgW - badgeW - 8, (xStart + xEnd) * 0.5 - badgeW * 0.5));
+    svg += `<g class="studio-fb-drag-pill" pointer-events="none">
+      <rect x="${badgeX.toFixed(1)}" y="1" width="${badgeW.toFixed(1)}" height="15" rx="7.5" fill="${accentCol}" stroke="#ffffff" stroke-width="0.9"/>
+      <text x="${(badgeX + badgeW * 0.5).toFixed(1)}" y="11.2" fill="${txtDark}" font-size="9.5" font-weight="900" text-anchor="middle">${escapeHtml(badgeTxt)}</text>
+    </g>`;
   }
 
   svg += `</svg>`;

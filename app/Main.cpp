@@ -2012,7 +2012,8 @@ void handleClientConnection(gitara::platform::SocketHandle clientFd, const Runti
             const char* notFound = "Not Found";
             sendResponse("404 Not Found", "text/plain; charset=utf-8", notFound, std::strlen(notFound));
         }
-    } else if (path.size() > 11 && path.substr(0, 11) == "/local-lab/") {
+#if !defined(_WIN32)
+    } else if (cfg.allowDiskDevAssets && path.size() > 11 && path.substr(0, 11) == "/local-lab/") {
         const std::string rel(path.substr(11));
         const bool safeRel = !rel.empty() && rel.find("..") == std::string::npos &&
             std::all_of(rel.begin(), rel.end(), [](unsigned char c) {
@@ -2060,6 +2061,7 @@ void handleClientConnection(gitara::platform::SocketHandle clientFd, const Runti
             const char* notFound = "Not Found";
             sendResponse("404 Not Found", "text/plain; charset=utf-8", notFound, std::strlen(notFound));
         }
+#endif
     } else if (path == "/api/ping") {
         const char* ok = "{\"ok\":true}";
         sendResponse("200 OK", "application/json; charset=utf-8", ok, std::strlen(ok));

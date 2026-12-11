@@ -672,6 +672,19 @@ export function createStudioInputController(deps) {
     const ui = deps.getState();
     const tr = ui.song.tracks[ui.activeTrackIdx];
     if (!tr) return false;
+    const isEditAction = (ui.fretInputMode === 'edit' || shiftKey) && !deps.isListenMode?.(ui);
+    const existingNote = isEditAction
+      ? getNoteAt(ui.song, ui.activeTrackIdx, ui.cursor.measureIdx, ui.cursor.beatIdx, stringIdx)
+      : null;
+    if (isEditAction && existingNote && existingNote.fret === fret) {
+      // Ponowne kliknięcie tej samej zaznaczonej nuty odznacza ją (zamiast zostawiać na stałe)
+      ui.cursor.stringIdx = stringIdx;
+      deps.pushUndo();
+      deleteNoteAt(ui.song, ui.activeTrackIdx, ui.cursor.measureIdx, ui.cursor.beatIdx, stringIdx);
+      deps.onSongChanged(true);
+      deps.onRender();
+      return true;
+    }
     if (tr.instrumentType !== 'drums' && !tr.isPercussion && tr.instrumentType !== 'keys' && deps.getLockUnmarkedNotes?.() && ui.showScaleHints !== false) {
       const midi = noteToMidi(tr, { string: stringIdx, fret });
       if (midi !== null) {
@@ -685,7 +698,7 @@ export function createStudioInputController(deps) {
     }
     ui.cursor.stringIdx = stringIdx;
     deps.onAuditionFret?.(tr, stringIdx, fret);
-    if ((ui.fretInputMode === 'edit' || shiftKey) && !deps.isListenMode?.(ui)) {
+    if (isEditAction) {
       deps.pushUndo();
       applyActiveDurationIfRest(ui, ui.activeTrackIdx, ui.cursor.measureIdx, ui.cursor.beatIdx);
       setNoteAt(ui.song, ui.activeTrackIdx, ui.cursor.measureIdx, ui.cursor.beatIdx, stringIdx, fret);
@@ -702,6 +715,17 @@ export function createStudioInputController(deps) {
     if (deps.isListenMode?.(ui)) return false;
     const tr = ui.song.tracks[ui.activeTrackIdx];
     if (!tr || tr.instrumentType === 'drums' || tr.isPercussion) return false;
+    if (tr.instrumentType === 'keys') {
+      const curBeat = getBeatAt(ui.song, ui.activeTrackIdx, ui.cursor.measureIdx, ui.cursor.beatIdx);
+      if (curBeat && !curBeat.isRest && Array.isArray(curBeat.notes) && curBeat.notes.some(n => Math.round(n.midi) === Math.round(midi))) {
+        deps.pushUndo();
+        curBeat.notes = curBeat.notes.filter(n => Math.round(n.midi) !== Math.round(midi));
+        if (curBeat.notes.length === 0) curBeat.isRest = true;
+        deps.onSongChanged(true);
+        deps.onRender();
+        return true;
+      }
+    }
     deps.pushUndo();
     applyActiveDurationIfRest(ui, ui.activeTrackIdx, ui.cursor.measureIdx, ui.cursor.beatIdx);
     const res = insertMidiNoteAt(
@@ -1034,13 +1058,39 @@ export function createStudioInputController(deps) {
     if (ctrl && !shift && !alt && (key === 'ArrowLeft' || key === 'ArrowRight')) {
       e.preventDefault?.();
       clearAllSelection(ui);
-      ui.cursor.measureIdx = key === 'ArrowLeft'
-        ? Math.max(0, ui.cursor.measureIdx - 1)
-        : Math.min(maxM, ui.cursor.measureIdx + 1);
-      ui.cursor.beatIdx = 0;
-      fretBuf.reset();
-      deps.onSeek?.(ui.cursor.measureIdx, 0);
-      deps.onRender();
+      if (key === 'ArrowLeft') {
+        ui.cursor.measureIdx = Math.max(0, ui.cursor.measureIdx - 1);
+        ui.cursor.beatIdx = 0;
+        fretBuf.reset();
+        deps.onSeek?.(ui.cursor.measureIdx, 0);
+        deps.onRender();
+      } else if (ui.cursor.measureIdx < maxM) {
+        ui.cursor.measureIdx++;
+        ui.cursor.beatIdx = 0;
+        fretBuf.reset();
+        deps.onSeek?.(ui.cursor.measureIdx, 0);
+        deps.onRender();
+      } else {
+        deps.pushUndo();
+        const stickyDur = Number.isInteger(ui.activeDuration) ? ui.activeDuration : null;
+        const inserted = addMeasure(ui.song, ui.cursor.measureIdx, stickyDur);
+        if (inserted >= 0) {
+          ui.cursor.measureIdx = inserted;
+          ui.cursor.beatIdx = 0;
+          fretBuf.reset();
+          deps.onSongChanged(false);
+          deps.onToast?.(`Dodano takt ${inserted + 1}`);
+          deps.onSeek?.(ui.cursor.measureIdx, 0);
+          deps.onRender();
+        }
+      }
+      return true;
+    }
+    if (!ctrl && !alt && key === 'Tab') {
+      e.preventDefault?.();
+      clearAllSelection(ui);
+      if (shift) moveCursorPrev();
+      else moveCursorNext(true);
       return true;
     }
     if (!ctrl && !alt && !shift && key === 'ArrowRight') {

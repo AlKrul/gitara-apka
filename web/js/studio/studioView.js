@@ -18,9 +18,12 @@ import {
   applyPhrasePosition,
   buildBeatsClipboardFromSteps,
   buildMeasuresFromSteps,
+  buildPhraseDragTargets,
   buildSongExportPayload,
   clampStudioPrefs,
+  clearMeasureAt,
   cloneSong,
+  collectSelectedPhraseNotes,
   copyDrumGridToAllMeasures,
   createDemoSong,
   createEmptyMeasure,
@@ -28,12 +31,15 @@ import {
   createStudioHistory,
   createTabNote,
   createTrackPreset,
+  deleteNoteAt,
+  deleteSelectionNotes,
   deserializeStudioSong,
   detectKeyFromSongJs,
   detectModeToThresholds,
   duplicateTrack,
   expandSongToLinearMeasures,
   findFretCandidatesForMidi,
+  getBeatAt,
   getMasterMeasureCount,
   getNoteAt,
   getScaleHintPitchClasses,
@@ -43,6 +49,7 @@ import {
   normalizeBeatSelection,
   normalizeMetronomePattern,
   noteToMidi,
+  pickNearestPhraseDragTarget,
   reconcileLinearEditsIntoProSong,
   removeMeasure,
   removeTrack,
@@ -53,6 +60,7 @@ import {
   setCustomDrumResolution,
   setDrumBlockForMeasure,
   setMeasureTimeSignature,
+  setNoteAt,
   setTrackTuning,
   thresholdToSensitivityOffset,
   thresholdsToDetectMode,
@@ -189,6 +197,8 @@ const studioUi = {
   scoreAllTracks: false,
   showScoreNoteNames: true,
   inlinePrompt: null,
+  toolbarMenu: null, // null | 'clear' | 'export' | 'view'
+  lastClickedTabCellKey: '',
   cmdPalette: { open: false, query: '', selectedIdx: 0 },
   shortcutsModalOpen: false,
   rightPanelTab: 'tools',
@@ -206,6 +216,8 @@ const studioUi = {
   proBackup: null,
   phrasePositions: [],
   selPosAnalysis: null,
+  selPosListExpanded: false,
+  micOptionsExpanded: false,
   selectedPhrasePosIdx: -1,
   positionAreaRange: null,
   savedPositionAreaRange: null,
@@ -454,7 +466,11 @@ function buildFretboardRenderOpts(track, {
   nextNotes,
   activeHits,
   nextHits,
-  candidatePositions
+  candidatePositions,
+  selectedPhraseNotes = [],
+  hasDraggablePhrase = false,
+  phraseDrag = null,
+  positionAreaRangeOverride = undefined
 }) {
   const gf = getGlobalFretboardSettings();
   const keyRootPc = studioUi.song.keyRootPc ?? 4;
@@ -473,8 +489,11 @@ function buildFretboardRenderOpts(track, {
     activeHits,
     nextHits,
     candidatePositions,
+    selectedPhraseNotes,
+    hasDraggablePhrase,
+    phraseDrag,
     liveDetectedMidis: micCtrl.getLiveDetectedMidis(),
-    positionAreaRange: studioUi.positionAreaRange,
+    positionAreaRange: positionAreaRangeOverride !== undefined ? positionAreaRangeOverride : studioUi.positionAreaRange,
     keyRootPc,
     keyScalePcs,
     showScaleHints: studioUi.showScaleHints,
@@ -490,6 +509,32 @@ function buildFretboardRenderOpts(track, {
     themeMode: gf.themeMode,
     uiStyle: gf.uiStyle
   };
+}
+
+function resolvePhraseBoardContext(track, gf) {
+  const isFretTrack = Boolean(track && track.instrumentType !== 'drums' && !track.isPercussion && track.instrumentType !== 'keys');
+  const isListen = studioUi.workMode === 'listen';
+  const activeSel = normalizeBeatSelection(studioUi.song, studioUi);
+  if (!isFretTrack || !activeSel) {
+    return {
+      activeSel,
+      selectedPhrase: { notes: [], minFret: 0, maxFret: 0, avgFret: 0, avgString: 0, beatCount: 0 },
+      selAnalysis: null,
+      targets: [],
+      hasDraggablePhrase: false,
+      effectivePosArea: studioUi.positionAreaRange
+    };
+  }
+  const selectedPhrase = collectSelectedPhraseNotes(studioUi.song, studioUi.activeTrackIdx, activeSel);
+  const selAnalysis = analyzeSelectionPositionsAndOctaves(studioUi.song, studioUi.activeTrackIdx, activeSel, { maxFret: gf.maxFret });
+  const targets = buildPhraseDragTargets(selAnalysis);
+  const hasDraggablePhrase = !isListen && selectedPhrase.notes.length > 0 && targets.length > 0;
+  const effectivePosArea = studioUi.positionAreaRange || (
+    selectedPhrase.notes.length > 0
+      ? { minFret: selectedPhrase.minFret, maxFret: selectedPhrase.maxFret }
+      : null
+  );
+  return { activeSel, selectedPhrase, selAnalysis, targets, hasDraggablePhrase, effectivePosArea };
 }
 
 function updateLiveFretboard() {
@@ -510,6 +555,11 @@ function updateLiveFretboard() {
   );
   const selCtx = resolveSelectedNoteContext();
   const cands = selCtx ? findFretCandidatesForMidi(track, selCtx.midi, 0, gf.maxFret) : [];
+  const phraseCtx = resolvePhraseBoardContext(track, gf);
+  studioUi.selPosAnalysis = phraseCtx.selAnalysis;
+  const activeDrag = (fbPhraseDrag && fbPhraseDrag.moved)
+    ? { active: true, targets: fbPhraseDrag.targets, snappedTarget: fbPhraseDrag.snappedTarget }
+    : null;
   mount.classList.toggle('zoomed', gf.fretboardZoom > 100);
   mount.innerHTML = renderStudioFretboardSvg(track, buildFretboardRenderOpts(track, {
     measure: track.measures?.[mIdx],
@@ -519,7 +569,11 @@ function updateLiveFretboard() {
     nextNotes,
     activeHits,
     nextHits,
-    candidatePositions: cands
+    candidatePositions: cands,
+    selectedPhraseNotes: phraseCtx.selectedPhrase.notes,
+    hasDraggablePhrase: phraseCtx.hasDraggablePhrase,
+    phraseDrag: activeDrag,
+    positionAreaRangeOverride: phraseCtx.effectivePosArea
   }));
 }
 
@@ -839,20 +893,25 @@ function renderInspectorHtml(ctx = {}) {
     ${topTabs}
     ${instrumentCard}
     <div class="studio-insp-card">
-      <div class="section-label" style="margin:0;">KOMPOZYCJA I SKALA GRYFU</div>
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
+        <div class="section-label" style="margin:0;">KOMPOZYCJA I SKALA GRYFU</div>
+        <button type="button" class="studio-btn sm" data-action="detect-key" data-tip-name="Auto-wykryj tonację" data-tip-desc="Analizuje zapisane nuty i dobiera pasującą tonację oraz skalę.">${uiIcon('search')} Wykryj</button>
+      </div>
       <input type="text" class="studio-insp-input" data-action="insp-song-title" value="${escapeHtml(studioUi.song.title)}" placeholder="Tytuł utworu">
       <input type="text" class="studio-insp-input" data-action="insp-song-artist" value="${escapeHtml(studioUi.song.artist)}" placeholder="Artysta">
       <div class="studio-insp-row">
         <span>Tempo bazowe</span>
         <input type="number" class="studio-insp-input" style="width:72px;" min="30" max="280" value="${studioUi.song.tempoBpm}" data-action="insp-song-bpm">
       </div>
-      <div class="studio-insp-row">
-        <span>Tonacja skali</span>
-        <select class="studio-insp-input" style="width:auto;" data-action="insp-key-root">${rootOptions}</select>
+      <div>
+        <div style="font-size:11px;color:var(--text-muted);margin-bottom:4px;font-weight:700;">Tonacja skali</div>
+        <div class="studio-tonic-grid">
+          ${NOTE_NAMES_SHARP.map((_, pc) => `<button type="button" class="studio-tonic-btn ${pc === studioUi.song.keyRootPc ? 'active' : ''}" data-action="set-key-root-pc" data-pc="${pc}">${escapeHtml(midiToNoteName(pc, accMode))}</button>`).join('')}
+        </div>
       </div>
-      <div class="studio-insp-row">
-        <span>Skala podpowiedzi</span>
-        <select class="studio-insp-input" style="width:auto;max-width:165px;" data-action="insp-key-scale">${scaleOptions}</select>
+      <div style="display:flex;flex-direction:column;gap:4px;">
+        <span style="font-size:11px;color:var(--text-muted);font-weight:700;">Skala podpowiedzi</span>
+        <select class="studio-insp-input" style="width:100%;" data-action="insp-key-scale">${scaleOptions}</select>
       </div>
       <div class="studio-insp-row">
         <span>Silnik audio</span>
@@ -912,6 +971,14 @@ function renderAllStudio() {
   const curMaxFret = gf.maxFret;
   const tabZoom = Math.max(70, Math.min(160, Math.round(Number(studioUi.studioPrefs?.tabZoom) || 100)));
   const fbZoom = gf.fretboardZoom;
+  const accMode = getAccMode();
+  const keyRootOptionsHtml = NOTE_NAMES_SHARP.map((_, pc) =>
+    `<option value="${pc}" ${pc === keyRootPc ? 'selected' : ''}>${escapeHtml(midiToNoteName(pc, accMode))}</option>`
+  ).join('');
+  const keyScaleOptionsHtml = SCALE_HINT_OPTIONS.map(sc =>
+    `<option value="${escapeHtml(sc.id)}" ${sc.id === (studioUi.song.keyScaleId || 'natural_minor') ? 'selected' : ''}>${escapeHtml(sc.name)}</option>`
+  ).join('');
+
   const tabSvg = renderStudioTabSvg(studioUi.song, {
     activeTrackIdx: studioUi.activeTrackIdx,
     cursor: studioUi.cursor,
@@ -921,6 +988,7 @@ function renderAllStudio() {
     allTracks: studioUi.scoreAllTracks,
     showNoteNames: studioUi.showScoreNoteNames,
     showAutoChords,
+    showGhostAddBar: studioUi.workMode !== 'listen',
     barsPerRow: studioUi.barsPerRow,
     containerWidth: containerW,
     tabZoom,
@@ -930,7 +998,7 @@ function renderAllStudio() {
     selectionStart: studioUi.selectionStart,
     selectionEnd: studioUi.selectionEnd,
     beatSelection: studioUi.beatSelection,
-    accMode: getAccMode()
+    accMode
   });
 
   const curBeat = curMeasure?.beats?.[studioUi.cursor.beatIdx] || null;
@@ -945,6 +1013,11 @@ function renderAllStudio() {
 
   const selCtx = resolveSelectedNoteContext();
   const cands = selCtx ? findFretCandidatesForMidi(track, selCtx.midi, 0, curMaxFret) : [];
+  const phraseCtx = resolvePhraseBoardContext(track, gf);
+  studioUi.selPosAnalysis = phraseCtx.selAnalysis;
+  const activeDrag = (fbPhraseDrag && fbPhraseDrag.moved)
+    ? { active: true, targets: fbPhraseDrag.targets, snappedTarget: fbPhraseDrag.snappedTarget }
+    : null;
   const fbContent = renderStudioFretboardSvg(track, buildFretboardRenderOpts(track, {
     measure: curMeasure,
     measureIdx: studioUi.cursor.measureIdx,
@@ -953,7 +1026,11 @@ function renderAllStudio() {
     nextNotes,
     activeHits,
     nextHits,
-    candidatePositions: cands
+    candidatePositions: cands,
+    selectedPhraseNotes: phraseCtx.selectedPhrase.notes,
+    hasDraggablePhrase: phraseCtx.hasDraggablePhrase,
+    phraseDrag: activeDrag,
+    positionAreaRangeOverride: phraseCtx.effectivePosArea
   }));
   const metroPanelHtml = studioUi.metroPanelOpen
     ? renderMetronomeBlocksHtml(studioUi.song.metronomePattern, curMeasure?.numerator || 4, {
@@ -975,37 +1052,63 @@ function renderAllStudio() {
   const paStats = micCtrl.getPlayAlongStats();
 
   let selPosPanelHtml = '';
-  studioUi.selPosAnalysis = null;
-  if (activeSel && track && track.instrumentType !== 'drums' && !track.isPercussion) {
-    const selAnalysis = analyzeSelectionPositionsAndOctaves(studioUi.song, studioUi.activeTrackIdx, activeSel, { maxFret: curMaxFret });
-    studioUi.selPosAnalysis = selAnalysis;
-    if (selAnalysis.noteCount > 0) {
-      const sameHtml = track.instrumentType === 'keys'
-        ? `<span class="studio-mic-hint">(klawisze — bez podziału na progi)</span>`
-        : (selAnalysis.sameOctave.length > 0
-            ? selAnalysis.sameOctave.map((pos, idx) =>
-                `<button type="button" class="studio-cand-pill ${pos.isCurrent ? 'active' : ''}" data-action="apply-sel-pos" data-pos-kind="same" data-pos-idx="${idx}" data-pos-min="${pos.minFret}" data-pos-max="${pos.maxFret}" data-tip-name="${escapeHtml(pos.label)}" data-tip-desc="Przenosi zaznaczony fragment w tej samej oktawie w bezkolizyjny układ ${escapeHtml(pos.shortRange)}.">${escapeHtml(pos.shortRange)}${pos.isCurrent ? ' ✓' : ''}</button>`
-              ).join('')
-            : `<span class="studio-mic-hint">Brak innych wariantów w tej oktawie na gryfie 0–${curMaxFret}.</span>`);
+  const selAnalysis = phraseCtx.selAnalysis;
+  if (selAnalysis && selAnalysis.noteCount > 0 && track && track.instrumentType !== 'drums' && !track.isPercussion) {
+    const isKeys = track.instrumentType === 'keys';
+    const sameList = isKeys ? [] : (selAnalysis.sameOctave || []);
+    const octList = selAnalysis.allOctavePositions || [];
+    const totalOpts = sameList.length + octList.length;
+    const minF = phraseCtx.selectedPhrase.minFret;
+    const maxF = phraseCtx.selectedPhrase.maxFret;
+    const rangeTxt = minF === maxF ? `pr. ${minF}` : `pr. ${minF}–${maxF}`;
 
-      const octCount = selAnalysis.octaveOptions.length;
-      const octHtml = selAnalysis.allOctavePositions.length > 0
-        ? selAnalysis.allOctavePositions.map((pos, idx) =>
-            `<button type="button" class="studio-cand-pill octave" data-action="apply-sel-pos" data-pos-kind="octave" data-pos-idx="${idx}" data-pos-min="${pos.minFret}" data-pos-max="${pos.maxFret}" data-tip-name="${escapeHtml(pos.label)}" data-tip-desc="Przenosi całe zaznaczenie o ${pos.octaveShift > 0 ? `+${pos.octaveShift}` : pos.octaveShift} okt. (${pos.semitones > 0 ? `+${pos.semitones}` : pos.semitones} półt.) w układ ${escapeHtml(pos.shortRange)} bez nakładania nut na struny.">${escapeHtml(pos.octaveShift > 0 ? `+${pos.octaveShift}` : pos.octaveShift)} okt.${pos.maxFret > 0 || pos.minFret > 0 ? ` · ${escapeHtml(pos.shortRange)}` : ''}</button>`
-          ).join('')
-        : `<span class="studio-mic-hint">Brak innych oktaw mieszczących się w pełni na gryfie 0–${curMaxFret} przy tym stroju.</span>`;
+    const downOct = (selAnalysis.octaveOptions || []).find(o => o.octaveShift === -1)?.positions?.[0] || null;
+    const upOct = (selAnalysis.octaveOptions || []).find(o => o.octaveShift === 1)?.positions?.[0] || null;
+    const quickOctBtns = [
+      downOct ? `<button type="button" class="studio-cand-pill octave" data-action="quick-sel-octave" data-oct="-1" data-pos-min="${downOct.minFret}" data-pos-max="${downOct.maxFret}" data-tip-name="Oktawa niżej (-1 okt.)" data-tip-desc="Szybko przenosi zaznaczoną frazę o 1 oktawę niżej (${escapeHtml(downOct.shortRange)}).">−1 okt.</button>` : '',
+      upOct ? `<button type="button" class="studio-cand-pill octave" data-action="quick-sel-octave" data-oct="1" data-pos-min="${upOct.minFret}" data-pos-max="${upOct.maxFret}" data-tip-name="Oktawa wyżej (+1 okt.)" data-tip-desc="Szybko przenosi zaznaczoną frazę o 1 oktawę wyżej (${escapeHtml(upOct.shortRange)}).">+1 okt.</button>` : ''
+    ].filter(Boolean).join('');
 
-      selPosPanelHtml = `<div class="studio-sel-pos-panel">
-        <div class="studio-sel-pos-row">
-          <span class="studio-sel-pos-title">${uiIcon('pin')} Ta sama oktawa (gryf 0–${curMaxFret}):</span>
-          ${sameHtml}
+    const sameHtml = isKeys
+      ? `<span class="studio-mic-hint">(klawisze — bez podziału na progi)</span>`
+      : (sameList.length > 0
+          ? sameList.map((pos, idx) =>
+              `<button type="button" class="studio-cand-pill ${pos.isCurrent ? 'active' : ''}" data-action="apply-sel-pos" data-pos-kind="same" data-pos-idx="${idx}" data-pos-min="${pos.minFret}" data-pos-max="${pos.maxFret}" data-tip-name="${escapeHtml(pos.label)}" data-tip-desc="Przenosi zaznaczony fragment w tej samej oktawie w bezkolizyjny układ ${escapeHtml(pos.shortRange)}.">${escapeHtml(pos.shortRange)}${pos.isCurrent ? ' ✓' : ''}</button>`
+            ).join('')
+          : `<span class="studio-mic-hint">Brak innych wariantów w tej oktawie na gryfie 0–${curMaxFret}.</span>`);
+
+    const octCount = selAnalysis.octaveOptions.length;
+    const octHtml = octList.length > 0
+      ? octList.map((pos, idx) =>
+          `<button type="button" class="studio-cand-pill octave" data-action="apply-sel-pos" data-pos-kind="octave" data-pos-idx="${idx}" data-pos-min="${pos.minFret}" data-pos-max="${pos.maxFret}" data-tip-name="${escapeHtml(pos.label)}" data-tip-desc="Przenosi całe zaznaczenie o ${pos.octaveShift > 0 ? `+${pos.octaveShift}` : pos.octaveShift} okt. (${pos.semitones > 0 ? `+${pos.semitones}` : pos.semitones} półt.) w układ ${escapeHtml(pos.shortRange)} bez nakładania nut na struny.">${escapeHtml(pos.octaveShift > 0 ? `+${pos.octaveShift}` : pos.octaveShift)} okt.${pos.maxFret > 0 || pos.minFret > 0 ? ` · ${escapeHtml(pos.shortRange)}` : ''}</button>`
+        ).join('')
+      : `<span class="studio-mic-hint">Brak innych oktaw mieszczących się w pełni na gryfie 0–${curMaxFret} przy tym stroju.</span>`;
+
+    const expandedHtml = studioUi.selPosListExpanded
+      ? `<div class="studio-sel-pos-expanded">
+           <div class="studio-sel-pos-row">
+             <span class="studio-sel-pos-title">${uiIcon('pin')} Ta sama oktawa (0–${curMaxFret}):</span>
+             ${sameHtml}
+           </div>
+           <div class="studio-sel-pos-row">
+             <span class="studio-sel-pos-title">${uiIcon('arrows-v')} Inne oktawy (${octCount}):</span>
+             ${octHtml}
+           </div>
+         </div>`
+      : '';
+
+    selPosPanelHtml = `<div class="studio-sel-pos-panel">
+      <div class="studio-sel-drag-bar">
+        <span class="studio-sel-drag-hint">${isKeys
+          ? `${uiIcon('arrows-v')} Zaznaczono frazę klawiszy (${selAnalysis.noteCount} nut)`
+          : `<strong style="color:#fbbf24;">✥ Chwyć i przeciągnij frazę na gryfie</strong> · ${selAnalysis.noteCount} nut (${rangeTxt})`}</span>
+        <div class="studio-sel-drag-actions">
+          ${quickOctBtns}
+          ${totalOpts > 0 ? `<button type="button" class="studio-btn sm ${studioUi.selPosListExpanded ? 'active' : ''}" data-action="toggle-sel-pos-list" data-tip-name="Lista wszystkich pozycji i oktaw" data-tip-desc="Rozwija lub zwija pełną listę wariantów pozycji (${totalOpts}).">Lista (${totalOpts}) ${studioUi.selPosListExpanded ? '▴' : '▾'}</button>` : ''}
         </div>
-        <div class="studio-sel-pos-row">
-          <span class="studio-sel-pos-title">${uiIcon('arrows-v')} Inne oktawy (wykryto ${octCount} ${octCount === 1 ? 'oktawę' : (octCount >= 2 && octCount <= 4 ? 'oktawy' : 'oktaw')}):</span>
-          ${octHtml}
-        </div>
-      </div>`;
-    }
+      </div>
+      ${expandedHtml}
+    </div>`;
   }
 
   const phrasePositions = (!activeSel && track && track.instrumentType !== 'drums')
@@ -1033,6 +1136,33 @@ function renderAllStudio() {
        </div>`
     : '';
 
+  const showMicTuning = (micMode !== 'off') || Boolean(studioUi.micOptionsExpanded);
+  const micTuningHtml = showMicTuning
+    ? `<div class="studio-mic-tuning-row">
+         <div class="studio-mic-slider-wrap" data-tip-name="Tryb czułości wykrywania (1–3)" data-tip-desc="Tryb 1: Najczulszy (łapie najcichsze nuty, jak w Skalach). Tryb 2: Domyślny dla TAB (odcina pogłos poprzednich strun i skupia się na atakach). Tryb 3: Ścisły (wyłącznie wyraźne ataki).">
+           <span>Czułość</span>
+           <input id="studioDetectModeSlider" type="range" min="1" max="3" step="1" value="${detectMode}" data-action="studio-detect-mode" style="width:60px;">
+           <strong id="studioDetectModeVal" style="min-width:92px;text-align:center;">${escapeHtml(sensLabel)}</strong>
+         </div>
+         <label class="studio-mic-slider-wrap" data-tip-name="Minimalny czas nuty" data-tip-desc="Bramka czasu trwania odfiltrowująca krótkie trzaski i uderzenia krótsze niż próg.">
+           <span>Min.</span>
+           <input id="studioMinDurSlider" type="range" min="20" max="240" step="10" value="${minDurMs}" data-action="studio-mindur" style="width:62px;">
+           <strong id="studioMinDurVal">${minDurMs} ms</strong>
+         </label>
+         <div class="studio-engine-toggle" data-tip-name="Tryb rozpoznawania nagrania" data-tip-desc="Offline analizuje pełne audio po Stop (najdokładniej); Live wpisuje nuty na bieżąco.">
+           <button type="button" class="${recMode === 'offline' ? 'active' : ''}" data-action="set-rec-engine" data-engine="offline">Offline</button>
+           <button type="button" class="${recMode === 'live' ? 'active' : ''}" data-action="set-rec-engine" data-engine="live">Live</button>
+         </div>
+         <select data-action="studio-grid" class="studio-pal-select" data-tip-name="Siatka kwantyzacji" data-tip-desc="Najmniejsza jednostka rytmiczna przy kwantyzacji nagrania mikrofonowego.">
+           <option value="0" ${gridVal === 0 ? 'selected' : ''}>Siatka 1/4</option>
+           <option value="1" ${gridVal === 1 ? 'selected' : ''}>Siatka 1/8</option>
+           <option value="2" ${gridVal === 2 ? 'selected' : ''}>Siatka 1/16</option>
+           <option value="3" ${gridVal === 3 ? 'selected' : ''}>Siatka 1/32</option>
+         </select>
+         <button type="button" class="studio-btn sm" data-action="mic-recompute" ${micCtrl.hasLastRecording() ? '' : 'disabled'} data-tip-name="Przelicz nagranie" data-tip-desc="Ponownie przelicza ostatnie nagranie Offline z aktualną czułością, bramką ms i siatką bez ponownego grania.">↻ Przelicz</button>
+       </div>`
+    : '';
+
   const micPanelHtml = (track && track.instrumentType !== 'drums')
     ? `<div class="studio-mic-bar">
          <div class="studio-mic-row">
@@ -1041,30 +1171,12 @@ function renderAllStudio() {
            <button type="button" class="studio-btn sm ${micMode === 'playalong' ? 'active' : ''}" data-action="mic-mode" data-mic-mode="playalong" data-tip-name="Graj razem (Play-Along)" data-tip-desc="Wycisza aktywną ścieżkę i zlicza trafienia granych nut względem partytury.">${uiIcon('headphones')} Graj razem</button>
            <button type="button" class="studio-btn sm" data-action="insert-live-chord" data-tip-name="Wstaw akord z gryfu" data-tip-desc="Wpisuje aktualnie słyszane przez mikrofon lub podświetlone dźwięki jako akord w bieżącym slocie.">${uiIcon('plus')} Wstaw akord</button>
            ${micMode === 'playalong' ? `<span id="studioPlayAlongStats" class="studio-playalong-badge">Trafienia: <strong>${paStats.hits}/${paStats.total} (${paStats.percent}%)</strong> · ${escapeHtml(paStats.lastFeedback)}</span>` : ''}
-           <div style="margin-left:auto;display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
-             <div class="studio-mic-slider-wrap" data-tip-name="Tryb czułości wykrywania (1–3)" data-tip-desc="Tryb 1: Najczulszy (łapie najcichsze nuty, jak w Skalach). Tryb 2: Domyślny dla TAB (odcina pogłos poprzednich strun i skupia się na atakach). Tryb 3: Ścisły (wyłącznie wyraźne ataki).">
-               <span>Czułość</span>
-               <input id="studioDetectModeSlider" type="range" min="1" max="3" step="1" value="${detectMode}" data-action="studio-detect-mode" style="width:60px;">
-               <strong id="studioDetectModeVal" style="min-width:92px;text-align:center;">${escapeHtml(sensLabel)}</strong>
-             </div>
-             <label class="studio-mic-slider-wrap" data-tip-name="Minimalny czas nuty" data-tip-desc="Bramka czasu trwania odfiltrowująca krótkie trzaski i uderzenia krótsze niż próg.">
-               <span>Min.</span>
-               <input id="studioMinDurSlider" type="range" min="20" max="240" step="10" value="${minDurMs}" data-action="studio-mindur" style="width:62px;">
-               <strong id="studioMinDurVal">${minDurMs} ms</strong>
-             </label>
-             <div class="studio-engine-toggle" data-tip-name="Tryb rozpoznawania nagrania" data-tip-desc="Offline analizuje pełne audio po Stop (najdokładniej); Live wpisuje nuty na bieżąco.">
-               <button type="button" class="${recMode === 'offline' ? 'active' : ''}" data-action="set-rec-engine" data-engine="offline">Offline</button>
-               <button type="button" class="${recMode === 'live' ? 'active' : ''}" data-action="set-rec-engine" data-engine="live">Live</button>
-             </div>
-             <select data-action="studio-grid" class="studio-pal-select" data-tip-name="Siatka kwantyzacji" data-tip-desc="Najmniejsza jednostka rytmiczna przy kwantyzacji nagrania mikrofonowego.">
-               <option value="0" ${gridVal === 0 ? 'selected' : ''}>Siatka 1/4</option>
-               <option value="1" ${gridVal === 1 ? 'selected' : ''}>Siatka 1/8</option>
-               <option value="2" ${gridVal === 2 ? 'selected' : ''}>Siatka 1/16</option>
-               <option value="3" ${gridVal === 3 ? 'selected' : ''}>Siatka 1/32</option>
-             </select>
-             <button type="button" class="studio-btn sm" data-action="mic-recompute" ${micCtrl.hasLastRecording() ? '' : 'disabled'} data-tip-name="Przelicz nagranie" data-tip-desc="Ponownie przelicza ostatnie nagranie Offline z aktualną czułością, bramką ms i siatką bez ponownego grania.">↻ Przelicz</button>
+           <div style="margin-left:auto;display:flex;align-items:center;gap:6px;">
+             ${micCtrl.hasLastRecording() && !showMicTuning ? `<button type="button" class="studio-btn sm" data-action="mic-recompute" data-tip-name="Przelicz nagranie" data-tip-desc="Ponownie przelicza ostatnie nagranie Offline z aktualną czułością, bramką ms i siatką.">↻ Przelicz</button>` : ''}
+             <button type="button" class="studio-btn sm ${showMicTuning ? 'active' : ''}" data-action="toggle-mic-options" data-tip-name="Opcje czułości i kwantyzacji mikrofonu" data-tip-desc="Pokazuje lub ukrywa suwaki czułości, minimalnej długości nuty i siatki kwantyzacji nagrania.">${uiIcon('settings')} Opcje nagrania ${showMicTuning ? '▴' : '▾'}</button>
            </div>
          </div>
+         ${micTuningHtml}
        </div>
        ${(candPopoverHtml || phrasePosHtml) ? `<div class="studio-pos-bar">${candPopoverHtml}${phrasePosHtml}</div>` : ''}`
     : '';
@@ -1178,21 +1290,88 @@ function renderAllStudio() {
 
   const isListen = (studioUi.workMode === 'listen');
   const hasLabViz = (typeof window !== 'undefined' && Boolean(window.LocalNeckVisualizer3D));
+  const openMenu = studioUi.toolbarMenu;
   const dualSwitchHtml = `<div class="studio-dual-mode-switch" data-tip-name="Tryb pracy Studia TAB" data-tip-desc="▶ Odsłuch: czysty odtwarzacz z dużym TAB-em, pętlą A–B i blokadą przypadkowej edycji. ✎ Edycja: pełne narzędzia zapisu.">
     <button type="button" class="is-listen ${isListen ? 'active' : ''}" data-action="set-work-mode" data-mode="listen">${uiIcon('play')} Odsłuch</button>
     <button type="button" class="is-edit ${!isListen ? 'active' : ''}" data-action="set-work-mode" data-mode="edit">${uiIcon('edit')} Edycja</button>
   </div>`;
-  const loopControlsHtml = `<div class="studio-group">
+  const loopControlsHtml = `<div class="studio-tb-cluster">
     <button type="button" class="studio-btn sm ${studioUi.loopEnabled ? 'active' : ''}" data-action="toggle-loop" data-tip-name="Zapętl odtwarzanie (Pętla A–B)" data-tip-desc="Powtarza w kółko fragment między flagą startu i końca." data-tip-kbd="${STUDIO_ACTION_SHORTCUTS['toggle-loop']}" title="Pętla A–B (${STUDIO_ACTION_SHORTCUTS['toggle-loop']})">${uiIcon('repeat')} Pętla</button>
     <button type="button" class="studio-btn sm" data-action="set-loop-a" data-tip-name="Początek pętli" data-tip-desc="Ustawia start pętli na bieżącym takcie." data-tip-kbd="${STUDIO_ACTION_SHORTCUTS['set-loop-a']}" title="Początek pętli (${STUDIO_ACTION_SHORTCUTS['set-loop-a']})">${uiIcon('flag-start')} T.${studioUi.loopStart + 1}</button>
     <button type="button" class="studio-btn sm" data-action="set-loop-b" data-tip-name="Koniec pętli" data-tip-desc="Ustawia koniec pętli na bieżącym takcie." data-tip-kbd="${STUDIO_ACTION_SHORTCUTS['set-loop-b']}" title="Koniec pętli (${STUDIO_ACTION_SHORTCUTS['set-loop-b']})">${uiIcon('flag-end')} T.${studioUi.loopEnd + 1}</button>
   </div>`;
+  const speedQuickPcts = [50, 75, 100];
+  const speedControlsHtml = `<div class="studio-tb-cluster">
+    ${speedQuickPcts.map(pct =>
+      `<button type="button" class="studio-btn sm studio-speed-pill ${studioUi.speedPercent === pct ? 'active' : ''}" data-action="set-speed" data-speed="${pct}" data-tip-name="Prędkość ${pct}%" data-tip-desc="Skaluje tempo ćwiczenia do ${pct}% wartości bazowej.">${pct}%</button>`
+    ).join('')}
+    <input id="studioSpeedSlider" type="range" min="25" max="150" step="5" value="${studioUi.speedPercent}" data-action="speed-slider" data-tip-name="Suwak tempa (25–150%)" data-tip-desc="Płynna zmiana prędkości odtwarzania bez zmiany wysokości dźwięku." style="width:68px;">
+    <span id="studioEffectiveBpmLabel" class="studio-pill-badge" style="padding:3px 7px;font-size:11px;font-variant-numeric:tabular-nums;"><strong>${snap.effectiveBpm} BPM (${studioUi.speedPercent}%)</strong></span>
+    <button type="button" class="studio-btn sm ${studioUi.autoTempoEnabled ? 'active' : ''}" data-action="toggle-autotempo" data-tip-name="Auto-Tempo pętli" data-tip-desc="Automatycznie zwiększa tempo o +${studioUi.autoTempoStep} BPM po każdym przejściu pętli A–B.">${uiIcon('bolt')} Auto</button>
+  </div>`;
+  const hasBeatSelNow = Boolean(activeSel && activeSel.beatCount > 1);
+  const clearBtnLabel = hasBeatSelNow ? 'Wyczyść zazn.' : `Wyczyść T.${studioUi.cursor.measureIdx + 1}`;
+  const clearMenuPopover = openMenu === 'clear'
+    ? `<div class="studio-tb-popover">
+         <button type="button" class="studio-tb-menu-item" data-action="clear-current-scope">
+           <span>${uiIcon('trash')} ${hasBeatSelNow ? 'Wyczyść zaznaczenie' : `Wyczyść bieżący takt (T.${studioUi.cursor.measureIdx + 1})`}</span>
+           <span style="font-size:10px;color:var(--text-muted);">Shift+Del</span>
+         </button>
+         <button type="button" class="studio-tb-menu-item" data-action="clear-active-track">
+           <span>${uiIcon('layers')} Wyczyść aktywną ścieżkę</span>
+         </button>
+         <div class="studio-tb-menu-sep"></div>
+         <button type="button" class="studio-tb-menu-item danger" data-action="clear-whole-song">
+           <span>${uiIcon('trash')} Wyczyść cały utwór (1 pusty takt)</span>
+         </button>
+       </div>`
+    : '';
+  const exportMenuPopover = openMenu === 'export'
+    ? `<div class="studio-tb-popover">
+         <button type="button" class="studio-tb-menu-item" data-action="export-gp5"><span>${uiIcon('download')} Guitar Pro 5 (.GP5)</span></button>
+         <button type="button" class="studio-tb-menu-item" data-action="export-mid"><span>${uiIcon('download')} Standard MIDI (.MID)</span></button>
+         <button type="button" class="studio-tb-menu-item" data-action="export-json"><span>${uiIcon('upload')} Projekt Studia (.JSON)</span></button>
+       </div>`
+    : '';
+  const viewMenuPopover = openMenu === 'view'
+    ? `<div class="studio-tb-popover align-right">
+         <button type="button" class="studio-tb-menu-item ${studioUi.showScoreNoteNames ? 'active' : ''}" data-action="toggle-score-note-names">
+           <span>Nazwy nut (ABC)</span>
+           <span>${studioUi.showScoreNoteNames ? 'Wł.' : 'Wył.'}</span>
+         </button>
+         <button type="button" class="studio-tb-menu-item ${showAutoChords ? 'active' : ''}" data-action="toggle-auto-chords">
+           <span>Auto-akordy nad TAB</span>
+           <span>${showAutoChords ? 'Wł.' : 'Wył.'}</span>
+         </button>
+         <div class="studio-tb-menu-row">
+           <span>Takty w wierszu</span>
+           <select data-action="set-bars-per-row">
+             <option value="auto" ${studioUi.barsPerRow === 'auto' ? 'selected' : ''}>Auto</option>
+             <option value="2" ${String(studioUi.barsPerRow) === '2' ? 'selected' : ''}>2</option>
+             <option value="4" ${String(studioUi.barsPerRow) === '4' ? 'selected' : ''}>4</option>
+             <option value="6" ${String(studioUi.barsPerRow) === '6' ? 'selected' : ''}>6</option>
+           </select>
+         </div>
+         <div class="studio-tb-menu-sep"></div>
+         <button type="button" class="studio-tb-menu-item" data-action="import-sf2-trigger">
+           <span>${uiIcon('keys')} Wczytaj bank .SF2</span>
+           <span style="font-size:10px;color:var(--text-muted);">${sfStatus.loaded ? escapeHtml(sfStatus.name.slice(0, 12)) : 'Brak'}</span>
+         </button>
+         <div class="studio-tb-menu-row">
+           <span>Silnik dźwięku</span>
+           <div class="studio-engine-toggle">
+             <button type="button" class="${!sfEnabled ? 'active' : ''}" data-action="set-sound-mode" data-mode="webaudio">WebAudio</button>
+             <button type="button" class="${sfEnabled ? 'active' : ''}" data-action="set-sound-mode" data-mode="sf2" ${sfStatus.loaded ? '' : 'disabled'}>.SF2</button>
+           </div>
+         </div>
+       </div>`
+    : '';
 
   const zoneAHtml = isListen ? `
     <div class="studio-zone-a">
       <div class="studio-zone-a-row">
-        ${dualSwitchHtml}
-        <div class="studio-group">
+        <div class="studio-tb-cluster is-primary">
+          ${dualSwitchHtml}
           <button id="studioPlayToggleBtn" type="button" class="studio-btn sm primary" data-action="play-toggle" title="Odtwarzanie / Pauza (${STUDIO_ACTION_SHORTCUTS['play-toggle']})">${playingNow ? `${uiIcon('pause')} Pauza` : `${uiIcon('play')} Start`}</button>
           <button type="button" class="studio-btn sm" data-action="stop" title="Stop / Początek (${STUDIO_ACTION_SHORTCUTS.stop})">${uiIcon('stop')} Stop</button>
           <button type="button" class="studio-btn sm ${studioUi.countInEnabled ? 'active' : ''}" data-action="toggle-countin" title="Count-In (${STUDIO_ACTION_SHORTCUTS['toggle-countin']})">${uiIcon('clock')} 1-2-3-4</button>
@@ -1200,22 +1379,15 @@ function renderAllStudio() {
           <span id="studioCountInBadge" class="studio-countin-badge" style="display:none;"></span>
         </div>
         ${loopControlsHtml}
-        <div class="studio-group">
-          ${SPEED_PRESETS.map(pct =>
-            `<button type="button" class="studio-btn sm studio-speed-pill ${studioUi.speedPercent === pct ? 'active' : ''}" data-action="set-speed" data-speed="${pct}">${pct}%</button>`
-          ).join('')}
-          <input id="studioSpeedSlider" type="range" min="25" max="150" step="5" value="${studioUi.speedPercent}" data-action="speed-slider" style="width:72px;">
-          <span id="studioEffectiveBpmLabel" class="studio-pill-badge" style="padding:3px 7px;font-size:11px;font-variant-numeric:tabular-nums;"><strong>${snap.effectiveBpm} BPM (${studioUi.speedPercent}%)</strong></span>
-          <button type="button" class="studio-btn sm ${studioUi.autoTempoEnabled ? 'active' : ''}" data-action="toggle-autotempo" title="Zwiększa tempo co pętlę o +${studioUi.autoTempoStep} BPM">${uiIcon('bolt')} Auto</button>
-        </div>
-        <div class="studio-group" style="border-right:none;padding-right:0;margin-left:auto;">
+        ${speedControlsHtml}
+        <div class="studio-tb-cluster" style="margin-left:auto;">
           <button type="button" class="studio-btn sm ${studioUi.viewMode === 'tab' ? 'active' : ''}" data-action="set-view-mode" data-mode="tab">TAB</button>
           <button type="button" class="studio-btn sm ${studioUi.viewMode === 'staff' ? 'active' : ''}" data-action="set-view-mode" data-mode="staff">Nuty</button>
           <button type="button" class="studio-btn sm ${studioUi.viewMode === 'staff_tab' ? 'active' : ''}" data-action="set-view-mode" data-mode="staff_tab">Nuty+TAB</button>
           <button type="button" class="studio-btn sm ${studioUi.listenShowFretboard !== false ? 'active' : ''}" data-action="toggle-listen-fretboard">${uiIcon('guitar')} Gryf</button>
           <button type="button" class="studio-btn sm ${studioUi.listenShowArranger ? 'active' : ''}" data-action="toggle-listen-arranger">${uiIcon('layers')} Mikser</button>
           ${projectSelectHtml}
-          ${hasLabViz ? `<button type="button" class="studio-btn sm" data-action="open-lab-visualizer" style="border-color:rgba(56,189,248,0.5);color:#7dd3fc;">Wizualizer 3D</button>` : ''}
+          ${hasLabViz ? `<button type="button" class="studio-btn sm" data-action="open-lab-visualizer" style="border-color:rgba(243,146,55,0.48);color:var(--accent);">Wizualizer 3D</button>` : ''}
         </div>
         <span id="studioToastMsg" class="studio-toast" style="display:${studioUi.statusMsg ? 'inline-flex' : 'none'};">${escapeHtml(studioUi.statusMsg)}</span>
       </div>
@@ -1223,26 +1395,29 @@ function renderAllStudio() {
   ` : `
     <div class="studio-zone-a">
       <div class="studio-zone-a-row">
-        ${dualSwitchHtml}
-        <div class="studio-group">
+        <div class="studio-tb-cluster is-primary">
+          ${dualSwitchHtml}
           <button id="studioPlayToggleBtn" type="button" class="studio-btn sm primary" data-action="play-toggle" data-tip-name="Odtwarzanie" data-tip-desc="Uruchamia lub zatrzymuje (pauza) odtwarzanie wszystkich słyszalnych ścieżek." data-tip-kbd="${STUDIO_ACTION_SHORTCUTS['play-toggle']}" title="Odtwarzanie / Pauza (${STUDIO_ACTION_SHORTCUTS['play-toggle']})">${playingNow ? `${uiIcon('pause')} Pauza` : `${uiIcon('play')} Start`}</button>
           <button type="button" class="studio-btn sm" data-action="stop" data-tip-name="Stop" data-tip-desc="Zatrzymuje odtwarzanie i cofa kursor na początek pętli lub utworu." data-tip-kbd="${STUDIO_ACTION_SHORTCUTS.stop}" title="Stop / Początek (${STUDIO_ACTION_SHORTCUTS.stop})">${uiIcon('stop')} Stop</button>
-          <button type="button" class="studio-btn sm ${studioUi.countInEnabled ? 'active' : ''}" data-action="toggle-countin" data-tip-name="Count-In (1-2-3-4)" data-tip-desc="Odlicza jeden pełny takt metronomem przed rozpoczęciem odtwarzania lub nagrywania." data-tip-kbd="${STUDIO_ACTION_SHORTCUTS['toggle-countin']}" title="Count-In (${STUDIO_ACTION_SHORTCUTS['toggle-countin']})">${uiIcon('clock')} 1-2-3-4</button>
           <button type="button" class="studio-btn sm ${studioUi.metronomeEnabled ? 'active' : ''}" data-action="toggle-metronome" data-tip-name="Metronom" data-tip-desc="Włącza lub wyłącza klik metronomu podczas odtwarzania." data-tip-kbd="${STUDIO_ACTION_SHORTCUTS['toggle-metronome']}" title="Metronom (${STUDIO_ACTION_SHORTCUTS['toggle-metronome']})">${uiIcon('metronome')} Metr.</button>
+          <button type="button" class="studio-btn sm ${studioUi.countInEnabled ? 'active' : ''}" data-action="toggle-countin" data-tip-name="Count-In (1-2-3-4)" data-tip-desc="Odlicza jeden pełny takt metronomem przed rozpoczęciem odtwarzania lub nagrywania." data-tip-kbd="${STUDIO_ACTION_SHORTCUTS['toggle-countin']}" title="Count-In (${STUDIO_ACTION_SHORTCUTS['toggle-countin']})">${uiIcon('clock')} 1-2-3-4</button>
           <button type="button" class="studio-btn sm ${studioUi.metroPanelOpen ? 'active' : ''}" data-action="toggle-metro-panel" data-tip-name="Klockowy metronom akcentów (A / B / C)" data-tip-desc="Rozwija siatkę ustawiania akcentów A/B/C dla każdej miary taktu oraz podpodziałów ×1–×4.">${uiIcon('grid')}</button>
           <span id="studioCountInBadge" class="studio-countin-badge" style="display:none;"></span>
         </div>
 
         ${loopControlsHtml}
+        ${speedControlsHtml}
 
-        <div class="studio-group" style="border-right:none;padding-right:0;">
-          ${SPEED_PRESETS.map(pct =>
-            `<button type="button" class="studio-btn sm studio-speed-pill ${studioUi.speedPercent === pct ? 'active' : ''}" data-action="set-speed" data-speed="${pct}" data-tip-name="Prędkość ${pct}%" data-tip-desc="Skaluje tempo ćwiczenia do ${pct}% wartości bazowej.">${pct}%</button>`
-          ).join('')}
-          <input id="studioSpeedSlider" type="range" min="25" max="150" step="5" value="${studioUi.speedPercent}" data-action="speed-slider" data-tip-name="Suwak tempa (25–150%)" data-tip-desc="Płynna zmiana prędkości odtwarzania bez zmiany wysokości dźwięku." style="width:72px;">
-          <span id="studioEffectiveBpmLabel" class="studio-pill-badge" style="padding:3px 7px;font-size:11px;font-variant-numeric:tabular-nums;"><strong>${snap.effectiveBpm} BPM (${studioUi.speedPercent}%)</strong></span>
-          <button type="button" class="studio-btn sm ${studioUi.autoTempoEnabled ? 'active' : ''}" data-action="toggle-autotempo" data-tip-name="Auto-Tempo pętli" data-tip-desc="Automatycznie zwiększa tempo o +${studioUi.autoTempoStep} BPM po każdym przejściu pętli A–B.">${uiIcon('bolt')} Auto</button>
+        <div class="studio-tb-cluster">
+          <button type="button" class="studio-btn sm" data-action="undo" ${studioUi.history.canUndo() ? '' : 'disabled'} data-tip-name="Cofnij" data-tip-desc="Cofa ostatnią operację edycji (historia 50 kroków)." data-tip-kbd="${STUDIO_ACTION_SHORTCUTS.undo}" title="Cofnij (${STUDIO_ACTION_SHORTCUTS.undo})">↩</button>
+          <button type="button" class="studio-btn sm" data-action="redo" ${studioUi.history.canRedo() ? '' : 'disabled'} data-tip-name="Ponów" data-tip-desc="Przywraca cofniętą zmianę." data-tip-kbd="${STUDIO_ACTION_SHORTCUTS.redo}" title="Ponów (${STUDIO_ACTION_SHORTCUTS.redo})">↪</button>
+          <div class="studio-tb-dropdown">
+            <button type="button" class="studio-btn sm danger studio-tb-split-main" data-action="clear-current-scope" data-tip-name="${escapeHtml(clearBtnLabel)}" data-tip-desc="Czyści zaznaczenie lub zawartość bieżącego taktu (zostawia czystą pauzę; możesz cofnąć Ctrl+Z).">${uiIcon('trash')} Wyczyść</button>
+            <button type="button" class="studio-btn sm danger studio-tb-split-caret ${openMenu === 'clear' ? 'active' : ''}" data-action="toggle-tb-menu" data-menu="clear" data-tip-name="Opcje czyszczenia" data-tip-desc="Wyczyść bieżący takt, całą ścieżkę lub cały projekt (zresetuj do 1 pustego taktu).">▾</button>
+            ${clearMenuPopover}
+          </div>
         </div>
+
         <div class="studio-uimode-switch" style="margin-left:auto;" data-tip-name="Tryb interfejsu Studia TAB" data-tip-desc="Uproszczony: prosty liniowy układ taktów z pętlą A–B bez zbędnych oznaczeń. Pro: pełne repetycje i narzędzia notacyjne.">
           <button type="button" class="${!isProUi ? 'active' : ''}" data-action="set-studio-ui-mode" data-mode="simple">Uproszczony</button>
           <button type="button" class="${isProUi ? 'active' : ''}" data-action="set-studio-ui-mode" data-mode="pro">Pro</button>
@@ -1251,50 +1426,38 @@ function renderAllStudio() {
       </div>
 
       <div class="studio-zone-a-row">
-        <div class="studio-group">
+        <div class="studio-tb-cluster">
+          <button type="button" class="studio-btn sm" data-action="new-song" data-tip-name="Nowy projekt (1 takt)" data-tip-desc="Tworzy czysty projekt zaczynający się od 1 pustego taktu.">${uiIcon('file-plus')} Nowy</button>
+          <button type="button" class="studio-btn sm primary" data-action="save-project-local" data-tip-name="Zapisz w bibliotece lokalnej" data-tip-desc="Zapisuje ten utwór trwale w lokalnym folderze user_library/studio/." data-tip-kbd="${STUDIO_ACTION_SHORTCUTS['save-project-local']}" title="Zapisz projekt (${STUDIO_ACTION_SHORTCUTS['save-project-local']})">${uiIcon('save')} Zapisz</button>
+          <button type="button" class="studio-btn sm" data-action="import-json-trigger" data-tip-name="Wczytaj z pliku" data-tip-desc="Wczytuje pliki (.gitara-studio.json, .gitara-tab.json, .mid) na stałe do biblioteki." data-tip-kbd="${STUDIO_ACTION_SHORTCUTS['import-json-trigger']}" title="Importuj pliki (${STUDIO_ACTION_SHORTCUTS['import-json-trigger']})">${uiIcon('folder')} Wczytaj</button>
+          ${projectSelectHtml}
+          <div class="studio-tb-dropdown">
+            <button type="button" class="studio-btn sm ${openMenu === 'export' ? 'active' : ''}" data-action="toggle-tb-menu" data-menu="export" data-tip-name="Eksport pliku" data-tip-desc="Pobierz projekt jako .GP5, .MID lub .JSON.">${uiIcon('upload')} Eksport ▾</button>
+            ${exportMenuPopover}
+          </div>
+        </div>
+
+        <div class="studio-tb-cluster">
           <select data-action="set-timesig" data-tip-name="Metrum taktu" data-tip-desc="Ustawia metrum (np. 4/4, 3/4, 6/8) od bieżącego taktu.">${timeSigOptions}</select>
           ${isProUi ? `
             <button type="button" class="studio-btn sm ${studioUi.viewMode === 'tab' ? 'active' : ''}" data-action="set-view-mode" data-mode="tab" data-tip-name="Widok TAB" data-tip-desc="Wyświetla samą tabulaturę gitarową/basową.">${uiIcon('guitar')} TAB</button>
-            <button type="button" class="studio-btn sm ${studioUi.viewMode === 'staff' ? 'active' : ''}" data-action="set-view-mode" data-mode="staff" data-tip-name="Widok Nuty (pięciolinia)" data-tip-desc="Przejrzysta pięciolinia bez TAB. Przy kilku instrumentach włącza widok całego zespołu naraz.">${uiIcon('score')} Nuty</button>
-            <button type="button" class="studio-btn sm ${studioUi.viewMode === 'staff_tab' ? 'active' : ''}" data-action="set-view-mode" data-mode="staff_tab" data-tip-name="Widok Nuty + TAB" data-tip-desc="Wyświetla pięciolinię w kluczu wiolinowym/basowym nad tabulaturą.">${uiIcon('score')} Nuty+TAB</button>
-            <button type="button" class="studio-btn sm ${studioUi.showScoreNoteNames ? 'active' : ''}" data-action="toggle-score-note-names" data-tip-name="Nazwy nut (A–G)" data-tip-desc="Pokazuje czytelne nazwy dźwięków nad pięciolinią.">ABC</button>
-            <button type="button" class="studio-btn sm ${showAutoChords ? 'active' : ''}" data-action="toggle-auto-chords" data-tip-name="Auto-akordy nad TAB" data-tip-desc="Automatycznie rozpoznaje i pokazuje akordy (z ChordNamer, A–G) nad wielodźwiękami oraz arpeggiami.">${uiIcon('search')} Auto-akordy</button>
-            <select data-action="set-bars-per-row" data-tip-name="Takty w wierszu" data-tip-desc="Liczba taktów przypadająca na jeden wiersz partytury.">
-              <option value="auto" ${studioUi.barsPerRow === 'auto' ? 'selected' : ''}>Wiersz: Auto</option>
-              <option value="2" ${String(studioUi.barsPerRow) === '2' ? 'selected' : ''}>2 takty</option>
-              <option value="4" ${String(studioUi.barsPerRow) === '4' ? 'selected' : ''}>4 takty</option>
-              <option value="6" ${String(studioUi.barsPerRow) === '6' ? 'selected' : ''}>6 taktów</option>
-            </select>
-            <button type="button" class="studio-btn sm" data-action="detect-key" data-tip-name="Wykryj tonację" data-tip-desc="Analizuje zapisane nuty algorytmem Krumhansla-Schmucklera i ustawia skalę gryfu.">${uiIcon('search')} Tonacja</button>
+            <button type="button" class="studio-btn sm ${studioUi.viewMode === 'staff' ? 'active' : ''}" data-action="set-view-mode" data-mode="staff" data-tip-name="Widok Nuty (pięciolinia)" data-tip-desc="Przejrzysta pięciolinia bez TAB.">${uiIcon('score')} Nuty</button>
+            <button type="button" class="studio-btn sm ${studioUi.viewMode === 'staff_tab' ? 'active' : ''}" data-action="set-view-mode" data-mode="staff_tab" data-tip-name="Widok Nuty + TAB" data-tip-desc="Pięciolinia nad tabulaturą.">${uiIcon('score')} Nuty+TAB</button>
           ` : `
             <button type="button" class="studio-btn sm ${studioUi.viewMode === 'staff_tab' ? 'active' : ''}" data-action="toggle-simple-staff" data-tip-name="Przełącz TAB / Nuty+TAB" data-tip-desc="Szybkie przełączenie między samym TAB-em a widokiem Nuty+TAB.">${studioUi.viewMode === 'staff_tab' ? `${uiIcon('score')} Nuty+TAB` : `${uiIcon('guitar')} TAB`}</button>
-            <button type="button" class="studio-btn sm ${showAutoChords ? 'active' : ''}" data-action="toggle-auto-chords" data-tip-name="Auto-akordy nad TAB" data-tip-desc="Automatycznie rozpoznaje i pokazuje akordy (z ChordNamer, A–G) nad wielodźwiękami oraz arpeggiami.">${uiIcon('search')} Auto-akordy</button>
-            <button type="button" class="studio-btn sm" data-action="detect-key" data-tip-name="Wykryj tonację" data-tip-desc="Analizuje zapisane nuty algorytmem Krumhansla-Schmucklera i ustawia skalę gryfu.">${uiIcon('search')} Tonacja</button>
           `}
+          <div class="studio-tb-dropdown">
+            <button type="button" class="studio-btn sm ${openMenu === 'view' ? 'active' : ''}" data-action="toggle-tb-menu" data-menu="view" data-tip-name="Opcje widoku i dźwięku" data-tip-desc="Nazwy nut (ABC), Auto-akordy, liczba taktów w wierszu, bank .SF2 oraz WebAudio/SF2.">${uiIcon('sliders')} Widok i Audio ▾</button>
+            ${viewMenuPopover}
+          </div>
         </div>
 
-        <div class="studio-group" style="border-right:none;padding-right:0;">
-          ${projectSelectHtml}
-          <button type="button" class="studio-btn sm" data-action="new-song" data-tip-name="Nowy projekt" data-tip-desc="Tworzy czysty projekt z jedną ścieżką gitary i perkusją.">${uiIcon('file-plus')} Nowy</button>
-          <button type="button" class="studio-btn sm primary" data-action="save-project-local" data-tip-name="Zapisz w bibliotece lokalnej" data-tip-desc="Zapisuje ten utwór trwale w lokalnym folderze user_library/studio/." data-tip-kbd="${STUDIO_ACTION_SHORTCUTS['save-project-local']}" title="Zapisz projekt (${STUDIO_ACTION_SHORTCUTS['save-project-local']})">${uiIcon('save')} Zapisz</button>
-          <button type="button" class="studio-btn sm" data-action="export-json" data-tip-name="Eksportuj plik .gitara-studio.json" data-tip-desc="Pobiera plik projektu gotowy do wysłania znajomym.">${uiIcon('upload')} Eksportuj</button>
-          <button type="button" class="studio-btn sm" data-action="import-json-trigger" data-tip-name="Importuj pliki do biblioteki" data-tip-desc="Wczytuje jeden lub wiele plików (.gitara-studio.json, .gitara-tab.json, .gitara-pack.json, .mid) na stałe do biblioteki." data-tip-kbd="${STUDIO_ACTION_SHORTCUTS['import-json-trigger']}" title="Importuj pliki (${STUDIO_ACTION_SHORTCUTS['import-json-trigger']})">${uiIcon('folder')} Wczytaj</button>
-          <button type="button" class="studio-btn sm" data-action="export-gp5" data-tip-name="Eksportuj Guitar Pro 5" data-tip-desc="Generuje binarny plik .GP5 ze wszystkimi ścieżkami, technikami, markerami i perkusją GM.">${uiIcon('download')} .GP5</button>
-          ${isProUi ? `
-            <button type="button" class="studio-btn sm" data-action="export-mid" data-tip-name="Eksportuj Standard MIDI" data-tip-desc="Generuje wielościeżkowy plik .MID (Format 1) z tempem, tonacją i kanałem perkusji 10.">${uiIcon('download')} .MID</button>
-            <button type="button" class="studio-btn sm" data-action="import-sf2-trigger" title="Wczytaj SoundFont2 (.sf2)" data-tip-name="Wczytaj SoundFont2 (.sf2)" data-tip-desc="Ładuje lokalny bank brzmień .sf2 (bank 0 + perkusja 128) do odtwarzania offline w WebAudio.">${uiIcon('keys')} ${sfStatus.loaded ? escapeHtml(sfStatus.name.slice(0, 14)) : '.SF2'}</button>
-            <div class="studio-engine-toggle" data-tip-name="Silnik dźwięku" data-tip-desc="Przełącza syntezę pomiędzy wbudowanym WebAudio a wczytanym bankiem SoundFont2 (.sf2).">
-              <button type="button" class="${!sfEnabled ? 'active' : ''}" data-action="set-sound-mode" data-mode="webaudio">WebAudio</button>
-              <button type="button" class="${sfEnabled ? 'active' : ''}" data-action="set-sound-mode" data-mode="sf2" ${sfStatus.loaded ? '' : 'disabled'}>.SF2</button>
-            </div>
-          ` : ''}
-          ${hasLabViz ? `<button type="button" class="studio-btn sm" data-action="open-lab-visualizer" style="border-color:rgba(56,189,248,0.5);color:#7dd3fc;">Wizualizer 3D</button>` : ''}
-          <input id="studioJsonFileInput" type="file" multiple accept=".json,.gitara.json,.gitara-studio.json,.gitara-tab.json,.gitara-pack.json,.mid,.midi,application/json,audio/midi" style="display:none;" data-action="import-json-file">
-          <input id="studioSf2FileInput" type="file" accept=".sf2" style="display:none;" data-action="import-sf2-file">
-          <button type="button" class="studio-btn sm" data-action="undo" ${studioUi.history.canUndo() ? '' : 'disabled'} data-tip-name="Cofnij" data-tip-desc="Cofa ostatnią operację edycji (historia 50 kroków)." data-tip-kbd="${STUDIO_ACTION_SHORTCUTS.undo}" title="Cofnij (${STUDIO_ACTION_SHORTCUTS.undo})">↩</button>
-          <button type="button" class="studio-btn sm" data-action="redo" ${studioUi.history.canRedo() ? '' : 'disabled'} data-tip-name="Ponów" data-tip-desc="Przywraca cofniętą zmianę." data-tip-kbd="${STUDIO_ACTION_SHORTCUTS.redo}" title="Ponów (${STUDIO_ACTION_SHORTCUTS.redo})">↪</button>
+        <div style="display:flex;align-items:center;gap:5px;margin-left:auto;">
+          ${hasLabViz ? `<button type="button" class="studio-btn sm" data-action="open-lab-visualizer" style="border-color:rgba(243,146,55,0.48);color:var(--accent);">Wizualizer 3D</button>` : ''}
           <button type="button" class="studio-btn sm ${studioUi.shortcutsModalOpen ? 'active' : ''}" data-action="open-shortcuts" data-tip-name="Skróty klawiszowe (styl Guitar Pro 8)" data-tip-desc="Pokazuje zsynchronizowaną listę skrótów dla każdego przycisku Studia TAB." data-tip-kbd="${STUDIO_ACTION_SHORTCUTS['open-shortcuts']}" title="Skróty (${STUDIO_ACTION_SHORTCUTS['open-shortcuts']})">?</button>
         </div>
+        <input id="studioJsonFileInput" type="file" multiple accept=".json,.gitara.json,.gitara-studio.json,.gitara-tab.json,.gitara-pack.json,.mid,.midi,application/json,audio/midi" style="display:none;" data-action="import-json-file">
+        <input id="studioSf2FileInput" type="file" accept=".sf2" style="display:none;" data-action="import-sf2-file">
       </div>
     </div>
   `;
@@ -1346,7 +1509,12 @@ function renderAllStudio() {
                       data-tip-desc="${isDrumTrack ? 'Kliknięcie komórki lub klocka jedynie odsłuchuje dźwięk / próbkę bez modyfikacji taktu.' : (isKeysTrack ? 'Kliknięcie jedynie odsłuchuje dźwięk bez modyfikacji partytury.' : 'Kliknięcie progu jedynie odsłuchuje dźwięk bez modyfikacji partytury.')}">${uiIcon('volume')} Odsłuch</button>
               ${isDrumTrack ? `<button id="studioDrumPreviewBtn" type="button" class="studio-btn sm ${isDrumMeasurePreview ? 'primary' : ''}" data-action="drum-preview-toggle" data-tip-name="Odsłuch samej perkusji" data-tip-desc="Odtwarza w pętli wyłącznie układany takt perkusji (${studioUi.cursor.measureIdx + 1}) bez gitar i basu oraz bez zmiany przycisków Solo/Mute.">${isDrumMeasurePreview ? `${uiIcon('stop')} Stop odsłuchu` : `${uiIcon('play')} Odsłuchaj perkusję (T.${studioUi.cursor.measureIdx + 1})`}</button>` : ''}
             ` : `<span class="studio-mic-hint" style="font-style:normal;">Podgląd na żywo podczas odtwarzania</span>`}
-            ${!isDrumTrack ? `<button type="button" class="studio-btn sm ${studioUi.showScaleHints ? 'active' : ''}" data-action="toggle-scale-hints" data-tip-name="Podpowiedzi skali" data-tip-desc="Pokazuje na podglądzie stopnie wybranej tonacji utworu.">Skala: ${studioUi.showScaleHints ? 'Wł.' : 'Wył.'}</button>` : ''}
+            ${!isDrumTrack ? `<div class="studio-scale-pill">
+              <button type="button" class="studio-btn sm ${studioUi.showScaleHints ? 'active' : ''}" data-action="toggle-scale-hints" data-tip-name="Podpowiedzi skali na gryfie" data-tip-desc="Włącza lub wyłącza podświetlanie skali na gryfie.">Skala</button>
+              <select class="studio-scale-select" data-action="insp-key-root" data-tip-name="Tonacja skali gryfu" data-tip-desc="Wybierz dźwięk bazowy skali wyświetlanej na gryfie.">${keyRootOptionsHtml}</select>
+              <select class="studio-scale-select wide" data-action="insp-key-scale" data-tip-name="Rodzaj skali gryfu" data-tip-desc="Wybierz skalę lub tryb kościelny do podpowiedzi na gryfie.">${keyScaleOptionsHtml}</select>
+              ${!isListen ? `<button type="button" class="studio-btn sm" data-action="detect-key" data-tip-name="Auto-wykryj skalę" data-tip-desc="Dopasowuje tonację i skalę automatycznie do nut w tabulaturze.">${uiIcon('search')} Auto</button>` : ''}
+            </div>` : ''}
             ${octaveControlsHtml}
             ${isFretboardTrack ? `<div class="studio-zoom-pill" data-tip-name="Skalowanie gryfu (Zoom)" data-tip-desc="Zsynchronizowane z globalnym ustawieniem rozmiaru gryfu (75%–150%).">
               <span>${uiIcon('search')} Gryf</span>
@@ -1468,6 +1636,9 @@ function applyLoadedStudioItem(rawItem, { savedId = null, demoId = null } = {}) 
   studioUi.positionAreaRange = null;
   studioUi.phrasePositions = [];
   studioUi.selectedPhrasePosIdx = -1;
+  studioUi.lastClickedTabCellKey = '';
+  studioUi.toolbarMenu = null;
+  studioUi.loopStart = 0;
   studioUi.loopEnd = Math.min(3, Math.max(0, getMasterMeasureCount(studioUi.song) - 1));
   reloadPlayerFromSong();
 }
@@ -1861,6 +2032,7 @@ const inputCtrl = createStudioInputController({
   pushUndo: () => pushUndoSnapshot(),
   onSongChanged: (preservePlayback) => reloadPlayerFromSong(preservePlayback),
   onCursorMoved: () => {
+    studioUi.lastClickedTabCellKey = '';
     player.setActiveTrack(studioUi.activeTrackIdx);
     clampCursor();
   },
@@ -1886,7 +2058,7 @@ const inputCtrl = createStudioInputController({
     renderAllStudio();
   },
   onShortcutFlash: (cmdId) => flashStudioShortcutButton(cmdId),
-  onSeek: (mIdx, bIdx) => { clampCursor(); player.seekTo(mIdx, bIdx); },
+  onSeek: (mIdx, bIdx) => { studioUi.lastClickedTabCellKey = ''; clampCursor(); player.seekTo(mIdx, bIdx); },
   onSetLoop: ({ enabled, start, end }) => {
     studioUi.loopEnabled = enabled;
     studioUi.loopStart = start;
@@ -1920,6 +2092,7 @@ function handleStageAction(target, eventType, origEvent = null) {
   // Obsługa kliknięcia bezpośrednio w uderzenie/takt na SVG TAB (z wyborem ścieżki, uderzenia i struny z Y)
   const beatHit = target.closest('.studio-beat-hit');
   if (beatHit && eventType === 'click') {
+    studioUi.toolbarMenu = null;
     if (suppressNextBeatClick) {
       suppressNextBeatClick = false;
       return;
@@ -1929,6 +2102,32 @@ function handleStageAction(target, eventType, origEvent = null) {
     const mIdx = Number(beatHit.getAttribute('data-measure')) || 0;
     const bIdx = Number(beatHit.getAttribute('data-beat')) || 0;
     const clickedStr = resolveClickedStringFromEvent(beatHit, origEvent);
+    const effStr = clickedStr !== null ? clickedStr : studioUi.cursor.stringIdx;
+    const cellKey = `${tIdx}:${mIdx}:${bIdx}:${effStr}`;
+    const trHit = studioUi.song.tracks?.[tIdx];
+    const isDrumHit = Boolean(trHit && (trHit.instrumentType === 'drums' || trHit.isPercussion));
+    if (
+      studioUi.workMode !== 'listen' &&
+      !isDrumHit &&
+      clickedStr !== null &&
+      studioUi.lastClickedTabCellKey === cellKey &&
+      studioUi.activeTrackIdx === tIdx &&
+      studioUi.cursor.measureIdx === mIdx &&
+      studioUi.cursor.beatIdx === bIdx &&
+      studioUi.cursor.stringIdx === clickedStr
+    ) {
+      const existingNote = getNoteAt(studioUi.song, tIdx, mIdx, bIdx, clickedStr);
+      if (existingNote) {
+        pushUndoSnapshot();
+        deleteNoteAt(studioUi.song, tIdx, mIdx, bIdx, clickedStr);
+        studioUi.lastClickedTabCellKey = '';
+        reloadPlayerFromSong(true);
+        showToast('Odznaczono nutę (Ctrl+Z aby cofnąć)');
+        renderAllStudio();
+        return;
+      }
+    }
+    studioUi.lastClickedTabCellKey = cellKey;
     studioUi.beatSelection = null;
     studioUi.selectionStart = null;
     studioUi.selectionEnd = null;
@@ -1956,8 +2155,17 @@ function handleStageAction(target, eventType, origEvent = null) {
   }
 
   const actionEl = target.closest('[data-action]');
-  if (!actionEl) return;
+  if (!actionEl) {
+    if (eventType === 'click' && studioUi.toolbarMenu && !target.closest('.studio-tb-dropdown')) {
+      studioUi.toolbarMenu = null;
+      renderAllStudio();
+    }
+    return;
+  }
   const action = actionEl.getAttribute('data-action');
+  if (eventType === 'click' && action !== 'toggle-tb-menu' && studioUi.toolbarMenu) {
+    studioUi.toolbarMenu = null;
+  }
 
   if (eventType === 'click') {
     switch (action) {
@@ -2217,7 +2425,7 @@ function handleStageAction(target, eventType, origEvent = null) {
         return;
       }
       case 'open-lab-visualizer': {
-        getHost()?.openLabVisualizer?.();
+        getHost()?.openLabVisualizer?.({ source: 'studio_song' });
         return;
       }
       case 'toggle-simple-staff': {
@@ -2373,21 +2581,25 @@ function handleStageAction(target, eventType, origEvent = null) {
         studioUi.proBackup = null;
         studioUi.selPosAnalysis = null;
         studioUi.activeDuration = null;
-        studioUi.song = createEmptySong({ title: 'Nowy projekt', bpm: 120, measureCount: 4 });
+        studioUi.song = createEmptySong({ title: 'Nowy projekt', bpm: 120, measureCount: 1 });
         syncTrackWithGlobalTuning(studioUi.song.tracks?.[0]);
         studioUi.activeTrackIdx = 0;
         studioUi.cursor = { measureIdx: 0, beatIdx: 0, stringIdx: 0 };
+        studioUi.loopStart = 0;
+        studioUi.loopEnd = 0;
         studioUi.beatSelection = null;
         studioUi.selectionStart = null;
         studioUi.selectionEnd = null;
         studioUi.lastPlacedNote = null;
+        studioUi.lastClickedTabCellKey = '';
+        studioUi.toolbarMenu = null;
         studioUi.positionAreaRange = null;
         studioUi.savedPositionAreaRange = null;
         studioUi.phrasePositions = [];
         studioUi.selectedPhrasePosIdx = -1;
         if (studioUi.studioPrefs?.uiMode !== 'pro') enterSimpleModeProjection();
         reloadPlayerFromSong();
-        showToast('Utworzono pusty projekt (Gitara + Perkusja)');
+        showToast('Utworzono nowy projekt (1 takt — kliknij „+ Takt” lub → aby dopisywać)');
         renderAllStudio();
         return;
       case 'export-json':
@@ -2450,6 +2662,20 @@ function handleStageAction(target, eventType, origEvent = null) {
         }
         return;
       }
+      case 'toggle-sel-pos-list':
+        studioUi.selPosListExpanded = !studioUi.selPosListExpanded;
+        renderAllStudio();
+        return;
+      case 'toggle-mic-options':
+        studioUi.micOptionsExpanded = !studioUi.micOptionsExpanded;
+        renderAllStudio();
+        return;
+      case 'quick-sel-octave': {
+        const octVal = Number(actionEl.getAttribute('data-oct')) || 0;
+        const pos = (studioUi.selPosAnalysis?.octaveOptions || []).find(o => o.octaveShift === octVal)?.positions?.[0] || null;
+        if (pos) applySelectedPhraseTarget(pos, 'octave');
+        return;
+      }
       case 'apply-sel-pos': {
         const kind = actionEl.getAttribute('data-pos-kind') === 'octave' ? 'octave' : 'same';
         const posIdx = Number(actionEl.getAttribute('data-pos-idx'));
@@ -2458,21 +2684,7 @@ function handleStageAction(target, eventType, origEvent = null) {
           : (studioUi.selPosAnalysis?.sameOctave || []);
         const pos = list[posIdx];
         if (!pos) return;
-        pushUndoSnapshot();
-        const applied = applyPhrasePosition(studioUi.song, studioUi.activeTrackIdx, pos);
-        if (applied > 0) {
-          studioUi.positionAreaRange = (pos.maxFret > 0 || pos.minFret > 0)
-            ? { minFret: pos.minFret, maxFret: pos.maxFret, label: pos.label }
-            : null;
-          studioUi.savedPositionAreaRange = studioUi.positionAreaRange ? { ...studioUi.positionAreaRange } : null;
-          reloadPlayerFromSong(true);
-          showToast(kind === 'octave'
-            ? `Przeniesiono zaznaczenie: ${pos.label}`
-            : `Zmieniono pozycję zaznaczenia na ${pos.shortRange}`);
-          renderAllStudio();
-        } else {
-          showToast('Nie można zastosować tej pozycji (kolizja lub zakres strun).');
-        }
+        applySelectedPhraseTarget(pos, kind);
         return;
       }
       case 'toggle-library': {
@@ -2582,7 +2794,7 @@ function handleStageAction(target, eventType, origEvent = null) {
         const tplTitle = tpl === 'guitar_solo'
           ? 'Gitara solo'
           : (tpl === 'bass_drums' ? 'Bas + Perkusja' : 'Nowy projekt');
-        const nextSong = createEmptySong({ title: tplTitle, bpm: 120, measureCount: 4 });
+        const nextSong = createEmptySong({ title: tplTitle, bpm: 120, measureCount: 1 });
         if (tpl === 'guitar_solo' && nextSong.tracks.length > 1) {
           removeTrack(nextSong, 1);
         } else if (tpl === 'bass_drums') {
@@ -2593,10 +2805,14 @@ function handleStageAction(target, eventType, origEvent = null) {
         if (tpl !== 'bass_drums') syncTrackWithGlobalTuning(studioUi.song.tracks?.[0]);
         studioUi.activeTrackIdx = 0;
         studioUi.cursor = { measureIdx: 0, beatIdx: 0, stringIdx: 0 };
+        studioUi.loopStart = 0;
+        studioUi.loopEnd = 0;
         studioUi.beatSelection = null;
         studioUi.selectionStart = null;
         studioUi.selectionEnd = null;
         studioUi.lastPlacedNote = null;
+        studioUi.lastClickedTabCellKey = '';
+        studioUi.toolbarMenu = null;
         studioUi.positionAreaRange = null;
         studioUi.savedPositionAreaRange = null;
         studioUi.phrasePositions = [];
@@ -2745,6 +2961,10 @@ function handleStageAction(target, eventType, origEvent = null) {
         return;
       }
       case 'fb-click': {
+        if (suppressNextFretClick) {
+          suppressNextFretClick = false;
+          return;
+        }
         const s = Number(actionEl.getAttribute('data-fb-string')) || 0;
         const f = Number(actionEl.getAttribute('data-fb-fret')) || 0;
         inputCtrl.handleFretClick(s, f, { shiftKey: Boolean(origEvent?.shiftKey) });
@@ -2987,7 +3207,38 @@ function handleStageAction(target, eventType, origEvent = null) {
         if (inserted >= 0) {
           studioUi.cursor.measureIdx = inserted;
           studioUi.cursor.beatIdx = 0;
+          studioUi.lastClickedTabCellKey = '';
           reloadPlayerFromSong();
+          renderAllStudio();
+        }
+        return;
+      }
+      case 'append-and-focus-measure': {
+        if (studioUi.workMode === 'listen') return;
+        pushUndoSnapshot();
+        const lastM = Math.max(0, getMasterMeasureCount(studioUi.song) - 1);
+        const stickyDur = Number.isInteger(studioUi.activeDuration) ? studioUi.activeDuration : null;
+        const inserted = addMeasure(studioUi.song, lastM, stickyDur);
+        if (inserted >= 0) {
+          studioUi.cursor.measureIdx = inserted;
+          studioUi.cursor.beatIdx = 0;
+          const svg = actionEl.closest('svg');
+          const nStrings = Number(actionEl.getAttribute('data-nstrings')) || 0;
+          const tabTop = Number(actionEl.getAttribute('data-tab-top'));
+          const tabGap = Number(actionEl.getAttribute('data-tab-gap')) || 16;
+          if (svg && nStrings > 0 && Number.isFinite(tabTop) && origEvent && typeof svg.getScreenCTM === 'function') {
+            const ctm = svg.getScreenCTM();
+            if (ctm && ctm.d !== 0) {
+              const svgY = (origEvent.clientY - ctm.f) / ctm.d;
+              const row = Math.round((svgY - tabTop) / tabGap);
+              if (row >= 0 && row < nStrings) studioUi.cursor.stringIdx = nStrings - 1 - row;
+            }
+          }
+          studioUi.lastClickedTabCellKey = '';
+          clampCursor();
+          reloadPlayerFromSong();
+          player.seekTo(inserted, 0);
+          showToast(`Dodano takt ${inserted + 1}`);
           renderAllStudio();
         }
         return;
@@ -2995,8 +3246,94 @@ function handleStageAction(target, eventType, origEvent = null) {
       case 'remove-measure': {
         pushUndoSnapshot();
         if (removeMeasure(studioUi.song, studioUi.cursor.measureIdx)) {
+          studioUi.lastClickedTabCellKey = '';
           clampCursor();
           reloadPlayerFromSong();
+          renderAllStudio();
+        }
+        return;
+      }
+      case 'toggle-tb-menu': {
+        const menu = actionEl.getAttribute('data-menu') || null;
+        studioUi.toolbarMenu = (studioUi.toolbarMenu === menu) ? null : menu;
+        renderAllStudio();
+        return;
+      }
+      case 'clear-current-scope': {
+        if (studioUi.workMode === 'listen') return;
+        const tr = studioUi.song.tracks?.[studioUi.activeTrackIdx];
+        if (!tr) return;
+        const sel = normalizeBeatSelection(studioUi.song, studioUi);
+        const isDrumTr = tr.instrumentType === 'drums' || Boolean(tr.isPercussion);
+        pushUndoSnapshot();
+        if (!isDrumTr && sel && sel.beatCount > 1) {
+          const cnt = deleteSelectionNotes(studioUi.song, studioUi.activeTrackIdx, sel);
+          showToast(`Wyczyszczono ${cnt} zaznaczonych uderzeń (Ctrl+Z aby cofnąć)`);
+        } else if (isDrumTr) {
+          resetMeasureDrumGrid(studioUi.song, studioUi.activeTrackIdx, studioUi.cursor.measureIdx);
+          showToast(`Wyczyszczono takt perkusji T.${studioUi.cursor.measureIdx + 1}`);
+        } else {
+          clearMeasureAt(studioUi.song, studioUi.activeTrackIdx, studioUi.cursor.measureIdx);
+          studioUi.cursor.beatIdx = 0;
+          showToast(`Wyczyszczono takt T.${studioUi.cursor.measureIdx + 1} (Ctrl+Z aby cofnąć)`);
+        }
+        studioUi.lastClickedTabCellKey = '';
+        studioUi.toolbarMenu = null;
+        reloadPlayerFromSong(true);
+        renderAllStudio();
+        return;
+      }
+      case 'clear-active-track': {
+        if (studioUi.workMode === 'listen') return;
+        const tr = studioUi.song.tracks?.[studioUi.activeTrackIdx];
+        if (!tr) return;
+        const isDrumTr = tr.instrumentType === 'drums' || Boolean(tr.isPercussion);
+        pushUndoSnapshot();
+        tr.measures = (tr.measures || []).map(m =>
+          createEmptyMeasure(m.numerator || 4, m.denominator || 4, isDrumTr ? (m.drumBlockId || 'rock_8th') : '', isDrumTr)
+        );
+        studioUi.cursor.measureIdx = 0;
+        studioUi.cursor.beatIdx = 0;
+        studioUi.beatSelection = null;
+        studioUi.selectionStart = null;
+        studioUi.selectionEnd = null;
+        studioUi.lastClickedTabCellKey = '';
+        studioUi.toolbarMenu = null;
+        reloadPlayerFromSong();
+        showToast(`Wyczyszczono ścieżkę „${tr.name}” (Ctrl+Z aby cofnąć)`);
+        renderAllStudio();
+        return;
+      }
+      case 'clear-whole-song': {
+        if (studioUi.workMode === 'listen') return;
+        player.stopDrumPreview();
+        player.stop();
+        pushUndoSnapshot();
+        studioUi.proBackup = null;
+        (studioUi.song.tracks || []).forEach(tr => {
+          const isDrumTr = tr.instrumentType === 'drums' || Boolean(tr.isPercussion);
+          const firstM = tr.measures?.[0];
+          tr.measures = [createEmptyMeasure(firstM?.numerator || 4, firstM?.denominator || 4, isDrumTr ? 'rock_8th' : '', isDrumTr)];
+        });
+        studioUi.cursor = { measureIdx: 0, beatIdx: 0, stringIdx: 0 };
+        studioUi.loopStart = 0;
+        studioUi.loopEnd = 0;
+        studioUi.beatSelection = null;
+        studioUi.selectionStart = null;
+        studioUi.selectionEnd = null;
+        studioUi.lastPlacedNote = null;
+        studioUi.lastClickedTabCellKey = '';
+        studioUi.toolbarMenu = null;
+        reloadPlayerFromSong();
+        showToast('Wyczyszczono projekt do 1 pustego taktu (Ctrl+Z aby cofnąć)');
+        renderAllStudio();
+        return;
+      }
+      case 'set-key-root-pc': {
+        const pc = Number(actionEl.getAttribute('data-pc'));
+        if (Number.isFinite(pc)) {
+          studioUi.song.keyRootPc = ((Math.round(pc) % 12) + 12) % 12;
+          studioUi.showScaleHints = true;
           renderAllStudio();
         }
         return;
@@ -3330,11 +3667,13 @@ function handleStageAction(target, eventType, origEvent = null) {
     }
     if (action === 'insp-key-root') {
       studioUi.song.keyRootPc = Number(actionEl.value) || 0;
+      studioUi.showScaleHints = true;
       renderAllStudio();
       return;
     }
     if (action === 'insp-key-scale') {
       studioUi.song.keyScaleId = actionEl.value || 'natural_minor';
+      studioUi.showScaleHints = true;
       renderAllStudio();
       return;
     }
@@ -3354,7 +3693,57 @@ let hoverTipTarget = null;
 let resizeBound = false;
 let resizeTimer = null;
 let tabDragSel = null;
+let fbPhraseDrag = null;
 let suppressNextBeatClick = false;
+let suppressNextFretClick = false;
+
+function applySelectedPhraseTarget(targetPos, kindHint = null) {
+  if (!targetPos) return false;
+  const posObj = targetPos.pos || targetPos;
+  const kind = kindHint || targetPos.kind || (Number(posObj.octaveShift) ? 'octave' : 'same');
+  pushUndoSnapshot();
+  const applied = applyPhrasePosition(studioUi.song, studioUi.activeTrackIdx, posObj);
+  if (applied > 0) {
+    studioUi.positionAreaRange = (posObj.maxFret > 0 || posObj.minFret > 0)
+      ? { minFret: posObj.minFret, maxFret: posObj.maxFret, label: posObj.label }
+      : null;
+    studioUi.savedPositionAreaRange = studioUi.positionAreaRange ? { ...studioUi.positionAreaRange } : null;
+    reloadPlayerFromSong(true);
+    showToast(kind === 'octave'
+      ? `Przeniesiono frazę: ${posObj.label}`
+      : `Zmieniono pozycję frazy na ${posObj.shortRange}`);
+    renderAllStudio();
+    return true;
+  }
+  showToast('Nie można zastosować tej pozycji (kolizja lub zakres strun).');
+  return false;
+}
+
+function mapClientPointToFretboardCoords(svgEl, clientX, clientY) {
+  if (!svgEl || typeof svgEl.getBoundingClientRect !== 'function') return null;
+  const rect = svgEl.getBoundingClientRect();
+  if (!rect || rect.width <= 0 || rect.height <= 0) return null;
+  const vbW = Number(svgEl.getAttribute('data-vb-w')) || 1240;
+  const vbH = Number(svgEl.getAttribute('data-vb-h')) || 177;
+  const nutX = Number(svgEl.getAttribute('data-nut-x')) || 56;
+  const fretW = Number(svgEl.getAttribute('data-fret-w')) || 48.5;
+  const fretCount = Math.max(12, Math.min(24, Number(svgEl.getAttribute('data-fret-count')) || 24));
+  const topPad = Number(svgEl.getAttribute('data-top-pad')) || 18;
+  const stringGap = Number(svgEl.getAttribute('data-string-gap')) || 27;
+  const nStrings = Math.max(4, Math.min(8, Number(svgEl.getAttribute('data-n-strings')) || 6));
+
+  const svgX = ((clientX - rect.left) / rect.width) * vbW;
+  const svgY = ((clientY - rect.top) / rect.height) * vbH;
+  const rawFret = svgX < nutX ? 0 : ((svgX - nutX) / fretW + 0.5);
+  const rawString = (nStrings - 1) - (svgY - topPad) / stringGap;
+  return {
+    fretFloat: Math.max(0, Math.min(fretCount, rawFret)),
+    stringFloat: Math.max(0, Math.min(nStrings - 1, rawString)),
+    fret: Math.max(0, Math.min(fretCount, svgX < nutX ? 0 : Math.ceil((svgX - nutX) / fretW))),
+    string: Math.max(0, Math.min(nStrings - 1, Math.round(rawString))),
+    inside: clientX >= rect.left - 18 && clientX <= rect.right + 18 && clientY >= rect.top - 22 && clientY <= rect.bottom + 22
+  };
+}
 
 function refreshSvgBeatSelectionLive() {
   const svg = document.getElementById('studioTabSvg');
@@ -3402,27 +3791,58 @@ function showHoverTipFor(targetEl) {
     <span class="studio-tip-name">${escapeHtml(name)}</span>
     ${kbd ? `<kbd class="studio-tip-kbd">${escapeHtml(kbd)}</kbd>` : ''}
   </div>${desc ? `<div class="studio-tip-desc">${escapeHtml(desc)}</div>` : ''}`;
+  tipEl.style.left = '0px';
+  tipEl.style.top = '0px';
   tipEl.classList.add('show');
 
+  const bodyZoom = Math.max(0.5, parseFloat(document.body?.style?.zoom) || 1);
   const rect = targetEl.getBoundingClientRect();
   const tipRect = tipEl.getBoundingClientRect();
-  const pad = 8;
-  const inRightRail = Boolean(targetEl.closest('.right-inspector'));
+  const tipW = tipRect.width || 220;
+  const tipH = tipRect.height || 64;
+  const pad = 10;
+  const rightRail = targetEl.closest('.right-inspector');
 
-  let left = rect.left + (rect.width - tipRect.width) / 2;
-  let top = rect.top - tipRect.height - 8;
+  let left = rect.left + (rect.width - tipW) / 2;
+  let top = rect.top - tipH - 8;
 
-  if (inRightRail && rect.left - tipRect.width - 10 >= pad) {
-    left = rect.left - tipRect.width - 10;
-    top = rect.top + (rect.height - tipRect.height) / 2;
+  if (rightRail) {
+    const railRect = rightRail.getBoundingClientRect();
+    const prefLeft = railRect.left - tipW - 10;
+    if (prefLeft >= pad) {
+      left = prefLeft;
+      top = rect.top + (rect.height - tipH) / 2;
+    } else {
+      left = Math.max(pad, railRect.left - tipW * 0.65);
+      top = rect.top - tipH - 8;
+    }
   } else if (top < pad) {
     top = rect.bottom + 8;
   }
 
-  left = Math.max(pad, Math.min(window.innerWidth - tipRect.width - pad, left));
-  top = Math.max(pad, Math.min(window.innerHeight - tipRect.height - pad, top));
-  tipEl.style.left = `${Math.round(left)}px`;
-  tipEl.style.top = `${Math.round(top)}px`;
+  left = Math.max(pad, Math.min(window.innerWidth - tipW - pad, left));
+  top = Math.max(pad, Math.min(window.innerHeight - tipH - pad, top));
+  let cssLeft = left / bodyZoom;
+  let cssTop = top / bodyZoom;
+  tipEl.style.left = `${Math.round(cssLeft)}px`;
+  tipEl.style.top = `${Math.round(cssTop)}px`;
+
+  // Samoweryfikacja końcowa w przestrzeni ekranu (eliminuje wyjście poza viewport przy dowolnym zoom/DPI)
+  const actual = tipEl.getBoundingClientRect();
+  if (actual.right > window.innerWidth - pad) {
+    cssLeft -= (actual.right - (window.innerWidth - pad)) / bodyZoom;
+  }
+  if (actual.left < pad) {
+    cssLeft += (pad - actual.left) / bodyZoom;
+  }
+  if (actual.bottom > window.innerHeight - pad) {
+    cssTop -= (actual.bottom - (window.innerHeight - pad)) / bodyZoom;
+  }
+  if (actual.top < pad) {
+    cssTop += (pad - actual.top) / bodyZoom;
+  }
+  tipEl.style.left = `${Math.round(cssLeft)}px`;
+  tipEl.style.top = `${Math.round(cssTop)}px`;
 }
 
 let draggedLibraryProjectId = null;
@@ -3562,6 +3982,175 @@ function bindContainerDelegates(el) {
   el.addEventListener('pointerdown', e => {
     if (!isStudioActive()) return;
     if (e.button !== 0) return;
+
+    // 1. Przeciąganie całej zaznaczonej frazy (inna pozycja lub inna oktawa) bezpośrednio na gryfie
+    const phraseHandle = e.target?.closest?.('#studioFretboardSvg [data-fb-drag-phrase="1"]');
+    if (phraseHandle && studioUi.workMode !== 'listen') {
+      const svgEl = document.getElementById('studioFretboardSvg');
+      const targets = buildPhraseDragTargets(studioUi.selPosAnalysis);
+      if (svgEl && targets.length > 0) {
+        e.preventDefault();
+        const startX = e.clientX;
+        const startY = e.clientY;
+        const dragState = {
+          active: true,
+          moved: false,
+          targets,
+          snappedTarget: null
+        };
+        const mountEl = document.getElementById('studioFretboardMount');
+
+        const onPhraseMove = (mv) => {
+          const dist = Math.hypot(mv.clientX - startX, mv.clientY - startY);
+          if (!dragState.moved && dist < 5) return;
+          if (!dragState.moved) {
+            dragState.moved = true;
+            fbPhraseDrag = dragState;
+            hideHoverTip();
+            if (mountEl) mountEl.classList.add('is-dragging-phrase');
+          }
+          const curSvg = document.getElementById('studioFretboardSvg');
+          const pt = mapClientPointToFretboardCoords(curSvg, mv.clientX, mv.clientY);
+          const nextSnapped = pt ? pickNearestPhraseDragTarget(dragState.targets, pt.fretFloat, pt.stringFloat) : null;
+          if (dragState.snappedTarget !== nextSnapped) {
+            dragState.snappedTarget = nextSnapped;
+            updateLiveFretboard();
+          } else if (dist >= 5 && !curSvg?.querySelector('.studio-fb-drop-zone')) {
+            updateLiveFretboard();
+          }
+        };
+
+        const onPhraseUp = () => {
+          window.removeEventListener('pointermove', onPhraseMove);
+          window.removeEventListener('pointerup', onPhraseUp);
+          window.removeEventListener('pointercancel', onPhraseUp);
+          const wasMoved = dragState.moved;
+          const targetToApply = dragState.snappedTarget;
+          fbPhraseDrag = null;
+          const curMount = document.getElementById('studioFretboardMount');
+          if (curMount) curMount.classList.remove('is-dragging-phrase');
+          if (wasMoved) {
+            suppressNextFretClick = true;
+            setTimeout(() => { suppressNextFretClick = false; }, 60);
+            if (targetToApply && !targetToApply.isCurrent) {
+              applySelectedPhraseTarget(targetToApply, targetToApply.kind);
+            } else {
+              updateLiveFretboard();
+            }
+          }
+        };
+
+        window.addEventListener('pointermove', onPhraseMove);
+        window.addEventListener('pointerup', onPhraseUp);
+        window.addEventListener('pointercancel', onPhraseUp);
+        return;
+      }
+    }
+
+    // 2. Przeciąganie pojedynczej aktywnej nuty na inny próg lub strunę na gryfie
+    const singleHandle = e.target?.closest?.('#studioFretboardSvg [data-fb-drag-single="1"]');
+    if (singleHandle && studioUi.workMode !== 'listen') {
+      const fromS = Number(singleHandle.getAttribute('data-fb-string'));
+      const fromF = Number(singleHandle.getAttribute('data-fb-fret'));
+      if (Number.isFinite(fromS) && Number.isFinite(fromF)) {
+        e.preventDefault();
+        const startX = e.clientX;
+        const startY = e.clientY;
+        let movedSingle = false;
+        let previewPos = null;
+
+        const onSingleMove = (mv) => {
+          if (!movedSingle && Math.hypot(mv.clientX - startX, mv.clientY - startY) < 6) return;
+          if (!movedSingle) {
+            movedSingle = true;
+            hideHoverTip();
+            const mEl = document.getElementById('studioFretboardMount');
+            if (mEl) mEl.classList.add('is-dragging-phrase');
+          }
+          const curSvg = document.getElementById('studioFretboardSvg');
+          const pt = mapClientPointToFretboardCoords(curSvg, mv.clientX, mv.clientY);
+          if (!pt || !pt.inside) {
+            previewPos = null;
+            fbPhraseDrag = null;
+            updateLiveFretboard();
+            return;
+          }
+          const toS = pt.string;
+          const toF = pt.fret;
+          if (!previewPos || previewPos.string !== toS || previewPos.fret !== toF) {
+            previewPos = { string: toS, fret: toF };
+            const track = studioUi.song.tracks?.[studioUi.activeTrackIdx];
+            const gf = getGlobalFretboardSettings();
+            if (track && toF <= gf.maxFret) {
+              const midi = noteToMidi(track, { string: toS, fret: toF });
+              const nStr = (track.openStringMidis?.length || 6) - toS;
+              fbPhraseDrag = {
+                active: true,
+                moved: true,
+                targets: [{
+                  kind: 'same',
+                  targetIdx: 0,
+                  isCurrent: (toS === fromS && toF === fromF),
+                  minFret: toF,
+                  maxFret: toF,
+                  minString: toS,
+                  maxString: toS,
+                  shortBadge: `S${nStr} · Pr. ${toF}`,
+                  assignments: [{ newString: toS, newFret: toF, midi }]
+                }],
+                snappedTarget: null
+              };
+              fbPhraseDrag.snappedTarget = fbPhraseDrag.targets[0];
+              updateLiveFretboard();
+            }
+          }
+        };
+
+        const onSingleUp = () => {
+          window.removeEventListener('pointermove', onSingleMove);
+          window.removeEventListener('pointerup', onSingleUp);
+          window.removeEventListener('pointercancel', onSingleUp);
+          fbPhraseDrag = null;
+          const mEl = document.getElementById('studioFretboardMount');
+          if (mEl) mEl.classList.remove('is-dragging-phrase');
+          if (movedSingle) {
+            suppressNextFretClick = true;
+            setTimeout(() => { suppressNextFretClick = false; }, 60);
+            const track = studioUi.song.tracks?.[studioUi.activeTrackIdx];
+            if (previewPos && track && (previewPos.string !== fromS || previewPos.fret !== fromF)) {
+              const existingNote = getNoteAt(studioUi.song, studioUi.activeTrackIdx, studioUi.cursor.measureIdx, studioUi.cursor.beatIdx, fromS);
+              if (existingNote) {
+                const gf = getGlobalFretboardSettings();
+                const midi = noteToMidi(track, { string: previewPos.string, fret: previewPos.fret });
+                const scalePcs = new Set(getScaleHintPitchClasses(studioUi.song.keyRootPc ?? 4, studioUi.song.keyScaleId || 'natural_minor'));
+                const blockedByScale = gf.lockUnmarkedNotes && studioUi.showScaleHints !== false && midi !== null && !scalePcs.has(((midi % 12) + 12) % 12);
+                if (blockedByScale) {
+                  showToast('Zablokowano dźwięki spoza skali (ustawienie globalne gryfu)');
+                  updateLiveFretboard();
+                  return;
+                }
+                pushUndoSnapshot();
+                const origProps = { ...existingNote };
+                deleteNoteAt(studioUi.song, studioUi.activeTrackIdx, studioUi.cursor.measureIdx, studioUi.cursor.beatIdx, fromS);
+                setNoteAt(studioUi.song, studioUi.activeTrackIdx, studioUi.cursor.measureIdx, studioUi.cursor.beatIdx, previewPos.string, previewPos.fret, origProps);
+                studioUi.cursor.stringIdx = previewPos.string;
+                player.auditionFret(track, previewPos.string, previewPos.fret);
+                reloadPlayerFromSong(true);
+                renderAllStudio();
+                return;
+              }
+            }
+            updateLiveFretboard();
+          }
+        };
+
+        window.addEventListener('pointermove', onSingleMove);
+        window.addEventListener('pointerup', onSingleUp);
+        window.addEventListener('pointercancel', onSingleUp);
+        return;
+      }
+    }
+
     if (e.target?.closest?.('button, input, a, select')) return;
     const tile = e.target?.closest?.('.studio-desk-tile[data-desktop-key]');
     const canvas = tile ? tile.closest('#studioDesktopCanvas') : null;

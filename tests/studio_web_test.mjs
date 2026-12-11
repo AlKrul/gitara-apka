@@ -6,6 +6,7 @@ import {
   MAX_STUDIO_TRACKS,
   NOTE_NAMES_FLAT,
   NOTE_NAMES_SHARP,
+  SCALE_HINT_OPTIONS,
   WHAMMY_PRESETS,
   addMeasure,
   addMeasureBefore,
@@ -19,9 +20,11 @@ import {
   buildBeatEventsForTrack,
   buildBeatsClipboardFromSteps,
   buildMeasuresFromSteps,
+  buildPhraseDragTargets,
   buildSongExportPayload,
   clampStudioPrefs,
   clearMeasureAt,
+  collectSelectedPhraseNotes,
   copyBeatsToClipboard,
   copyDrumGridToAllMeasures,
   copyMeasuresToClipboard,
@@ -62,6 +65,7 @@ import {
   noteToMidi,
   pasteBeatsFromClipboard,
   pasteMeasuresFromClipboard,
+  pickNearestPhraseDragTarget,
   reconcileLinearEditsIntoProSong,
   removeMeasure,
   removeTrack,
@@ -2833,4 +2837,175 @@ await (async () => {
   console.log('[OK] Test 39: Studio TAB Start Hub / Pulpit (szablony, przesuwne kafelki) oraz folder Demo (2 melodie)');
 }
 
-console.log('\nWszystkie testy Studio TAB (39/39) zakończone sukcesem!');
+// 40. Domyślny 1 takt, 11 skal (Lidyjska/Lokrycka), odznaczanie klikniętej nuty, TuxGuitar Tab/Ctrl+→ oraz ghost takt
+{
+  const blank = createEmptySong({ title: 'Pusty start' });
+  assert.equal(blank.tracks[0].measures.length, 1, 'Nowy pusty utwór ma domyślnie 1 takt');
+  assert.equal(blank.tracks[1].measures.length, 1);
+
+  assert.equal(SCALE_HINT_OPTIONS.length, 11);
+  assert.ok(SCALE_HINT_OPTIONS.some(s => s.id === 'lydian'));
+  assert.ok(SCALE_HINT_OPTIONS.some(s => s.id === 'locrian'));
+
+  const ui = {
+    song: blank,
+    workMode: 'edit',
+    fretInputMode: 'edit',
+    showScaleHints: true,
+    activeTrackIdx: 0,
+    cursor: { measureIdx: 0, beatIdx: 0, stringIdx: 0 },
+    studioPrefs: { uiMode: 'simple' },
+    history: createStudioHistory(50),
+    inlinePrompt: null,
+    cmdPalette: { open: false, query: '', selectedIdx: 0 },
+    shortcutsModalOpen: false,
+    selectionStart: null,
+    selectionEnd: null,
+    beatSelection: null
+  };
+  let lockEnabled = true;
+  const ctrl = createStudioInputController({
+    getState: () => ui,
+    getMaxFret: () => 24,
+    getLockUnmarkedNotes: () => lockEnabled,
+    isListenMode: (s) => (s || ui).workMode === 'listen',
+    pushUndo: () => ui.history.push(ui.song),
+    onSongChanged: () => {},
+    onSeek: () => {},
+    onRender: () => {}
+  });
+
+  // Wpisanie i ponowne kliknięcie tego samego dźwięku na gryfie -> odznaczenie (nawet przy lockUnmarkedNotes=true)
+  assert.equal(ctrl.handleFretClick(0, 0), true);
+  assert.equal(getNoteAt(ui.song, 0, 0, 0, 0)?.fret, 0);
+  assert.equal(ctrl.handleFretClick(0, 0), true);
+  assert.equal(getNoteAt(ui.song, 0, 0, 0, 0), null, 'Ponowne kliknięcie odznacza zaznaczoną nutę na gryfie');
+
+  // Toggle MIDI note OFF na klawiszach
+  const keysIdx = addTrack(ui.song, 'keys');
+  ui.activeTrackIdx = keysIdx;
+  ui.cursor = { measureIdx: 0, beatIdx: 0, stringIdx: 0 };
+  assert.equal(ctrl.handleMidiNote(60), true);
+  assert.equal(ui.song.tracks[keysIdx].measures[0].beats[0].notes.length, 1);
+  assert.equal(ctrl.handleMidiNote(60), true);
+  assert.equal(ui.song.tracks[keysIdx].measures[0].beats[0].isRest, true, 'Ponowne zagranie tej samej nuty MIDI odznacza ją');
+
+  // TuxGuitar auto-append: Tab przechodzi po uderzeniach, a na końcu ostatniego taktu (oraz Ctrl+ArrowRight) automatycznie dopisuje kolejny takt
+  ui.activeTrackIdx = 0;
+  ui.cursor = { measureIdx: 0, beatIdx: 0, stringIdx: 0 };
+  const kEv = (key, extra = {}) => ({ key, ctrlKey: false, metaKey: false, altKey: false, shiftKey: false, preventDefault() {}, ...extra });
+  for (let i = 0; i < 4; i++) assert.equal(ctrl.handleKeyDown(kEv('Tab')), true);
+  assert.equal(ui.song.tracks[0].measures.length, 2);
+  assert.equal(ui.cursor.measureIdx, 1);
+  assert.equal(ui.cursor.beatIdx, 0);
+
+  assert.equal(ctrl.handleKeyDown(kEv('ArrowRight', { ctrlKey: true })), true);
+  assert.equal(ui.song.tracks[0].measures.length, 3);
+  assert.equal(ui.cursor.measureIdx, 2);
+
+  // Ghost bar "+ Takt N+1" w SVG rendererze
+  const ghostSvg = renderStudioTabSvg(ui.song, {
+    activeTrackIdx: 0,
+    cursor: ui.cursor,
+    containerWidth: 1100,
+    showGhostAddBar: true
+  });
+  assert.ok(ghostSvg.includes('studio-ghost-bar'), 'Renderer rysuje klikalny ghost-takt na końcu wiersza');
+  assert.ok(ghostSvg.includes('append-and-focus-measure'));
+
+  console.log('[OK] Test 40: 1-taktowy nowy utwór, 11 skal, odznaczanie nuty, auto-takt Tab/Ctrl+→ i ghost bar');
+}
+
+// 41. Zbieranie wszystkich nut frazy + cele przeciągania po pozycjach i oktawach na gryfie
+{
+  const song = createEmptySong({ title: 'Drag frazy', measureCount: 2 });
+  // Ustawiamy zagrywkę jak ze zrzutu: struna D (s=2) pr.14, G (s=3) pr.17, B (s=4) pr.15, D (s=2) pr.14
+  // oraz w 2. takcie: G (s=3) pr.17, G (s=3) pr.18, G (s=3) pr.17
+  setNoteAt(song, 0, 0, 0, 2, 14);
+  setNoteAt(song, 0, 0, 1, 3, 17);
+  setNoteAt(song, 0, 0, 2, 4, 15);
+  setNoteAt(song, 0, 0, 3, 2, 14);
+  setNoteAt(song, 0, 1, 0, 3, 17);
+  setNoteAt(song, 0, 1, 1, 3, 18);
+  setNoteAt(song, 0, 1, 2, 3, 17);
+
+  const selection = {
+    trackIdx: 0,
+    anchor: { measureIdx: 0, beatIdx: 0 },
+    focus: { measureIdx: 1, beatIdx: 2 }
+  };
+
+  const collected = collectSelectedPhraseNotes(song, 0, selection);
+  assert.equal(collected.notes.length, 7, 'Powinno zebrać wszystkie 7 nut z 2 zaznaczonych taktów');
+  assert.equal(collected.minFret, 14);
+  assert.equal(collected.maxFret, 18);
+  assert.equal(collected.notes[0].orderIdx, 1);
+  assert.equal(collected.notes[6].orderIdx, 7);
+
+  const selAnalysis = analyzeSelectionPositionsAndOctaves(song, 0, selection, { maxFret: 24 });
+  const targets = buildPhraseDragTargets(selAnalysis);
+  assert.ok(targets.some(t => t.kind === 'same'), 'Powinny istnieć cele w tej samej oktawie');
+  assert.ok(targets.some(t => t.kind === 'octave' && t.octaveShift === -1), 'Powinna istnieć strefa -1 okt.');
+  assert.ok(targets.some(t => t.kind === 'octave' && t.octaveShift === -2), 'Powinna istnieć strefa -2 okt.');
+
+  // Przeciągnięcie na strefę -1 okt. (na wyższe struny s~3, niższe progi ok. 3) vs -2 okt. (struny basowe s~0-1, progi ok. 1-4)
+  const octMinus1 = targets.find(t => t.kind === 'octave' && t.octaveShift === -1);
+  const octMinus2 = targets.find(t => t.kind === 'octave' && t.octaveShift === -2);
+  assert.ok(octMinus1 && octMinus2);
+
+  const snap1 = pickNearestPhraseDragTarget(targets, octMinus1.avgFret, octMinus1.avgString);
+  assert.equal(snap1?.octaveShift, -1, 'Kursor na średniej -1 okt. powinien przyciągnąć do -1 okt.');
+  const snap2 = pickNearestPhraseDragTarget(targets, octMinus2.avgFret, octMinus2.avgString);
+  assert.equal(snap2?.octaveShift, -2, 'Kursor na średniej -2 okt. powinien rozróżnić basowe -2 okt.');
+
+  const applied = applyPhrasePosition(song, 0, snap1.pos);
+  assert.equal(applied, 7, 'Przeniesienie przez cel drag&drop aktualizuje wszystkie 7 nut bez kolizji');
+  const afterMoved = collectSelectedPhraseNotes(song, 0, selection);
+  assert.ok(afterMoved.maxFret < 12, 'Po przeniesieniu o -1 okt. fraza przeniosła się na niższe progi');
+
+  console.log('[OK] Test 41: Zbieranie całej frazy (7 nut), strefy drag&drop i rozróżnianie oktaw -1/-2');
+}
+
+// 42. Renderowanie wszystkich nut frazy + stref przeciągania + duchów nut na SVG gryfu Studio TAB
+{
+  const song = createEmptySong({ title: 'SVG Drag Render', measureCount: 1 });
+  setNoteAt(song, 0, 0, 0, 2, 14);
+  setNoteAt(song, 0, 0, 1, 3, 17);
+  setNoteAt(song, 0, 0, 2, 4, 15);
+  const selection = { trackIdx: 0, anchor: { measureIdx: 0, beatIdx: 0 }, focus: { measureIdx: 0, beatIdx: 2 } };
+  const phrase = collectSelectedPhraseNotes(song, 0, selection);
+  const selAnalysis = analyzeSelectionPositionsAndOctaves(song, 0, selection, { maxFret: 24 });
+  const targets = buildPhraseDragTargets(selAnalysis);
+  const octTarget = targets.find(t => t.kind === 'octave') || targets[0];
+
+  const idleSvg = renderStudioFretboardSvg(song.tracks[0], {
+    activeNotes: [{ string: 2, fret: 14, midi: 64 }],
+    nextNotes: [{ string: 3, fret: 17, midi: 72 }],
+    selectedPhraseNotes: phrase.notes,
+    hasDraggablePhrase: true,
+    positionAreaRange: { minFret: phrase.minFret, maxFret: phrase.maxFret }
+  });
+  assert.ok(idleSvg.includes('studio-fb-phrase-path'), 'SVG rysuje kontur łączący kolejne nuty frazy');
+  assert.ok(idleSvg.includes('studio-fb-cell active phrase-note'), 'SVG wyróżnia aktywną nutę jako część frazy');
+  assert.ok(idleSvg.includes('studio-fb-cell phrase-note'), 'SVG podświetla pozostałe nuty zaznaczonej frazy');
+  assert.ok(idleSvg.includes('data-fb-drag-phrase="1"'), 'Ramka i nuty mają uchwyt przeciągania');
+  assert.ok(idleSvg.includes('studio-fb-pos-grip'), 'Ramka ma widoczny uchwyt Przeciągnij');
+
+  const draggingSvg = renderStudioFretboardSvg(song.tracks[0], {
+    activeNotes: [{ string: 2, fret: 14, midi: 64 }],
+    selectedPhraseNotes: phrase.notes,
+    hasDraggablePhrase: true,
+    phraseDrag: {
+      active: true,
+      targets,
+      snappedTarget: octTarget
+    }
+  });
+  assert.ok(draggingSvg.includes('studio-fb-drop-zone'), 'Podczas przeciągania widoczne są strefy docelowe');
+  assert.ok(draggingSvg.includes('studio-fb-ghost-note'), 'Podczas przeciągania wyświetlane są nuty-duchy celu');
+  assert.ok(draggingSvg.includes('studio-fb-drag-pill'), 'Wyświetlana jest pigułka docelowej pozycji/oktawy');
+
+  console.log('[OK] Test 42: SVG gryfu Studio TAB wyświetla całą frazę, uchwyt drag&drop, strefy i nuty-duchy');
+}
+
+console.log('\nWszystkie testy Studio TAB (42/42) zakończone sukcesem!');

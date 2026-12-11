@@ -65,8 +65,10 @@ export const SCALE_HINT_OPTIONS = Object.freeze([
   { id: 'major_pentatonic', name: 'Pentatonika durowa', intervals: [0, 2, 4, 7, 9] },
   { id: 'dorian', name: 'Dorycka', intervals: [0, 2, 3, 5, 7, 9, 10] },
   { id: 'phrygian', name: 'Frygijska', intervals: [0, 1, 3, 5, 7, 8, 10] },
-  { id: 'harmonic_minor', name: 'Moll harmoniczna', intervals: [0, 2, 3, 5, 7, 8, 11] },
-  { id: 'mixolydian', name: 'Miksolidyjska', intervals: [0, 2, 4, 5, 7, 9, 10] }
+  { id: 'lydian', name: 'Lidyjska', intervals: [0, 2, 4, 6, 7, 9, 11] },
+  { id: 'mixolydian', name: 'Miksolidyjska', intervals: [0, 2, 4, 5, 7, 9, 10] },
+  { id: 'locrian', name: 'Lokrycka', intervals: [0, 1, 3, 5, 6, 8, 10] },
+  { id: 'harmonic_minor', name: 'Moll harmoniczna', intervals: [0, 2, 3, 5, 7, 8, 11] }
 ]);
 
 export const TRACK_ROLE_PRESETS = Object.freeze({
@@ -1049,7 +1051,7 @@ export function deserializeStudioSong(rawInput) {
 export function createEmptySong(opts = {}) {
   const num = Number(opts.numerator) || 4;
   const den = Number(opts.denominator) || 4;
-  const count = Math.max(1, Number(opts.measureCount) || 4);
+  const count = Math.max(1, Number(opts.measureCount) || 1);
   return {
     title: opts.title || 'Nowy utwór',
     artist: opts.artist || 'Apka Gitarowa',
@@ -2658,6 +2660,141 @@ export function analyzeSelectionPositionsAndOctaves(song, trackIdx, selection, o
     octaveOptions,
     allOctavePositions
   };
+}
+
+/**
+ * Zbiera wszystkie nuty zaznaczonej frazy (dla ścieżki gryfowej) z numerem kolejności uderzenia
+ * i statystykami zakresu progów/strun, aby wyświetlić całą frazę naraz na gryfie.
+ */
+export function collectSelectedPhraseNotes(song, trackIdx, selection) {
+  const empty = { notes: [], minFret: 0, maxFret: 0, avgFret: 0, avgString: 0, beatCount: 0 };
+  const tr = song?.tracks?.[trackIdx];
+  const norm = normalizeBeatSelection(song, selection ? { ...selection, trackIdx } : null);
+  if (!tr || !norm || tr.instrumentType === 'drums' || tr.isPercussion || tr.instrumentType === 'keys') {
+    return empty;
+  }
+  const coords = getSelectedBeatCoords(song, trackIdx, norm);
+  const notes = [];
+  let orderIdx = 0;
+  let sumFret = 0;
+  let sumString = 0;
+  let minF = Infinity;
+  let maxF = -Infinity;
+
+  for (const { measureIdx, beatIdx } of coords) {
+    const beat = tr.measures?.[measureIdx]?.beats?.[beatIdx];
+    if (!beat || beat.isRest || !Array.isArray(beat.notes) || beat.notes.length === 0) continue;
+    orderIdx++;
+    for (const n of beat.notes) {
+      const s = Number(n.string);
+      const f = Number(n.fret);
+      if (!Number.isFinite(s) || !Number.isFinite(f)) continue;
+      const midi = noteToMidi(tr, n);
+      notes.push({
+        measureIdx,
+        beatIdx,
+        orderIdx,
+        string: s,
+        fret: f,
+        midi
+      });
+      minF = Math.min(minF, f);
+      maxF = Math.max(maxF, f);
+      sumFret += f;
+      sumString += s;
+    }
+  }
+
+  if (notes.length === 0) {
+    return { ...empty, beatCount: norm.beatCount };
+  }
+  return {
+    notes,
+    minFret: minF,
+    maxFret: maxF,
+    avgFret: sumFret / notes.length,
+    avgString: sumString / notes.length,
+    beatCount: norm.beatCount
+  };
+}
+
+/**
+ * Buduje znormalizowaną listę stref docelowych (w tej samej oktawie i w innych oktawach)
+ * do interaktywnego przeciągania zaznaczonej frazy bezpośrednio na gryfie SVG.
+ */
+export function buildPhraseDragTargets(selAnalysis) {
+  if (!selAnalysis) return [];
+  const targets = [];
+  const appendList = (list, kind) => {
+    if (!Array.isArray(list)) return;
+    list.forEach((pos, idx) => {
+      const assigns = Array.isArray(pos?.assignments) ? pos.assignments : [];
+      if (assigns.length === 0) return;
+      let sumF = 0;
+      let sumS = 0;
+      let minS = Infinity;
+      let maxS = -Infinity;
+      for (const a of assigns) {
+        const nf = Number(a.newFret) || 0;
+        const ns = Number(a.newString) || 0;
+        sumF += nf;
+        sumS += ns;
+        minS = Math.min(minS, ns);
+        maxS = Math.max(maxS, ns);
+      }
+      const isOctaveShift = kind === 'octave';
+      const oct = Number(pos.octaveShift) || 0;
+      const shortBadge = isOctaveShift
+        ? `${oct > 0 ? '+' : ''}${oct} okt. · ${pos.shortRange || `Pr. ${pos.minFret}–${pos.maxFret}`}`
+        : `Ta sama okt. · ${pos.shortRange || `Pr. ${pos.minFret}–${pos.maxFret}`}`;
+      targets.push({
+        kind,
+        targetIdx: idx,
+        isOctaveShift,
+        isCurrent: Boolean(pos.isCurrent),
+        octaveShift: oct,
+        semitones: Number(pos.semitones) || 0,
+        minFret: Number(pos.minFret) || 0,
+        maxFret: Number(pos.maxFret) || 0,
+        avgFret: sumF / assigns.length,
+        avgString: sumS / assigns.length,
+        minString: minS,
+        maxString: maxS,
+        label: pos.label || shortBadge,
+        shortRange: pos.shortRange || `Pr. ${pos.minFret}–${pos.maxFret}`,
+        shortBadge,
+        assignments: assigns,
+        pos
+      });
+    });
+  };
+  appendList(selAnalysis.sameOctave, 'same');
+  appendList(selAnalysis.allOctavePositions, 'octave');
+  return targets;
+}
+
+/**
+ * Wybiera strefę docelową najbliższą aktualnej pozycji kursora `(pointerFret, pointerString)` na gryfie.
+ */
+export function pickNearestPhraseDragTarget(targets, pointerFret, pointerString) {
+  if (!Array.isArray(targets) || targets.length === 0) return null;
+  const pFret = Number.isFinite(Number(pointerFret)) ? Number(pointerFret) : 0;
+  const hasStr = Number.isFinite(Number(pointerString));
+  const pStr = hasStr ? Number(pointerString) : 0;
+
+  let best = null;
+  let bestScore = Infinity;
+  for (const t of targets) {
+    const insideFret = pFret >= t.minFret - 0.6 && pFret <= t.maxFret + 0.6;
+    const fretDist = Math.abs(pFret - t.avgFret) * (insideFret ? 0.65 : 1.15);
+    const strDist = hasStr ? Math.abs(pStr - t.avgString) * 1.85 : 0;
+    const score = fretDist + strDist;
+    if (score < bestScore) {
+      bestScore = score;
+      best = t;
+    }
+  }
+  return best;
 }
 
 /**

@@ -244,6 +244,9 @@ body {
 }
 .right-inspector > * {
   zoom: var(--right-inspector-scale, 1);
+  max-width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
 }
 
 @media (max-width: 1360px) {
@@ -3699,7 +3702,7 @@ button:focus-visible, select:focus-visible, input:focus-visible {
     <button id="navTrainingBtn" class="nav-btn" data-nav="training" onclick="switchMainSection('training')">Trening</button>
     <button id="navComposerBtn" class="nav-btn" data-nav="composer" onclick="switchMainSection('composer')">Kompozytor</button>
     <button id="navStudioBtn" class="nav-btn" data-nav="studio" onclick="switchMainView('studio', this)">Studio TAB</button>
-    <button id="navLabVizBtn" class="nav-btn" data-nav="lab_visualizer" style="display:none;border:1px dashed rgba(56,189,248,0.45);color:#7dd3fc;" onclick="switchMainView('lab_visualizer', this)">Wizualizer 3D (Lab)</button>
+    <button id="navLabVizBtn" class="nav-btn" data-nav="lab_visualizer" onclick="switchMainView('lab_visualizer', this)">Wizualizer 3D</button>
     <button id="navLabMusicLangBtn" class="nav-btn" data-nav="lab_musiclang" style="display:none;border:1px dashed rgba(56,189,248,0.45);color:#7dd3fc;" onclick="switchMainView('lab_musiclang', this)">MusicLang AI (Lab)</button>
 
     <!-- Dolna sekcja lewego paska: Audio + Stroik i Ustawienia na samym dole po lewej -->
@@ -3714,6 +3717,9 @@ button:focus-visible, select:focus-visible, input:focus-visible {
       <div id="micStatusText" class="audio-status-sub" style="font-size:10.5px;color:var(--text-muted);margin-bottom:7px;">Wejście wył.</div>
       <button id="toggleMicBtn" class="action-btn audio-mic-btn" style="width:100%;padding:5px 8px;font-size:11.5px;" onclick="toggleLiveAudio()">
         Włącz
+      </button>
+      <button id="micFretSyncBtn" class="chip-btn active" style="display:none;width:100%;margin-top:5px;padding:4px 7px;font-size:10.5px;justify-content:center;" onclick="toggleHighlightPlayedOnGuitar()" title="Podświetlanie rozpoznawanych dźwięków z mikrofonu na gryfie">
+        Gryf na żywo: Wł.
       </button>
     </div>
 
@@ -4480,6 +4486,7 @@ function setAllScaleDegreesHighlight(enableAll) {
 function toggleHighlightPlayedOnGuitar() {
   state.highlightPlayedOnGuitar = !state.highlightPlayedOnGuitar;
   saveSettings();
+  syncMicButtonsUi(!!micStream);
   drawFretboard();
   if (state.mainView === 'practice' && state.subtab === 'scale') {
     renderStageAndInspector();
@@ -6716,6 +6723,7 @@ function syncMicButtonsUi(isOn) {
   const txt = document.getElementById('micStatusText');
   const sideBtn = document.getElementById('toggleMicBtn');
   const setBtn = document.getElementById('settingsToggleMicBtn');
+  const fretSyncBtn = document.getElementById('micFretSyncBtn');
   if (dot) dot.classList.toggle('on', !!isOn);
   if (txt) txt.textContent = isOn ? t('Nasłuch aktywny', 'Listening') : t('Wejście wył.', 'Input off');
   if (sideBtn) {
@@ -6727,6 +6735,17 @@ function syncMicButtonsUi(isOn) {
     setBtn.innerHTML = isOn ? `${uiIcon('mic-off')} ${t('Wyłącz mikrofon', 'Turn off microphone')}` : `${uiIcon('mic')} ${t('Włącz mikrofon', 'Turn on microphone')}`;
     setBtn.style.background = isOn ? 'var(--red)' : 'var(--accent)';
     setBtn.style.color = isOn ? '#ffffff' : '#120e0a';
+  }
+  if (fretSyncBtn) {
+    const fretLiveOn = state.highlightPlayedOnGuitar !== false;
+    fretSyncBtn.style.display = isOn ? 'inline-flex' : 'none';
+    fretSyncBtn.classList.toggle('active', fretLiveOn);
+    fretSyncBtn.textContent = fretLiveOn
+      ? t('Gryf na żywo: Wł.', 'Fretboard live: ON')
+      : t('Gryf na żywo: Wył.', 'Fretboard live: OFF');
+  }
+  if (typeof renderFretboardToolbarForActiveTab === 'function' && state.fretboardData) {
+    renderFretboardToolbarForActiveTab();
   }
 }
 
@@ -7241,6 +7260,7 @@ async function toggleLiveAudio() {
         if (state.mainView === 'studio' && window.StudioTab && typeof window.StudioTab.onDetectorReady === 'function') {
           window.StudioTab.onDetectorReady(ppDetector);
         }
+        state.highlightPlayedOnGuitar = true;
         syncMicButtonsUi(true);
         const stEl = document.getElementById('micStatusText');
         if (stEl) stEl.textContent = `Aktywne · WASM (${chosenModel})`;
@@ -7645,6 +7665,7 @@ async function toggleLiveAudio() {
         micCaptureNode = spNode;
       }
 
+      state.highlightPlayedOnGuitar = true;
       syncMicButtonsUi(true);
       let lastFadeRedrawMs = 0;
       const renderLoop = () => {
@@ -7685,6 +7706,7 @@ async function toggleLiveAudio() {
     micHp1.connect(micHp2);
     micHp2.connect(micLowpass);
     micLowpass.connect(analyserNode);
+    state.highlightPlayedOnGuitar = true;
     syncMicButtonsUi(true);
 
     const rawBuf = new Float32Array(analyserNode.fftSize);
@@ -7974,7 +7996,7 @@ function clampRightInspectorWidth(w) {
 function applyRightInspectorWidth(widthPx) {
   const clamped = clampRightInspectorWidth(widthPx);
   state.rightInspectorWidth = clamped;
-  const inspScale = Math.max(0.88, Math.min(1.38, +(clamped / 320).toFixed(3)));
+  const inspScale = Math.max(0.90, Math.min(1.24, +(clamped / 320).toFixed(3)));
   if (typeof document !== 'undefined' && document.documentElement && document.documentElement.style) {
     document.documentElement.style.setProperty('--right-inspector-w', `${clamped}px`);
     document.documentElement.style.setProperty('--right-inspector-scale', `${inspScale}`);
@@ -8195,7 +8217,7 @@ async function initApp() {
   } catch (e) {
     console.warn('TunerFilter init failed:', e);
   }
-  import('/local-lab/neckVisualizer3d.js')
+  import('/web/js/neckVisualizer3d.js')
     .then((mod) => {
       if (mod && typeof mod.mount === 'function') {
         window.LocalNeckVisualizer3D = mod;
@@ -8206,7 +8228,7 @@ async function initApp() {
         }
       }
     })
-    .catch(() => {});
+    .catch((e) => { console.warn('NeckVisualizer3D init failed:', e); });
   import('/local-lab/musiclangLab.js')
     .then((mod) => {
       if (mod && typeof mod.mount === 'function') {
@@ -8744,20 +8766,11 @@ function renderFretboardToolbarForActiveTab() {
           ${buildFretMaskToolbarControlsHtml()}
         </div>`;
     } else {
-      const isRec = isTabRecognitionEnabled('scale');
       bar.innerHTML = `
         <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
           <strong style="color:var(--text);font-size:14px;">${uiIcon('music')} Skala: ${state.fretboardData.scaleFullName}</strong>
-          <button class="chip-btn ${isRec?'active':''}" style="padding:5px 12px;font-size:12px;"
-                  onclick="toggleTabRecognition('scale')">
-            ${uiIcon('target')} Tryb rozpoznawania na gryfie
-          </button>
-          ${buildDetectModeSliderHtml('scale')}
+          ${micStream ? buildDetectModeSliderHtml('scale') : ''}
           ${octCtrl}
-          ${isRec ? `
-            <button class="chip-btn" style="padding:3px 8px;font-size:11px;" onclick="simulateDetectedNote(64)">Symuluj E 4</button>
-            <button class="chip-btn" style="padding:3px 8px;font-size:11px;" onclick="simulateDetectedNote(57)">Symuluj A 3</button>
-          ` : ''}
         </div>
         <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
           ${zoomCtrl}
@@ -8833,10 +8846,6 @@ function renderFretboardToolbarForActiveTab() {
       bar.innerHTML = `
         <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
           <strong style="color:var(--text);font-size:14px;">${uiIcon('search')} Akordy w skali: <span style="color:var(--accent);">${scName}</span></strong>
-          <button class="chip-btn ${isTabRecognitionEnabled('chord')?'active':''}" style="padding:4px 10px;font-size:11.5px;"
-                  onclick="toggleTabRecognition('chord')">
-            ${uiIcon('target')} Wykrywanie: ${isTabRecognitionEnabled('chord') ? 'Wł.' : 'Wył.'}
-          </button>
           ${octCtrl}
         </div>
         <div style="display:flex;gap:12px;align-items:center;font-size:12px;flex-wrap:wrap;">
@@ -8860,10 +8869,6 @@ function renderFretboardToolbarForActiveTab() {
           <button class="chip-btn ${state.chordShowScaleOnFretboard?'active':''}" style="padding:5px 12px;font-size:12px;"
                   onclick="state.chordShowScaleOnFretboard=!state.chordShowScaleOnFretboard;renderFretboardToolbarForActiveTab();drawFretboard()">
             ${uiIcon('music')} Pokaż skalę w tle (${state.fretboardData.scaleFullName})
-          </button>
-          <button class="chip-btn ${isTabRecognitionEnabled('chord')?'active':''}" style="padding:4px 10px;font-size:11.5px;"
-                  onclick="toggleTabRecognition('chord')">
-            ${uiIcon('target')} Wykrywanie: ${isTabRecognitionEnabled('chord') ? 'Wł.' : 'Wył.'}
           </button>
           ${octCtrl}
         </div>
@@ -8953,10 +8958,6 @@ function renderFretboardToolbarForActiveTab() {
                 onclick="state.arpShowScaleOnFretboard=!state.arpShowScaleOnFretboard;saveSettings();renderFretboardToolbarForActiveTab();drawFretboard()">
           ${uiIcon('music')} Pokaż skalę w tle (${arpScaleName})
         </button>
-        <button class="chip-btn ${isTabRecognitionEnabled(state.subtab)?'active':''}" style="padding:4px 10px;font-size:11.5px;"
-                onclick="toggleTabRecognition('${state.subtab}')">
-          ${uiIcon('target')} Wykrywanie: ${isTabRecognitionEnabled(state.subtab) ? 'Wł.' : 'Wył.'}
-        </button>
         ${octCtrl}
       </div>
       <div style="display:flex;gap:8px;align-items:center;font-size:12px;flex-wrap:wrap;">
@@ -8975,11 +8976,11 @@ function renderFretboardToolbarForActiveTab() {
     bar.innerHTML = `
       <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
         <strong style="color:var(--text);font-size:14px;">Gryf Kompozytora Ćwiczeń</strong>
-        <button class="chip-btn ${exRec?'active':''}" style="padding:4px 10px;font-size:11.5px;"
+        ${micStream ? `<button class="chip-btn ${exRec?'active':''}" style="padding:4px 10px;font-size:11.5px;"
                 onclick="toggleTabRecognition('exercise')"
                 title="Gdy włączone, dźwięki grane na gitarze są na żywo dopisywane do tabulatury w Edytorze TAB">
-          ${uiIcon('mic')} Wykrywanie / Zapis TAB: ${exRec ? 'Wł.' : 'Wył.'}
-        </button>
+          ${uiIcon('mic')} Zapis TAB z mik.: ${exRec ? 'Wł.' : 'Wył.'}
+        </button>` : ''}
         <span style="font-size:12px;color:var(--text-muted);">Dotknij podstrunnicy poniżej lub użyj klawiszy (Q W E R...), by dodać nuty na pięciolinię i do tabulatury.</span>
       </div>
       ${zoomCtrl}`;
@@ -8989,14 +8990,14 @@ function renderFretboardToolbarForActiveTab() {
 function isTabRecognitionEnabled(subtab = state.subtab) {
   if (subtab === 'scale' && state.scaleViewMode === 'detect') return true;
   if (subtab === 'chord' && state.chordViewMode === 'detect') return true;
-  if (subtab === 'exercise' && state.exercisePlayerActive &&
-      (state.exercisePlayerMode === 'play' || state.exercisePlayerMode === 'tempo')) {
-    return true;
+  if (subtab === 'exercise') {
+    if (state.exercisePlayerActive && (state.exercisePlayerMode === 'play' || state.exercisePlayerMode === 'tempo')) {
+      return true;
+    }
+    const map = state.tabRecognitionOn || {};
+    return Boolean(micStream && map.exercise);
   }
-  const map = state.tabRecognitionOn || {};
-  if (subtab === 'scale') return (typeof map.scale === 'boolean') ? map.scale : !!state.scaleRecognitionOn;
-  if (typeof map[subtab] === 'boolean') return map[subtab];
-  return subtab !== 'exercise';
+  return Boolean(micStream && state.highlightPlayedOnGuitar !== false);
 }
 
 function toggleTabRecognition(subtab = state.subtab) {
@@ -11167,7 +11168,7 @@ function syncNavigationChrome() {
     } else {
       title.style.display = 'block';
       const titles = {
-        lab_visualizer: t('Wizualizer 3D (Lab — tylko lokalnie)', '3D Visualizer (Local Lab)'),
+        lab_visualizer: t('Wizualizer 3D', '3D Visualizer'),
         lab_musiclang: t('MusicLang AI (Lab — tylko lokalnie)', 'MusicLang AI (Local Lab)'),
         tuner: t('← Stroik (Tuner)', '← Tuner'),
         settings: t('Ustawienia', 'Settings')
@@ -11267,6 +11268,13 @@ function switchMainView(view, btn) {
   }
   if (view !== 'lab_musiclang' && window.LocalMusicLangLab && typeof window.LocalMusicLangLab.unmount === 'function') {
     window.LocalMusicLangLab.unmount();
+  }
+  if (view === 'lab_visualizer' && !state.labVisualizerInitialSource) {
+    if (state.mainView === 'studio') {
+      state.labVisualizerInitialSource = 'studio_song';
+    } else if (state.mainView === 'practice' && state.subtab === 'chord' && state.chordViewMode === 'composer') {
+      state.labVisualizerInitialSource = 'composer_prog';
+    }
   }
   if (view === 'settings' && state.mainView !== 'settings') {
     state.settingsReturnView = { mainView: state.mainView, subtab: state.subtab };
@@ -12245,9 +12253,11 @@ async function renderStageAndInspector() {
 
   if (state.mainView === 'lab_visualizer') {
     if (window.LocalNeckVisualizer3D && typeof window.LocalNeckVisualizer3D.mount === 'function') {
-      window.LocalNeckVisualizer3D.mount(stage, window.__gitaraStudioHost);
+      const initSrc = state.labVisualizerInitialSource || null;
+      state.labVisualizerInitialSource = null;
+      window.LocalNeckVisualizer3D.mount(stage, window.__gitaraStudioHost, { initialSource: initSrc });
     } else {
-      stage.innerHTML = '<div style="padding:28px;color:var(--text-muted);text-align:center;">Lokalny moduł testowy <code>local_lab/neckVisualizer3d.js</code> nie został znaleziony.</div>';
+      stage.innerHTML = '<div style="padding:28px;color:var(--text-muted);text-align:center;">Moduł <code>web/js/neckVisualizer3d.js</code> jest jeszcze ładowany lub niedostępny.</div>';
     }
     return;
   }
@@ -13185,11 +13195,6 @@ async function renderStageAndInspector() {
             </div>
             <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
               <span style="font-size:11px;color:var(--text-muted);font-weight:700;">Podświetlaj podczas gry:</span>
-              <button class="chip-btn ${state.highlightPlayedOnGuitar?'active':''}" style="padding:3px 9px;font-size:11px;"
-                      onclick="toggleHighlightPlayedOnGuitar()"
-                      title="Włącz lub wyłącz podświetlanie wszystkich pozycji granego dźwięku na gryfie gitary">
-                ${uiIcon('guitar')} Na gitarze: ${state.highlightPlayedOnGuitar ? 'Wł.' : 'Wył.'}
-              </button>
               <button class="chip-btn ${state.syncGuitarToKeyboard?'active':''}" style="padding:3px 9px;font-size:11px;"
                       onclick="toggleSyncGuitarToKeyboard()"
                       title="Włącz lub wyłącz podświetlanie skali i granego dźwięku na klawiszach pianina">
@@ -16528,11 +16533,11 @@ async function renderStageAndInspector() {
               <span style="font-size:11px;color:var(--text-muted);font-weight:700;">BPM</span>
               <button class="chip-btn" style="padding:3px 7px;font-size:11px;" onclick="setExercisePlayerBpm((state.tempoBpm||120)+10)">+10</button>
             </div>
-            <button class="chip-btn ${isTabRecognitionEnabled('exercise')?'active':''}" style="padding:5px 10px;font-size:11.5px;"
+            ${micStream ? `<button class="chip-btn ${isTabRecognitionEnabled('exercise')?'active':''}" style="padding:5px 10px;font-size:11.5px;"
                     onclick="toggleTabRecognition('exercise')"
-                    title="Osobny przełącznik dla Edytora TAB — wyłączony zapobiega automatycznemu wykrywaniu/zapisowi po przejściu z innych zakładek">
-              ${uiIcon('mic')} Wykrywanie TAB: ${isTabRecognitionEnabled('exercise') ? 'Wł.' : 'Wył.'}
-            </button>
+                    title="Osobny przełącznik dla Edytora TAB — wyłączony zapobiega automatycznemu zapisowi z mikrofonu">
+              ${uiIcon('mic')} Zapis TAB z mik.: ${isTabRecognitionEnabled('exercise') ? 'Wł.' : 'Wył.'}
+            </button>` : ''}
             ${hasNotes ? `
               <button class="action-btn" style="padding:5px 11px;font-size:12px;" onclick="openExerciseTrainingPreview()" title="Otwórz okno treningowe z podglądem TAB i wyborem trybu (W tempie / Czekaj / Posłuchaj)">${uiIcon('target')} Okno treningowe</button>
               <button class="chip-btn" style="padding:5px 10px;font-size:12px;" onclick="startExercisePlayer('tempo')" title="Tabulatura płynie równym rytmem w zadanym BPM, z oceną % trafień na koniec">${uiIcon('drums')} W tempie</button>
@@ -30585,8 +30590,9 @@ window.__gitaraStudioHost = {
     applyPanelCollapseStates();
     notifyStageLayoutChanged(false);
   },
-  openLabVisualizer: () => {
+  openLabVisualizer: (opts = {}) => {
     if (window.LocalNeckVisualizer3D) {
+      state.labVisualizerInitialSource = opts?.source || 'studio_song';
       switchMainView('lab_visualizer', document.getElementById('navLabVizBtn'));
     }
   },
