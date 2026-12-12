@@ -60,7 +60,7 @@ APP_EMBED_FLAGS :=
 APP_EMBED_INPUTS :=
 endif
 
-.PHONY: all test clean
+.PHONY: all test verify clean
 
 all: $(BUILD_DIR)/GitaraTests $(BUILD_DIR)/GitaraApp
 
@@ -88,6 +88,23 @@ $(BUILD_DIR)/GitaraApp: $(LIB_SRCS) $(PLATFORM_CORE_SRCS) $(APP_HOST_SRCS) $(APP
 
 test: $(BUILD_DIR)/GitaraTests
 	./$(BUILD_DIR)/GitaraTests
+
+verify: test
+	@node tests/chord_composer_test.mjs
+	@node tests/tuner_dsp_test.mjs
+	@node tests/studio_web_test.mjs
+	@node tests/dechorder_web_test.mjs
+	@node tests/dsp_web_test.mjs
+	@node tests/ear_web_test.mjs
+	@for f in .agent/skills/*/SKILL.md; do \
+		lines=$$(wc -l < "$$f"); \
+		if [ "$$lines" -gt 150 ]; then \
+			echo "OSTRZEZENIE: $$f ma $$lines linii (>150) — wymaga konsolidacji"; \
+		fi; \
+	done
+	rm -f $(BUILD_DIR)/GitaraApp $(BUILD_DIR)/generated/gitara_assets.S
+	EMBED_ASSETS=1 $(MAKE) build/GitaraApp
+	./$(BUILD_DIR)/GitaraApp --headless-check
 
 clean:
 	rm -rf $(BUILD_DIR)
