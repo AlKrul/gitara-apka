@@ -3702,7 +3702,7 @@ button:focus-visible, select:focus-visible, input:focus-visible {
     <button id="navTrainingBtn" class="nav-btn" data-nav="training" onclick="switchMainSection('training')">Trening</button>
     <button id="navComposerBtn" class="nav-btn" data-nav="composer" onclick="switchMainSection('composer')">Kompozytor</button>
     <button id="navStudioBtn" class="nav-btn" data-nav="studio" onclick="switchMainView('studio', this)">Studio TAB</button>
-    <button id="navLabVizBtn" class="nav-btn" data-nav="lab_visualizer" onclick="switchMainView('lab_visualizer', this)">Wizualizer 3D</button>
+    <button id="navLabVizBtn" class="nav-btn" data-nav="lab_visualizer" onclick="switchMainView('lab_visualizer', this)">Wizualizer 3D (Lab)</button>
     <button id="navLabMusicLangBtn" class="nav-btn" data-nav="lab_musiclang" style="display:none;border:1px dashed rgba(56,189,248,0.45);color:#7dd3fc;" onclick="switchMainView('lab_musiclang', this)">MusicLang AI (Lab)</button>
 
     <!-- Dolna sekcja lewego paska: Audio + Stroik i Ustawienia na samym dole po lewej -->
@@ -11168,7 +11168,7 @@ function syncNavigationChrome() {
     } else {
       title.style.display = 'block';
       const titles = {
-        lab_visualizer: t('Wizualizer 3D', '3D Visualizer'),
+        lab_visualizer: t('Wizualizer 3D (Lab)', '3D Visualizer (Lab)'),
         lab_musiclang: t('MusicLang AI (Lab — tylko lokalnie)', 'MusicLang AI (Local Lab)'),
         tuner: t('← Stroik (Tuner)', '← Tuner'),
         settings: t('Ustawienia', 'Settings')
