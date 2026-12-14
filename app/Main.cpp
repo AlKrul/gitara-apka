@@ -2012,56 +2012,6 @@ void handleClientConnection(gitara::platform::SocketHandle clientFd, const Runti
             const char* notFound = "Not Found";
             sendResponse("404 Not Found", "text/plain; charset=utf-8", notFound, std::strlen(notFound));
         }
-#if !defined(_WIN32)
-    } else if (cfg.allowDiskDevAssets && path.size() > 11 && path.substr(0, 11) == "/local-lab/") {
-        const std::string rel(path.substr(11));
-        const bool safeRel = !rel.empty() && rel.find("..") == std::string::npos &&
-            std::all_of(rel.begin(), rel.end(), [](unsigned char c) {
-                return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
-                       (c >= '0' && c <= '9') || c == '/' || c == '.' || c == '_' || c == '-';
-            });
-        std::string_view labMime;
-        bool isHeavyLabAsset = false;
-        if (safeRel) {
-            if ((rel.size() >= 3 && rel.substr(rel.size() - 3) == ".js") ||
-                (rel.size() >= 4 && rel.substr(rel.size() - 4) == ".mjs")) {
-                labMime = "application/javascript; charset=utf-8";
-            } else if (rel.size() >= 4 && rel.substr(rel.size() - 4) == ".css") {
-                labMime = "text/css; charset=utf-8";
-            } else if (rel.size() >= 5 && rel.substr(rel.size() - 5) == ".json") {
-                labMime = "application/json; charset=utf-8";
-            } else if ((rel.size() >= 12 && rel.substr(rel.size() - 12) == ".safetensors") ||
-                       (rel.size() >= 4 && rel.substr(rel.size() - 4) == ".bin")) {
-                labMime = "application/octet-stream";
-                isHeavyLabAsset = true;
-            }
-        }
-        std::string labBody;
-        bool loadedLab = false;
-        if (safeRel && !labMime.empty()) {
-            const std::array<std::string, 2> candidates = {
-                std::string("local_lab/") + rel,
-                std::string("../local_lab/") + rel
-            };
-            for (const auto& cand : candidates) {
-                std::ifstream ifs(cand, std::ios::binary);
-                if (ifs.good()) {
-                    std::ostringstream ss;
-                    ss << ifs.rdbuf();
-                    labBody = ss.str();
-                    loadedLab = true;
-                    break;
-                }
-            }
-        }
-        if (loadedLab) {
-            sendResponse("200 OK", labMime, labBody.data(), labBody.size(),
-                         isHeavyLabAsset ? "Cache-Control: public, max-age=3600\r\n" : "Cache-Control: no-store\r\n");
-        } else {
-            const char* notFound = "Not Found";
-            sendResponse("404 Not Found", "text/plain; charset=utf-8", notFound, std::strlen(notFound));
-        }
-#endif
     } else if (path == "/api/ping") {
         const char* ok = "{\"ok\":true}";
         sendResponse("200 OK", "application/json; charset=utf-8", ok, std::strlen(ok));

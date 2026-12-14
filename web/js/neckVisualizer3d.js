@@ -33,51 +33,51 @@ const GUITAR_MODELS = {
     id: 'superstrat',
     label: 'Elektryczna · Superstrat',
     bodyStyle: 'doublecut',
-    headStyle: 'inline6',
-    bodyColorA: '#24201d',
-    bodyColorB: '#110f0d',
-    bodyEdge: '#4c4239',
-    boardWoodA: '#181411',
-    boardWoodB: '#120e0b',
-    sideWoodA: '#3b3027',
-    sideWoodB: '#211a14',
-    bindingCol: '#453a30',
-    inlayShape: 'dot',
-    inlayCol: 'rgba(245, 240, 232, 0.22)',
-    joinFret: 16.2
+    headStyle: 'ibanez_inline6',
+    bodyColorA: '#222225',
+    bodyColorB: '#0f0f12',
+    bodyEdge: '#3e3e46',
+    boardWoodA: '#171513',
+    boardWoodB: '#110f0d',
+    sideWoodA: '#42362a',
+    sideWoodB: '#231b14',
+    bindingCol: '#57534e',
+    inlayShape: 'sharktooth',
+    inlayCol: 'rgba(229, 231, 235, 0.34)',
+    joinFret: 17.5
   },
   lespaul: {
     id: 'lespaul',
-    label: 'Elektryczna · Les Paul',
+    label: 'Elektryczna · Les Paul (Goldtop)',
     bodyStyle: 'singlecut',
     headStyle: '3x3',
-    bodyColorA: '#4a2f1d',
-    bodyColorB: '#17110d',
-    bodyEdge: '#8a613f',
-    boardWoodA: '#1a130f',
-    boardWoodB: '#120d0a',
-    sideWoodA: '#4a3020',
-    sideWoodB: '#26170e',
-    bindingCol: '#9b8368',
+    bodyColorA: '#c6932b',
+    bodyColorB: '#6a470f',
+    bodyEdge: '#e6c97a',
+    boardWoodA: '#261710',
+    boardWoodB: '#160d09',
+    sideWoodA: '#543522',
+    sideWoodB: '#2a180d',
+    bindingCol: '#ebe0c9',
     inlayShape: 'trapezoid',
-    inlayCol: 'rgba(245, 240, 232, 0.20)',
-    joinFret: 15.3
+    inlayCol: 'rgba(245, 240, 230, 0.34)',
+    joinFret: 15.8
   },
   acoustic: {
     id: 'acoustic',
     label: 'Akustyczna · Dreadnought',
     bodyStyle: 'acoustic',
     headStyle: '3x3',
-    bodyColorA: '#654832',
-    bodyColorB: '#291c12',
-    bodyEdge: '#a88462',
-    boardWoodA: '#19130f',
-    boardWoodB: '#110d0a',
-    sideWoodA: '#462c1c',
-    sideWoodB: '#26170e',
-    bindingCol: '#b69c7f',
+    bodyColorA: '#8b5e38',
+    bodyColorB: '#382414',
+    bodyEdge: '#e4d3ba',
+    boardWoodA: '#1b1410',
+    boardWoodB: '#110c09',
+    sideWoodA: '#4c301e',
+    sideWoodB: '#28180e',
+    bindingCol: '#d6c6ae',
     inlayShape: 'dot',
-    inlayCol: 'rgba(245, 240, 232, 0.22)',
+    inlayCol: 'rgba(245, 240, 232, 0.24)',
     joinFret: 14.0
   },
   bass: {
@@ -94,7 +94,7 @@ const GUITAR_MODELS = {
     sideWoodB: '#1c1f24',
     bindingCol: '#505662',
     inlayShape: 'block',
-    inlayCol: 'rgba(235, 240, 248, 0.16)',
+    inlayCol: 'rgba(235, 240, 248, 0.20)',
     joinFret: 15.8
   }
 };
@@ -422,8 +422,10 @@ export function mount(stageEl, hostApi = null, mountOpts = {}) {
     showScaleBg: true,
     speedPct: 85,
     showNoteNames: true,
+    labelMode: 'notes', // 'frets' | 'notes' | 'order'
     showFingers: false,
-    cameraTilt: 0.78,
+    cameraTilt: 0.0,
+    guitarZoom: 1.0,
     playheadBeats: 0,
     activeEventIdx: -1,
     prevEventIdx: -1,
@@ -432,23 +434,23 @@ export function mount(stageEl, hostApi = null, mountOpts = {}) {
     lastFrameMs: 0,
     rafId: 0,
     destroyed: false,
-    camStartFret: 3,
-    camVel: 0,
-    targetStartFret: 3
+    camCenterMm: 185,
+    camVelMm: 0,
+    targetCenterMm: 185
   };
 
   stageEl.innerHTML = `
-    <div id="labVizRoot" style="display:flex;flex-direction:column;height:100%;min-height:600px;background:var(--bg-main, #110e0c);border:1px solid var(--border, #332b24);border-radius:12px;overflow:hidden;color:var(--text, #f5f2eb);user-select:none;">
-      <div style="display:flex;flex-wrap:wrap;align-items:center;gap:7px;padding:9px 13px;background:var(--bg-panel, #181411);border-bottom:1px solid var(--border, #332b24);">
-        <span style="font-size:11px;font-weight:800;letter-spacing:.05em;text-transform:uppercase;color:var(--accent, #f39237);background:rgba(243,146,55,0.12);border:1px solid rgba(243,146,55,0.38);border-radius:999px;padding:3px 9px;">Wizualizer 3D · Lab</span>
-        <select id="labVizSourceSelect" style="background:var(--bg-card, #211c18);color:var(--text, #f5f2eb);border:1px solid var(--border, #332b24);border-radius:7px;padding:5px 9px;font-size:12px;font-weight:600;max-width:250px;">
+    <div id="labVizRoot" style="display:flex;flex-direction:column;height:calc(100vh - 86px);min-height:460px;max-height:calc(100vh - 72px);background:var(--bg-main, #110e0c);border:1px solid var(--border, #332b24);border-radius:12px;overflow:hidden;color:var(--text, #f5f2eb);user-select:none;">
+      <div style="display:flex;flex-wrap:wrap;align-items:center;gap:7px;padding:9px 13px;background:var(--bg-panel, #181411);border-bottom:1px solid var(--border, #332b24);flex:0 0 auto;">
+        <span style="font-size:11px;font-weight:800;letter-spacing:.05em;text-transform:uppercase;color:var(--accent, #f39237);background:rgba(243,146,55,0.12);border:1px solid rgba(243,146,55,0.38);border-radius:999px;padding:3px 9px;flex:0 0 auto;">Wizualizer 3D · Lab</span>
+        <select id="labVizSourceSelect" style="width:auto;flex:0 0 auto;background:var(--bg-card, #211c18);color:var(--text, #f5f2eb);border:1px solid var(--border, #332b24);border-radius:7px;padding:5px 9px;font-size:12px;font-weight:600;max-width:250px;">
           <option value="studio_song">Studio TAB: bieżący utwór</option>
           <option value="composer_prog">Kompozytor: bieżąca progresja</option>
           ${lessons.map(l => `<option value="${l.id}">${l.title}</option>`).join('')}
         </select>
-        <select id="labVizTrackSelect" style="display:none;background:var(--bg-card, #211c18);color:var(--text, #f5f2eb);border:1px solid var(--border, #332b24);border-radius:7px;padding:5px 8px;font-size:12px;max-width:165px;"></select>
-        <button id="labVizRefreshBtn" type="button" title="Pobierz aktualny utwór ze Studio TAB / Kompozytora" style="background:var(--bg-card, #211c18);color:var(--text, #f5f2eb);border:1px solid var(--border, #332b24);border-radius:7px;padding:5px 9px;font-size:11.5px;font-weight:700;cursor:pointer;">↻ Odśwież</button>
-        <select id="labVizModelSelect" title="Model gitary 3D" style="background:var(--bg-card, #211c18);color:var(--accent, #f39237);border:1px solid rgba(243,146,55,0.36);border-radius:7px;padding:5px 8px;font-size:12px;font-weight:700;">
+        <select id="labVizTrackSelect" style="display:none;width:auto;flex:0 0 auto;background:var(--bg-card, #211c18);color:var(--text, #f5f2eb);border:1px solid var(--border, #332b24);border-radius:7px;padding:5px 8px;font-size:12px;max-width:165px;"></select>
+        <button id="labVizRefreshBtn" type="button" title="Pobierz aktualny utwór ze Studio TAB / Kompozytora" style="background:var(--bg-card, #211c18);color:var(--text, #f5f2eb);border:1px solid var(--border, #332b24);border-radius:7px;padding:5px 9px;font-size:11.5px;font-weight:700;cursor:pointer;flex:0 0 auto;">↻ Odśwież</button>
+        <select id="labVizModelSelect" title="Model gitary 3D" style="width:auto;flex:0 0 auto;background:var(--bg-card, #211c18);color:var(--accent, #f39237);border:1px solid rgba(243,146,55,0.36);border-radius:7px;padding:5px 8px;font-size:12px;font-weight:700;">
           ${Object.values(GUITAR_MODELS).map(m => `<option value="${m.id}">${m.label}</option>`).join('')}
         </select>
 
@@ -472,16 +474,25 @@ export function mount(stageEl, hostApi = null, mountOpts = {}) {
           </label>
           <button id="labVizScaleBtn" type="button" style="background:rgba(243,146,55,0.18);color:var(--accent, #f39237);border:1px solid rgba(243,146,55,0.45);border-radius:7px;padding:5px 8px;font-size:11px;font-weight:700;cursor:pointer;">Skala</button>
           <button id="labVizCamBtn" type="button" style="background:rgba(243,146,55,0.18);color:var(--accent, #f39237);border:1px solid rgba(243,146,55,0.45);border-radius:7px;padding:5px 8px;font-size:11px;font-weight:700;cursor:pointer;">Śledzenie: Auto</button>
-          <button id="labVizNotesBtn" type="button" style="background:var(--bg-card, #211c18);color:var(--text, #f5f2eb);border:1px solid var(--border, #332b24);border-radius:7px;padding:5px 8px;font-size:11px;font-weight:700;cursor:pointer;">Nuty</button>
+          <div style="display:inline-flex;gap:2px;background:var(--bg-main, #110e0c);padding:2px;border-radius:7px;border:1px solid var(--border, #332b24);" title="Oznaczenie dźwięków na gryfie">
+            <button type="button" class="lab-label-mode" data-label-mode="frets" style="background:transparent;color:var(--text-muted, #9ca3af);border:none;border-radius:5px;padding:3px 7px;font-size:11px;font-weight:700;cursor:pointer;">Progi</button>
+            <button type="button" class="lab-label-mode" data-label-mode="notes" style="background:transparent;color:var(--text-muted, #9ca3af);border:none;border-radius:5px;padding:3px 7px;font-size:11px;font-weight:700;cursor:pointer;">Nuty</button>
+            <button type="button" class="lab-label-mode" data-label-mode="order" style="background:transparent;color:var(--text-muted, #9ca3af);border:none;border-radius:5px;padding:3px 7px;font-size:11px;font-weight:700;cursor:pointer;">Kolejność 1-2-3</button>
+          </div>
           <button id="labVizFingersBtn" type="button" style="background:var(--bg-card, #211c18);color:var(--text-muted, #9ca3af);border:1px solid var(--border, #332b24);border-radius:7px;padding:5px 8px;font-size:11px;font-weight:700;cursor:pointer;">Palce 1–4</button>
-          <label style="display:flex;align-items:center;gap:4px;font-size:11px;color:var(--text-muted, #9ca3af);">
+          <label style="display:flex;align-items:center;gap:4px;font-size:11px;color:var(--text-muted, #9ca3af);" title="Skalowanie gitary (również kółko myszy na płótnie, dwuklik = reset)">
+            Skala
+            <input id="labVizZoomSlider" type="range" min="55" max="165" step="5" value="${Math.round(state.guitarZoom * 100)}" style="width:54px;accent-color:var(--accent, #f39237);">
+            <span id="labVizZoomLabel" style="font-variant-numeric:tabular-nums;min-width:34px;font-weight:700;color:var(--accent, #f39237);">100%</span>
+          </label>
+          <label style="display:flex;align-items:center;gap:4px;font-size:11px;color:var(--text-muted, #9ca3af);" title="Kąt i perspektywa 3D z widoku grającego (dwuklik = reset)">
             Kąt 3D
-            <input id="labVizTiltSlider" type="range" min="40" max="100" step="1" value="${Math.round(state.cameraTilt * 100)}" style="width:50px;accent-color:var(--accent, #f39237);">
+            <input id="labVizTiltSlider" type="range" min="0" max="100" step="1" value="${Math.round(state.cameraTilt * 100)}" style="width:52px;accent-color:var(--accent, #f39237);">
           </label>
         </div>
       </div>
 
-      <div id="labVizMetaStrip" style="display:flex;align-items:center;justify-content:space-between;padding:5px 14px;background:var(--bg-panel, #181411);border-bottom:1px solid var(--border, #332b24);font-size:12px;">
+      <div id="labVizMetaStrip" style="display:flex;align-items:center;justify-content:space-between;padding:5px 14px;background:var(--bg-panel, #181411);border-bottom:1px solid var(--border, #332b24);font-size:12px;flex:0 0 auto;">
         <span id="labVizTitleText" style="font-weight:700;color:var(--text, #f5f2eb);"></span>
         <div style="display:flex;align-items:center;gap:12px;">
           <span style="display:inline-flex;align-items:center;gap:8px;font-size:11px;color:var(--text-muted, #9ca3af);">
@@ -494,8 +505,8 @@ export function mount(stageEl, hostApi = null, mountOpts = {}) {
         </div>
       </div>
 
-      <div id="labVizCanvasWrap" style="position:relative;flex:1 1 auto;min-height:500px;background:radial-gradient(ellipse at 52% 48%, #1d1713 0%, #110e0c 62%, #0a0807 100%);">
-        <canvas id="labVizCanvas" style="display:block;width:100%;height:100%;"></canvas>
+      <div id="labVizCanvasWrap" style="position:relative;flex:1 1 0;min-height:0;width:100%;overflow:hidden;background:radial-gradient(ellipse at 52% 48%, #1d1713 0%, #110e0c 62%, #0a0807 100%);">
+        <canvas id="labVizCanvas" style="position:absolute;inset:0;display:block;width:100%;height:100%;"></canvas>
       </div>
     </div>
   `;
@@ -514,8 +525,10 @@ export function mount(stageEl, hostApi = null, mountOpts = {}) {
   const speedPresets = stageEl.querySelectorAll('.lab-spd-preset');
   const scaleBtn = stageEl.querySelector('#labVizScaleBtn');
   const camBtn = stageEl.querySelector('#labVizCamBtn');
-  const notesBtn = stageEl.querySelector('#labVizNotesBtn');
+  const labelModeBtns = stageEl.querySelectorAll('.lab-label-mode');
   const fingersBtn = stageEl.querySelector('#labVizFingersBtn');
+  const zoomSlider = stageEl.querySelector('#labVizZoomSlider');
+  const zoomLabel = stageEl.querySelector('#labVizZoomLabel');
   const tiltSlider = stageEl.querySelector('#labVizTiltSlider');
   const titleText = stageEl.querySelector('#labVizTitleText');
   const readoutText = stageEl.querySelector('#labVizReadoutText');
@@ -546,36 +559,44 @@ export function mount(stageEl, hostApi = null, mountOpts = {}) {
     camBtn.style.background = state.autoCenterCam ? 'rgba(243,146,55,0.20)' : 'var(--bg-card, #211c18)';
     camBtn.style.color = state.autoCenterCam ? 'var(--accent, #f39237)' : 'var(--text-muted, #9ca3af)';
     camBtn.textContent = state.autoCenterCam ? 'Śledzenie: Auto' : 'Śledzenie: Stałe';
-    notesBtn.style.background = state.showNoteNames ? 'rgba(243,146,55,0.18)' : 'var(--bg-card, #211c18)';
-    notesBtn.style.color = state.showNoteNames ? 'var(--accent, #f39237)' : 'var(--text-muted, #9ca3af)';
+    labelModeBtns.forEach(btn => {
+      const mode = btn.getAttribute('data-label-mode');
+      const act = (state.labelMode === mode);
+      btn.style.background = act ? 'var(--accent, #f39237)' : 'transparent';
+      btn.style.color = act ? '#14100d' : 'var(--text-muted, #9ca3af)';
+    });
     fingersBtn.style.background = state.showFingers ? 'rgba(34,197,94,0.18)' : 'var(--bg-card, #211c18)';
     fingersBtn.style.color = state.showFingers ? '#4ade80' : 'var(--text-muted, #9ca3af)';
+    if (zoomSlider) zoomSlider.value = String(Math.round(state.guitarZoom * 100));
+    if (zoomLabel) zoomLabel.textContent = `${Math.round(state.guitarZoom * 100)}%`;
+    if (tiltSlider) tiltSlider.value = String(Math.round(state.cameraTilt * 100));
     modelSelect.value = state.modelId;
     if (seq) titleText.textContent = seq.title;
   }
 
-  function computeWindowStartForEvents(evList) {
+  function fretToPhysicalMm(f, scaleLenMm = 648) {
+    const clamped = Math.max(-8, Math.min(36, Number(f) || 0));
+    if (clamped >= 0) {
+      return scaleLenMm * (1 - Math.pow(2, -clamped / 12));
+    }
+    return clamped * (scaleLenMm * (Math.LN2 / 12));
+  }
+
+  function computeCenterFretForEvents(evList) {
     const fVals = [];
     for (const ev of evList || []) {
       for (const n of ev.notes || []) {
         if (Number.isFinite(Number(n.fret))) fVals.push(Math.max(0, Number(n.fret)));
       }
     }
-    if (fVals.length === 0) return 0;
+    if (fVals.length === 0) return 5.0;
     const nonZero = fVals.filter(f => f > 0);
     const minF = Math.min(...fVals);
     const maxF = Math.max(...fVals);
-    const span = maxF - minF;
     const mid = nonZero.length > 0
       ? (nonZero.reduce((a, b) => a + b, 0) / nonZero.length)
       : ((minF + maxF) * 0.5);
-    let desired = mid - NECK_WINDOW_SPAN * 0.46;
-    if (span <= NECK_WINDOW_SPAN - 1.6) {
-      if (minF - desired < 0.85) desired = minF - 0.9;
-      if (maxF - desired > NECK_WINDOW_SPAN - 0.85) desired = maxF - NECK_WINDOW_SPAN + 0.9;
-    }
-    if (minF <= 3 && maxF <= NECK_WINDOW_SPAN - 0.6) desired = 0;
-    return Math.max(0, Math.min(17, desired));
+    return Math.max(2.5, Math.min(21.5, mid));
   }
 
   function applySequence(seq) {
@@ -601,10 +622,12 @@ export function mount(stageEl, hostApi = null, mountOpts = {}) {
 
     const firstMeas = seq.events[0]?.measureIdx ?? 0;
     const initSlice = seq.events.filter(e => e.measureIdx === firstMeas);
-    const initStart = computeWindowStartForEvents(initSlice.length > 0 ? initSlice : seq.events.slice(0, 6));
-    state.camStartFret = initStart;
-    state.camVel = 0;
-    state.targetStartFret = initStart;
+    const initCenterFret = computeCenterFretForEvents(initSlice.length > 0 ? initSlice : seq.events.slice(0, 6));
+    const scaleLenMm = (seq.isBass || (seq.openMidis && seq.openMidis.length === 4)) ? 864 : 648;
+    const initCenterMm = fretToPhysicalMm(Math.max(0.5, initCenterFret - 0.5), scaleLenMm);
+    state.camCenterMm = initCenterMm;
+    state.camVelMm = 0;
+    state.targetCenterMm = initCenterMm;
     updateToolbarLabels();
   }
 
@@ -743,10 +766,9 @@ export function mount(stageEl, hostApi = null, mountOpts = {}) {
   }
 
   function resizeCanvas() {
-    const rect = canvasWrap.getBoundingClientRect();
     const dpr = Math.min(2, window.devicePixelRatio || 1);
-    const w = Math.max(640, Math.floor(rect.width || 960));
-    const h = Math.max(480, Math.floor(rect.height || 540));
+    const w = Math.max(420, Math.floor(canvasWrap.clientWidth || 960));
+    const h = Math.max(320, Math.floor(canvasWrap.clientHeight || 540));
     if (canvas.width !== Math.floor(w * dpr) || canvas.height !== Math.floor(h * dpr)) {
       canvas.width = Math.floor(w * dpr);
       canvas.height = Math.floor(h * dpr);
@@ -770,6 +792,8 @@ export function mount(stageEl, hostApi = null, mountOpts = {}) {
     const nowSec = nowMs / 1000;
     const openMidis = seq.openMidis || DEFAULT_OPEN_MIDIS;
     const nStr = openMidis.length;
+    const isBassModel = Boolean(seq.isBass || nStr === 4 || model.id === 'bass');
+    const scaleLenMm = isBassModel ? 864 : 648;
     const accMode = hostApi?.getState?.()?.accMode || 0;
     const hostSt = hostApi?.getState?.();
     const roles = buildScaleRoleSets(
@@ -777,11 +801,8 @@ export function mount(stageEl, hostApi = null, mountOpts = {}) {
       seq.keyScaleId || hostSt?.scaleId || 'natural_minor'
     );
 
-    // ---------------------------------------------------------
-    // 1. GÓRNA STREFA: PRZEWIJANA TABULATURA
-    // ---------------------------------------------------------
     const tabTop = 8;
-    const tabH = Math.min(126, h * 0.21);
+    const tabH = Math.min(122, h * 0.21);
     const tabBottom = tabTop + tabH;
     const stringTopY = tabTop + 23;
     const stringSpanY = tabH - 36;
@@ -789,175 +810,189 @@ export function mount(stageEl, hostApi = null, mountOpts = {}) {
     const playheadX = Math.min(w * 0.34, 310);
     const pxPerBeat = Math.max(82, Math.min(126, w * 0.11));
 
-    const tabBg = ctx.createLinearGradient(0, 0, 0, tabBottom + 14);
-    tabBg.addColorStop(0, 'rgba(17, 14, 12, 0.96)');
-    tabBg.addColorStop(0.85, 'rgba(17, 14, 12, 0.70)');
-    tabBg.addColorStop(1, 'rgba(17, 14, 12, 0.0)');
-    ctx.fillStyle = tabBg;
-    ctx.fillRect(0, 0, w, tabBottom + 14);
-
-    ctx.save();
-    ctx.strokeStyle = 'rgba(243, 146, 55, 0.52)';
-    ctx.lineWidth = 1.4;
-    ctx.beginPath();
-    ctx.moveTo(playheadX, tabTop + 10);
-    ctx.lineTo(playheadX, tabBottom - 4);
-    ctx.stroke();
-    ctx.fillStyle = '#f39237';
-    ctx.fillRect(playheadX - 1.5, tabTop + 2, 3, 9);
-    ctx.fillRect(playheadX - 1.5, tabBottom - 4, 3, 9);
-    ctx.restore();
-
-    const strLabels = openMidis.map((m, idx) => {
-      const pc = ((m % 12) + 12) % 12;
-      const base = NOTE_SHARP[pc];
-      return (idx === nStr - 1 && nStr === 6) ? base.toLowerCase() : base;
-    });
-
-    const activeEv = state.activeEventIdx >= 0 ? seq.events[state.activeEventIdx] : null;
-    const prevEv = state.prevEventIdx >= 0 ? seq.events[state.prevEventIdx] : null;
-    const nextEv = (state.activeEventIdx >= 0 && state.activeEventIdx + 1 < seq.events.length)
-      ? seq.events[state.activeEventIdx + 1]
+    const events = seq.events;
+    const activeEv = state.activeEventIdx >= 0 ? events[state.activeEventIdx] : null;
+    const prevEv = state.prevEventIdx >= 0 ? events[state.prevEventIdx] : null;
+    const nextEv = (state.activeEventIdx >= 0 && state.activeEventIdx + 1 < events.length)
+      ? events[state.activeEventIdx + 1]
       : null;
     const activeStringsSet = new Set((activeEv?.notes || []).map(n => n.string));
 
-    for (let visualRow = 0; visualRow < nStr; visualRow++) {
-      const sIdx = nStr - 1 - visualRow;
-      const y = stringTopY + visualRow * strGap;
-      const isLitRow = activeStringsSet.has(sIdx);
-      ctx.strokeStyle = isLitRow ? 'rgba(243, 146, 55, 0.50)' : 'rgba(156, 163, 175, 0.22)';
-      ctx.lineWidth = isLitRow ? 1.4 : 1;
+    function drawTabOverlay() {
+      const tabBg = ctx.createLinearGradient(0, 0, 0, tabBottom + 20);
+      tabBg.addColorStop(0, 'rgba(17, 14, 12, 0.96)');
+      tabBg.addColorStop(0.80, 'rgba(17, 14, 12, 0.82)');
+      tabBg.addColorStop(1, 'rgba(17, 14, 12, 0.0)');
+      ctx.fillStyle = tabBg;
+      ctx.fillRect(0, 0, w, tabBottom + 20);
+
+      ctx.save();
+      ctx.strokeStyle = 'rgba(243, 146, 55, 0.52)';
+      ctx.lineWidth = 1.4;
       ctx.beginPath();
-      ctx.moveTo(56, y);
-      ctx.lineTo(w - 22, y);
+      ctx.moveTo(playheadX, tabTop + 10);
+      ctx.lineTo(playheadX, tabBottom - 4);
       ctx.stroke();
+      ctx.fillStyle = '#f39237';
+      ctx.fillRect(playheadX - 1.5, tabTop + 2, 3, 9);
+      ctx.fillRect(playheadX - 1.5, tabBottom - 4, 3, 9);
+      ctx.restore();
 
-      ctx.fillStyle = isLitRow ? '#f39237' : '#9c9288';
-      ctx.font = '700 12px Inter, system-ui, sans-serif';
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText(strLabels[sIdx] || '', 32, y);
-    }
+      const strLabels = openMidis.map((m, idx) => {
+        const pc = ((m % 12) + 12) % 12;
+        const base = NOTE_SHARP[pc];
+        return (idx === nStr - 1 && nStr === 6) ? base.toLowerCase() : base;
+      });
 
-    const events = seq.events;
-    let lastDrawnMeas = -1;
-    events.forEach((ev, evIdx) => {
-      const x = playheadX + (ev.timeBeats - state.playheadBeats) * pxPerBeat;
-      if (x < 48 || x > w + 120) return;
-      const isCurrent = (evIdx === state.activeEventIdx);
-      const isPast = (ev.timeBeats + 0.05 < state.playheadBeats) && !isCurrent;
-
-      if (Number.isFinite(ev.measureIdx) && ev.measureIdx !== lastDrawnMeas) {
-        lastDrawnMeas = ev.measureIdx;
-        ctx.save();
-        ctx.strokeStyle = 'rgba(243, 146, 55, 0.16)';
-        ctx.lineWidth = 1;
-        ctx.beginPath();
-        ctx.moveTo(x - 16, stringTopY - 6);
-        ctx.lineTo(x - 16, stringTopY + (nStr - 1) * strGap + 6);
-        ctx.stroke();
-        ctx.fillStyle = 'rgba(156, 163, 175, 0.55)';
-        ctx.font = '700 10px Inter, system-ui, sans-serif';
-        ctx.textAlign = 'left';
-        ctx.fillText(`T.${ev.measureIdx + 1}`, x - 13, tabTop + 8);
-        ctx.restore();
-      }
-
-      if (ev.chordLabel) {
-        ctx.save();
-        ctx.font = '700 11px Inter, system-ui, sans-serif';
-        ctx.textAlign = 'center';
-        ctx.fillStyle = isCurrent ? '#f39237' : 'rgba(209, 213, 219, 0.85)';
-        ctx.fillText(ev.chordLabel, x, tabTop + 9);
-        ctx.restore();
-      }
-      if (state.showNoteNames && ev.notes.length > 0 && !ev.chordLabel) {
-        const topNote = ev.notes[ev.notes.length - 1];
-        const m = (openMidis[topNote.string] ?? 40) + topNote.fret;
-        ctx.save();
-        ctx.font = '600 10.5px Inter, system-ui, sans-serif';
-        ctx.textAlign = 'center';
-        ctx.fillStyle = isCurrent ? '#f39237' : 'rgba(156, 163, 175, 0.62)';
-        ctx.fillText(midiToNoteLabel(m, accMode), x, tabTop + 9);
-        ctx.restore();
-      }
-
-      ev.notes.forEach((n) => {
-        const visualRow = nStr - 1 - n.string;
+      for (let visualRow = 0; visualRow < nStr; visualRow++) {
+        const sIdx = nStr - 1 - visualRow;
         const y = stringTopY + visualRow * strGap;
-        ctx.fillStyle = '#14100d';
-        ctx.fillRect(x - 10, y - 9, 20, 18);
+        const isLitRow = activeStringsSet.has(sIdx);
+        ctx.strokeStyle = isLitRow ? 'rgba(243, 146, 55, 0.50)' : 'rgba(156, 163, 175, 0.22)';
+        ctx.lineWidth = isLitRow ? 1.4 : 1;
+        ctx.beginPath();
+        ctx.moveTo(56, y);
+        ctx.lineTo(w - 22, y);
+        ctx.stroke();
 
-        ctx.save();
-        if (isCurrent) {
-          ctx.shadowColor = 'rgba(243, 146, 55, 0.60)';
-          ctx.shadowBlur = 7;
-          ctx.fillStyle = '#f39237';
-          ctx.font = '800 17px Inter, system-ui, sans-serif';
-        } else if (isPast) {
-          ctx.fillStyle = 'rgba(245, 242, 235, 0.28)';
-          ctx.font = '700 15.5px Inter, system-ui, sans-serif';
-        } else {
-          ctx.fillStyle = '#f5f2eb';
-          ctx.font = '700 16px Inter, system-ui, sans-serif';
-        }
+        ctx.fillStyle = isLitRow ? '#f39237' : '#9c9288';
+        ctx.font = '700 12px Inter, system-ui, sans-serif';
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        ctx.fillText(String(n.fret), x, y + 0.5);
-        ctx.restore();
+        ctx.fillText(strLabels[sIdx] || '', 32, y);
+      }
 
-        const nextEvItem = events[evIdx + 1];
-        if (nextEvItem && (n.slurToNext || n.slideOut)) {
-          const matchNext = nextEvItem.notes.find(nn => nn.string === n.string);
-          if (matchNext) {
-            const x2 = playheadX + (nextEvItem.timeBeats - state.playheadBeats) * pxPerBeat;
-            if (n.slurToNext) {
-              ctx.save();
-              ctx.strokeStyle = isPast ? 'rgba(245,242,235,0.26)' : 'rgba(245,242,235,0.82)';
-              ctx.lineWidth = 1.4;
-              ctx.beginPath();
-              ctx.moveTo(x + 6, y + 8);
-              ctx.quadraticCurveTo((x + x2) * 0.5, y + 18, x2 - 6, y + 8);
-              ctx.stroke();
-              ctx.font = '700 9.5px Inter, system-ui, sans-serif';
-              ctx.fillStyle = isPast ? 'rgba(245,242,235,0.32)' : '#f5f2eb';
-              ctx.textAlign = 'center';
-              ctx.fillText(n.slurToNext, (x + x2) * 0.5, y + 19);
-              ctx.restore();
-            } else if (n.slideOut) {
-              ctx.save();
-              ctx.strokeStyle = isPast ? 'rgba(245,242,235,0.26)' : '#f39237';
-              ctx.lineWidth = 1.5;
-              ctx.beginPath();
-              ctx.moveTo(x + 9, y + (n.slideOut === '/' ? 4 : -4));
-              ctx.lineTo(x2 - 9, y + (n.slideOut === '/' ? -4 : 4));
-              ctx.stroke();
-              ctx.restore();
-            }
-          }
-        }
+      let lastDrawnMeas = -1;
+      events.forEach((ev, evIdx) => {
+        const x = playheadX + (ev.timeBeats - state.playheadBeats) * pxPerBeat;
+        if (x < 48 || x > w + 120) return;
+        const isCurrent = (evIdx === state.activeEventIdx);
+        const isPast = (ev.timeBeats + 0.05 < state.playheadBeats) && !isCurrent;
 
-        if (n.vibrato) {
-          const vibLen = Math.max(38, Math.min(150, (ev.durationBeats || 1) * pxPerBeat * 0.78));
+        if (Number.isFinite(ev.measureIdx) && ev.measureIdx !== lastDrawnMeas) {
+          lastDrawnMeas = ev.measureIdx;
           ctx.save();
-          ctx.strokeStyle = isCurrent ? '#f39237' : (isPast ? 'rgba(245,242,235,0.26)' : 'rgba(245,242,235,0.70)');
-          ctx.lineWidth = 1.4;
+          ctx.strokeStyle = 'rgba(243, 146, 55, 0.16)';
+          ctx.lineWidth = 1;
           ctx.beginPath();
-          const startVx = x + 14;
-          for (let dx = 0; dx <= vibLen; dx += 3) {
-            const vy = y + Math.sin(dx * 0.48) * 2.8;
-            if (dx === 0) ctx.moveTo(startVx + dx, vy);
-            else ctx.lineTo(startVx + dx, vy);
-          }
+          ctx.moveTo(x - 16, stringTopY - 6);
+          ctx.lineTo(x - 16, stringTopY + (nStr - 1) * strGap + 6);
           ctx.stroke();
+          ctx.fillStyle = 'rgba(156, 163, 175, 0.55)';
+          ctx.font = '700 10px Inter, system-ui, sans-serif';
+          ctx.textAlign = 'left';
+          ctx.fillText(`T.${ev.measureIdx + 1}`, x - 13, tabTop + 8);
           ctx.restore();
         }
+
+        if (ev.chordLabel) {
+          ctx.save();
+          ctx.font = '700 11px Inter, system-ui, sans-serif';
+          ctx.textAlign = 'center';
+          ctx.fillStyle = isCurrent ? '#f39237' : 'rgba(209, 213, 219, 0.85)';
+          ctx.fillText(ev.chordLabel, x, tabTop + 9);
+          ctx.restore();
+        }
+        if (state.showNoteNames && ev.notes.length > 0 && !ev.chordLabel) {
+          const topNote = ev.notes[ev.notes.length - 1];
+          const m = (openMidis[topNote.string] ?? 40) + topNote.fret;
+          ctx.save();
+          ctx.font = '600 10.5px Inter, system-ui, sans-serif';
+          ctx.textAlign = 'center';
+          ctx.fillStyle = isCurrent ? '#f39237' : 'rgba(156, 163, 175, 0.62)';
+          ctx.fillText(midiToNoteLabel(m, accMode), x, tabTop + 9);
+          ctx.restore();
+        }
+
+        ev.notes.forEach((n) => {
+          const visualRow = nStr - 1 - n.string;
+          const y = stringTopY + visualRow * strGap;
+          ctx.fillStyle = '#14100d';
+          ctx.fillRect(x - 10, y - 9, 20, 18);
+
+          ctx.save();
+          if (isCurrent) {
+            ctx.shadowColor = 'rgba(243, 146, 55, 0.60)';
+            ctx.shadowBlur = 7;
+            ctx.fillStyle = '#f39237';
+            ctx.font = '800 17px Inter, system-ui, sans-serif';
+          } else if (isPast) {
+            ctx.fillStyle = 'rgba(245, 242, 235, 0.28)';
+            ctx.font = '700 15.5px Inter, system-ui, sans-serif';
+          } else {
+            ctx.fillStyle = '#f5f2eb';
+            ctx.font = '700 16px Inter, system-ui, sans-serif';
+          }
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(String(n.fret), x, y + 0.5);
+          ctx.restore();
+
+          const nextEvItem = events[evIdx + 1];
+          if (nextEvItem && (n.slurToNext || n.slideOut)) {
+            const matchNext = nextEvItem.notes.find(nn => nn.string === n.string);
+            if (matchNext) {
+              const x2 = playheadX + (nextEvItem.timeBeats - state.playheadBeats) * pxPerBeat;
+              if (n.slurToNext) {
+                ctx.save();
+                ctx.strokeStyle = isPast ? 'rgba(245,242,235,0.26)' : 'rgba(245,242,235,0.82)';
+                ctx.lineWidth = 1.4;
+                ctx.beginPath();
+                ctx.moveTo(x + 6, y + 8);
+                ctx.quadraticCurveTo((x + x2) * 0.5, y + 18, x2 - 6, y + 8);
+                ctx.stroke();
+                ctx.font = '700 9.5px Inter, system-ui, sans-serif';
+                ctx.fillStyle = isPast ? 'rgba(245,242,235,0.32)' : '#f5f2eb';
+                ctx.textAlign = 'center';
+                ctx.fillText(n.slurToNext, (x + x2) * 0.5, y + 19);
+                ctx.restore();
+              } else if (n.slideOut) {
+                ctx.save();
+                ctx.strokeStyle = isPast ? 'rgba(245,242,235,0.26)' : '#f39237';
+                ctx.lineWidth = 1.5;
+                ctx.beginPath();
+                ctx.moveTo(x + 9, y + (n.slideOut === '/' ? 4 : -4));
+                ctx.lineTo(x2 - 9, y + (n.slideOut === '/' ? -4 : 4));
+                ctx.stroke();
+                ctx.restore();
+              }
+            }
+          }
+
+          if (n.vibrato) {
+            const vibLen = Math.max(38, Math.min(150, (ev.durationBeats || 1) * pxPerBeat * 0.78));
+            ctx.save();
+            ctx.strokeStyle = isCurrent ? '#f39237' : (isPast ? 'rgba(245,242,235,0.26)' : 'rgba(245,242,235,0.70)');
+            ctx.lineWidth = 1.4;
+            ctx.beginPath();
+            const startVx = x + 14;
+            for (let dx = 0; dx <= vibLen; dx += 3) {
+              const vy = y + Math.sin(dx * 0.48) * 2.8;
+              if (dx === 0) ctx.moveTo(startVx + dx, vy);
+              else ctx.lineTo(startVx + dx, vy);
+            }
+            ctx.stroke();
+            ctx.restore();
+          }
+        });
       });
-    });
+    }
 
     // ---------------------------------------------------------
-    // 2. KAMERA 3D: JEDWABISTE ŚLEDZENIE (SPRĘŻYNA KRYTYCZNIE TŁUMIONA)
+    // 2. GEOMETRIA FIZYCZNA W MM + KAMERA 3D Z PERSPEKTYWY GRAJĄCEGO
     // ---------------------------------------------------------
+    const fretToMm = (f) => fretToPhysicalMm(f, scaleLenMm);
+    const neckHalfW = (xMm) => {
+      const t = Math.max(0, Math.min(1, xMm / (scaleLenMm * 0.75)));
+      return isBassModel ? (19.5 + t * 11.5) : (21.5 + t * 7.0);
+    };
+    const stringYMm = (xMm, sFloat) => {
+      const hw = neckHalfW(xMm);
+      const usable = Math.max(8, hw - 3.6);
+      const norm = 1 - 2 * (sFloat / Math.max(1, nStr - 1));
+      return norm * usable;
+    };
+
     const curMeasureIdx = activeEv?.measureIdx ?? 0;
     const measureEvents = events.filter((ev, idx) =>
       Number.isFinite(activeEv?.measureIdx)
@@ -970,252 +1005,464 @@ export function mount(stageEl, hostApi = null, mountOpts = {}) {
       const fNext = (nextEv?.notes || []).map(n => Math.max(0, n.fret));
       const avgActive = fActive.reduce((a, b) => a + b, 0) / fActive.length;
       const avgNext = fNext.length > 0 ? (fNext.reduce((a, b) => a + b, 0) / fNext.length) : avgActive;
-      const weightedCenter = avgActive * 0.65 + avgNext * 0.35;
-
-      const minAct = Math.min(...fActive);
-      const maxAct = Math.max(...fActive);
-      const curStart = state.targetStartFret;
-      const curEnd = curStart + NECK_WINDOW_SPAN;
-      const margin = 1.25;
-      const distFromCenter = Math.abs(weightedCenter - (curStart + NECK_WINDOW_SPAN * 0.48));
-      if (minAct < curStart + margin || maxAct > curEnd - margin || distFromCenter > 2.0) {
-        let desired = weightedCenter - NECK_WINDOW_SPAN * 0.46;
-        if (minAct <= 2.5 && maxAct <= NECK_WINDOW_SPAN - 0.5) desired = 0;
-        state.targetStartFret = Math.max(0, Math.min(17, desired));
+      const weightedFret = avgActive * 0.68 + avgNext * 0.32;
+      const desiredMm = fretToMm(Math.max(0.5, weightedFret - 0.5));
+      const minTargetMm = fretToMm(2.5);
+      const maxTargetMm = fretToMm(21.5);
+      const clampedDesired = Math.max(minTargetMm, Math.min(maxTargetMm, desiredMm));
+      if (Math.abs(clampedDesired - state.targetCenterMm) > 36) {
+        state.targetCenterMm = clampedDesired;
       }
     }
 
-    // Sprężyna krytycznie tłumiona: bez szarpania i natychmiastowego skakania
-    const stiffness = 18.0;
+    const stiffness = 16.0;
     const damping = 2.0 * Math.sqrt(stiffness);
-    const camDiff = state.targetStartFret - state.camStartFret;
-    const accel = camDiff * stiffness - state.camVel * damping;
-    state.camVel += accel * dtSec;
-    state.camStartFret += state.camVel * dtSec;
-    if (Math.abs(camDiff) < 0.002 && Math.abs(state.camVel) < 0.005) {
-      state.camStartFret = state.targetStartFret;
-      state.camVel = 0;
+    const camDiff = state.targetCenterMm - state.camCenterMm;
+    const accel = camDiff * stiffness - state.camVelMm * damping;
+    state.camVelMm += accel * dtSec;
+    state.camCenterMm += state.camVelMm * dtSec;
+    if (Math.abs(camDiff) < 0.25 && Math.abs(state.camVelMm) < 0.5) {
+      state.camCenterMm = state.targetCenterMm;
+      state.camVelMm = 0;
     }
 
-    const winStartF = state.camStartFret;
-    const winEndF = winStartF + NECK_WINDOW_SPAN;
-    const mWinStart = fretToScaleMetric(winStartF);
-    const mWinEnd = fretToScaleMetric(winEndF);
-    const mWinSpan = Math.max(0.055, mWinEnd - mWinStart);
+    const tilt = Math.max(0, Math.min(1, state.cameraTilt));
+    const zoom = Math.max(0.55, Math.min(1.65, state.guitarZoom));
+    const stageH = Math.max(200, h - tabBottom);
+    const centerX = w * 0.50;
+    const centerY = tabBottom + stageH * 0.50;
 
-    const tilt = state.cameraTilt;
-    const startX = w * 0.045;
-    const startY = Math.max(tabBottom + 54, h * 0.36);
-    const endX = w * 0.955;
-    const endY = Math.min(h - 46, Math.max(startY + 125, h * 0.78 + (tilt - 0.78) * 145));
-    const dAxisX = endX - startX;
-    const dAxisY = endY - startY;
-    const axisLen = Math.hypot(dAxisX, dAxisY) || 1;
-    const ux = dAxisX / axisLen;
-    const uy = dAxisY / axisLen;
-    const vx = -uy;
-    const vy = ux;
-    const neckHalfWBase = Math.min(156, Math.max(102, h * 0.232));
+    // Widok grającego: domyślnie (tilt=0) łagodny, lekki skos (~14°), suwak zwiększa perspektywę do ~29°
+    const yawRad = ((10 + tilt * 16) * Math.PI) / 180;
+    const pitchRad = ((12 + tilt * 18) * Math.PI) / 180;
+    const rollRad = ((16 + tilt * 22) * Math.PI) / 180;
+    const camDist = 475 / zoom;
+    const minDim = Math.min(w * 0.58, stageH);
+    const focalPx = minDim * 2.45;
 
-    function projectGuitar3D(fretFloat, stringFloat, zHeight = 0) {
-      const mPos = fretToScaleMetric(fretFloat);
-      const rel = (mPos - mWinStart) / mWinSpan;
-      const taper = 0.86 + Math.max(0, Math.min(1.0, mPos / 0.78)) * 0.22;
-      const persp = 0.74 + Math.max(-0.22, Math.min(1.28, rel)) * 0.46;
-      const dist = rel * axisLen;
-      const strNorm = 0.5 - (stringFloat / Math.max(1, nStr - 1));
-      const halfW = neckHalfWBase * taper * persp;
-      const lateral = strNorm * (halfW * 1.72);
-      const liftX = -zHeight * 18 * persp * tilt;
-      const liftY = -zHeight * 56 * persp * tilt;
+    const cosY = Math.cos(yawRad);
+    const sinY = Math.sin(yawRad);
+    const cosP = Math.cos(pitchRad);
+    const sinP = Math.sin(pitchRad);
+    const dirX = sinY * cosP;
+    const dirY = sinP;
+    const dirZ = cosY * cosP;
+    const camX = state.camCenterMm + camDist * dirX;
+    const camY = camDist * dirY;
+    const camZ = camDist * dirZ;
+    const fwdX = -dirX;
+    const fwdY = -dirY;
+    const fwdZ = -dirZ;
+    const r0Len = Math.hypot(-fwdZ, fwdX) || 1;
+    const r0x = -fwdZ / r0Len;
+    const r0y = 0;
+    const r0z = fwdX / r0Len;
+    const d0x = r0y * fwdZ - r0z * fwdY;
+    const d0y = r0z * fwdX - r0x * fwdZ;
+    const d0z = r0x * fwdY - r0y * fwdX;
+    const cosR = Math.cos(rollRad);
+    const sinR = Math.sin(rollRad);
+
+    function projectWorldMm(xMm, yMm, zMm = 0) {
+      const vxW = xMm - camX;
+      const vyW = yMm - camY;
+      const vzW = zMm - camZ;
+      const rawDepth = vxW * fwdX + vyW * fwdY + vzW * fwdZ;
+      const behind = rawDepth <= 45;
+      const depth = Math.max(45, rawDepth);
+      const pxPerMm = focalPx / depth;
+      const sx0 = (vxW * r0x + vyW * r0y + vzW * r0z) * pxPerMm;
+      const sy0 = (vxW * d0x + vyW * d0y + vzW * d0z) * pxPerMm;
       return {
-        x: startX + ux * dist + vx * lateral + liftX,
-        y: startY + uy * dist + vy * lateral + liftY,
-        persp,
-        halfW,
-        rel
+        x: centerX + sx0 * cosR - sy0 * sinR,
+        y: centerY + sx0 * sinR + sy0 * cosR,
+        depth,
+        pxPerMm,
+        behind
       };
     }
 
-    function projectScaleMetric3D(metricPos, lateralNorm, zHeight = 0) {
-      const rel = (metricPos - mWinStart) / mWinSpan;
-      const persp = 0.74 + Math.max(-0.22, Math.min(1.28, rel)) * 0.46;
-      const dist = rel * axisLen;
-      const halfW = neckHalfWBase * 1.06 * persp;
-      const lateral = lateralNorm * halfW;
-      const liftX = -zHeight * 18 * persp * tilt;
-      const liftY = -zHeight * 56 * persp * tilt;
-      return {
-        x: startX + ux * dist + vx * lateral + liftX,
-        y: startY + uy * dist + vy * lateral + liftY,
-        persp
-      };
+    function projectGuitar3D(fretFloat, stringFloat, zMm = 0) {
+      const xMm = fretToMm(fretFloat);
+      return projectWorldMm(xMm, stringYMm(xMm, stringFloat), zMm);
     }
 
-    function polyPoint(arr, fn) {
+    function clipSegmentToNear(p1, p2, minDepth = 65) {
+      const d1 = (p1[0] - camX) * fwdX + (p1[1] - camY) * fwdY + (p1[2] - camZ) * fwdZ;
+      const d2 = (p2[0] - camX) * fwdX + (p2[1] - camY) * fwdY + (p2[2] - camZ) * fwdZ;
+      if (d1 <= minDepth && d2 <= minDepth) return null;
+      let a = p1;
+      let b = p2;
+      if (d1 < minDepth) {
+        const t = (minDepth - d1) / (d2 - d1);
+        a = [p1[0] + (p2[0] - p1[0]) * t, p1[1] + (p2[1] - p1[1]) * t, p1[2] + (p2[2] - p1[2]) * t];
+      } else if (d2 < minDepth) {
+        const t = (minDepth - d1) / (d2 - d1);
+        b = [p1[0] + (p2[0] - p1[0]) * t, p1[1] + (p2[1] - p1[1]) * t, p1[2] + (p2[2] - p1[2]) * t];
+      }
+      return [projectWorldMm(a[0], a[1], a[2]), projectWorldMm(b[0], b[1], b[2])];
+    }
+
+    function tracePoly(pts2d) {
+      if (!pts2d || pts2d.length < 3) return;
       ctx.beginPath();
-      arr.forEach((pt, idx) => {
-        const p = fn(pt[0], pt[1], pt[2] || 0);
+      pts2d.forEach((p, idx) => {
         if (idx === 0) ctx.moveTo(p.x, p.y);
         else ctx.lineTo(p.x, p.y);
       });
       ctx.closePath();
     }
 
-    // ---------------------------------------------------------
-    // 3. KORPUS GITARY 3D
-    // ---------------------------------------------------------
-    const joinMetric = fretToScaleMetric(model.joinFret);
-    const bodyCheck = projectScaleMetric3D(joinMetric, 0, 0);
-    if (bodyCheck.x < w + 260) {
-      const mJ = joinMetric;
-      let contour = [];
-      if (model.bodyStyle === 'acoustic') {
-        contour = [
-          [mJ, -1.0],
-          [mJ + 0.06, -2.55],
-          [mJ + 0.14, -3.15],
-          [mJ + 0.22, -2.65],
-          [mJ + 0.29, -3.55],
-          [mJ + 0.41, -3.65],
-          [mJ + 0.48, -2.2],
-          [mJ + 0.50, 0.0],
-          [mJ + 0.48, 2.2],
-          [mJ + 0.41, 3.65],
-          [mJ + 0.29, 3.55],
-          [mJ + 0.22, 2.65],
-          [mJ + 0.14, 3.15],
-          [mJ + 0.06, 2.55],
-          [mJ, 1.0]
-        ];
-      } else if (model.bodyStyle === 'singlecut') {
-        contour = [
-          [mJ, -0.95],
-          [mJ - 0.01, -2.05],
-          [mJ + 0.07, -2.55],
-          [mJ + 0.16, -2.15],
-          [mJ + 0.24, -3.15],
-          [mJ + 0.37, -3.20],
-          [mJ + 0.46, -1.80],
-          [mJ + 0.48, 0.0],
-          [mJ + 0.46, 2.1],
-          [mJ + 0.35, 3.35],
-          [mJ + 0.22, 2.75],
-          [mJ + 0.13, 2.15],
-          [mJ + 0.02, 2.35],
-          [mJ - 0.05, 1.85],
-          [mJ, 0.95]
-        ];
-      } else {
-        const hornShift = model.bodyStyle === 'offsetbass' ? -0.10 : -0.065;
-        contour = [
-          [mJ, -0.95],
-          [mJ + hornShift, -2.15],
-          [mJ - 0.02, -2.60],
-          [mJ + 0.07, -2.05],
-          [mJ + 0.16, -2.75],
-          [mJ + 0.31, -3.10],
-          [mJ + 0.43, -2.10],
-          [mJ + 0.47, 0.0],
-          [mJ + 0.43, 2.25],
-          [mJ + 0.30, 3.15],
-          [mJ + 0.15, 2.55],
-          [mJ + 0.06, 2.05],
-          [mJ - 0.01, 2.35],
-          [mJ + hornShift * 0.55, 1.85],
-          [mJ, 0.95]
-        ];
+    function projectPathCmds(cmds, zMm = 0) {
+      const projected = [];
+      for (const cmd of cmds) {
+        const op = cmd[0];
+        if (op === 'M' || op === 'L') {
+          const p = projectWorldMm(cmd[1], cmd[2], zMm);
+          if (p.behind) return null;
+          projected.push([op, p]);
+        } else if (op === 'Q') {
+          const p1 = projectWorldMm(cmd[1], cmd[2], zMm);
+          const p2 = projectWorldMm(cmd[3], cmd[4], zMm);
+          if (p1.behind || p2.behind) return null;
+          projected.push(['Q', p1, p2]);
+        } else if (op === 'C') {
+          const p1 = projectWorldMm(cmd[1], cmd[2], zMm);
+          const p2 = projectWorldMm(cmd[3], cmd[4], zMm);
+          const p3 = projectWorldMm(cmd[5], cmd[6], zMm);
+          if (p1.behind || p2.behind || p3.behind) return null;
+          projected.push(['C', p1, p2, p3]);
+        } else if (op === 'Z') {
+          projected.push(['Z']);
+        }
       }
+      return projected;
+    }
 
+    function traceProjectedCmds(projected) {
+      if (!projected || projected.length === 0) return;
+      ctx.beginPath();
+      for (const item of projected) {
+        const op = item[0];
+        if (op === 'M') ctx.moveTo(item[1].x, item[1].y);
+        else if (op === 'L') ctx.lineTo(item[1].x, item[1].y);
+        else if (op === 'Q') ctx.quadraticCurveTo(item[1].x, item[1].y, item[2].x, item[2].y);
+        else if (op === 'C') ctx.bezierCurveTo(item[1].x, item[1].y, item[2].x, item[2].y, item[3].x, item[3].y);
+        else if (op === 'Z') ctx.closePath();
+      }
+    }
+
+    function isProjectedOnScreen(projected, minX = -320, maxX = w + 320) {
+      if (!projected) return false;
+      for (const item of projected) {
+        for (let i = 1; i < item.length; i++) {
+          const pt = item[i];
+          if (pt && pt.x > minX && pt.x < maxX) return true;
+        }
+      }
+      return false;
+    }
+
+    function drawBox3D(x1, y1, x2, y2, zTop, zBot, fillCol, strokeCol, lineW = 1.1) {
+      const pts = [
+        projectWorldMm(x1, y1, zTop),
+        projectWorldMm(x2, y1, zTop),
+        projectWorldMm(x2, y2, zTop),
+        projectWorldMm(x1, y2, zTop)
+      ];
+      if (pts.some(p => p.behind)) return;
+      if (zBot < zTop) {
+        const side = [
+          pts[3],
+          pts[2],
+          projectWorldMm(x2, y2, zBot),
+          projectWorldMm(x1, y2, zBot)
+        ];
+        if (!side.some(p => p.behind)) {
+          tracePoly(side);
+          ctx.fillStyle = 'rgba(0,0,0,0.45)';
+          ctx.fill();
+        }
+      }
+      tracePoly(pts);
+      ctx.fillStyle = fillCol;
+      ctx.fill();
+      if (strokeCol) {
+        ctx.lineWidth = lineW;
+        ctx.strokeStyle = strokeCol;
+        ctx.stroke();
+      }
+    }
+
+    // ---------------------------------------------------------
+    // 3. KORPUS GITARY 3D (MINIMALISTYCZNE KULTOWE SYLWETKI BEZ LOGO)
+    // ---------------------------------------------------------
+    const joinX = fretToMm(model.joinFret);
+    const bridgeX = scaleLenMm;
+    let bodyCmds = [];
+    if (model.bodyStyle === 'acoustic') {
+      // Klasyczny Dreadnought: płaska stopka, miękkie ramiona, bez przesadnej talii
+      bodyCmds = [
+        ['M', joinX + 4, -46],
+        ['C', joinX + 18, -112, joinX + 58, -148, joinX + 112, -146],
+        ['C', joinX + 150, -144, joinX + 168, -132, joinX + 196, -134],
+        ['C', joinX + 232, -136, joinX + 266, -190, bridgeX + 56, -192],
+        ['C', bridgeX + 118, -192, bridgeX + 138, -136, bridgeX + 138, -56],
+        ['L', bridgeX + 138, 56],
+        ['C', bridgeX + 138, 136, bridgeX + 118, 192, bridgeX + 56, 192],
+        ['C', joinX + 266, 190, joinX + 232, 136, joinX + 196, 134],
+        ['C', joinX + 168, 132, joinX + 150, 144, joinX + 112, 146],
+        ['C', joinX + 58, 148, joinX + 18, 112, joinX + 4, 46],
+        ['Z']
+      ];
+    } else if (model.bodyStyle === 'singlecut') {
+      // Styl Les Paul Goldtop: okrągły górny bark + ostry dolny cutaway
+      bodyCmds = [
+        ['M', joinX + 4, -30],
+        ['C', joinX - 8, -76, joinX + 16, -118, joinX + 58, -118],
+        ['C', joinX + 94, -118, joinX + 108, -94, joinX + 138, -104],
+        ['C', joinX + 178, -118, joinX + 216, -166, bridgeX + 44, -166],
+        ['C', bridgeX + 114, -166, bridgeX + 134, -92, bridgeX + 134, 0],
+        ['C', bridgeX + 134, 96, bridgeX + 112, 168, bridgeX + 40, 168],
+        ['C', joinX + 214, 168, joinX + 172, 114, joinX + 134, 102],
+        ['C', joinX + 102, 92, joinX + 78, 118, joinX + 48, 116],
+        ['Q', joinX + 26, 114, joinX + 32, 92],
+        ['Q', joinX + 38, 62, joinX + 12, 42],
+        ['L', joinX + 4, 30],
+        ['Z']
+      ];
+    } else if (model.bodyStyle === 'offsetbass') {
+      // Styl Jazz Bass: przesunięta talia i smukłe offsetowe rogi
+      bodyCmds = [
+        ['M', joinX, -32],
+        ['C', joinX - 24, -44, joinX - 56, -78, joinX - 82, -96],
+        ['Q', joinX - 96, -106, joinX - 78, -112],
+        ['C', joinX - 42, -120, joinX + 16, -72, joinX + 54, -94],
+        ['C', joinX + 108, -126, joinX + 172, -158, bridgeX + 50, -158],
+        ['C', bridgeX + 116, -158, bridgeX + 132, -74, bridgeX + 124, 14],
+        ['C', bridgeX + 116, 104, bridgeX + 92, 166, bridgeX + 22, 162],
+        ['C', joinX + 160, 152, joinX + 104, 96, joinX + 56, 102],
+        ['C', joinX + 24, 106, joinX - 18, 104, joinX - 38, 86],
+        ['Q', joinX - 46, 78, joinX - 28, 66],
+        ['Q', joinX + 2, 44, joinX, 32],
+        ['Z']
+      ];
+    } else {
+      // Styl Ibanez RG Superstrat: ostre rogi i głębokie wklęsłe wcięcia cutaway
+      bodyCmds = [
+        ['M', joinX, -29],
+        ['C', joinX - 14, -46, joinX - 40, -78, joinX - 72, -100],
+        ['Q', joinX - 84, -108, joinX - 70, -114],
+        ['C', joinX - 38, -122, joinX + 8, -72, joinX + 52, -94],
+        ['C', joinX + 112, -124, joinX + 178, -148, bridgeX + 42, -148],
+        ['C', bridgeX + 104, -148, bridgeX + 122, -78, bridgeX + 122, 0],
+        ['C', bridgeX + 122, 80, bridgeX + 102, 148, bridgeX + 40, 148],
+        ['C', joinX + 176, 148, joinX + 110, 122, joinX + 56, 94],
+        ['C', joinX + 16, 74, joinX - 22, 108, joinX - 46, 96],
+        ['Q', joinX - 56, 90, joinX - 44, 78],
+        ['Q', joinX - 10, 50, joinX, 29],
+        ['Z']
+      ];
+    }
+
+    const bodyTopProj = projectPathCmds(bodyCmds, -3.5);
+    const bodySideProj = projectPathCmds(bodyCmds, -20);
+    const bodyShadowProj = projectPathCmds(bodyCmds, -30);
+    const bodyVisible = isProjectedOnScreen(bodyTopProj, -260, w + 280) && bodySideProj;
+
+    if (bodyVisible) {
       ctx.save();
-      polyPoint(contour, (m, lat) => {
-        const p = projectScaleMetric3D(m, lat, -0.65);
-        return { x: p.x - 10, y: p.y + 18 };
-      });
-      ctx.fillStyle = 'rgba(0,0,0,0.48)';
+      traceProjectedCmds(bodyShadowProj);
+      ctx.fillStyle = 'rgba(0,0,0,0.44)';
       ctx.fill();
 
-      polyPoint(contour, (m, lat) => projectScaleMetric3D(m, lat, -0.52));
+      traceProjectedCmds(bodySideProj);
       ctx.fillStyle = model.bodyColorB;
       ctx.fill();
 
-      const pBodyCenter = projectScaleMetric3D(mJ + 0.22, 0, -0.14);
-      const pBodyRim = projectScaleMetric3D(mJ + 0.42, 3.0, -0.14);
-      const rad = Math.max(80, Math.hypot(pBodyRim.x - pBodyCenter.x, pBodyRim.y - pBodyCenter.y));
-      const bodyGrad = ctx.createRadialGradient(pBodyCenter.x, pBodyCenter.y, rad * 0.12, pBodyCenter.x, pBodyCenter.y, rad);
+      const pBodyCenter = projectWorldMm((joinX + bridgeX) * 0.50, -10, -3.5);
+      const pBodyRim = projectWorldMm(bridgeX + 80, 150, -3.5);
+      const rad = Math.max(70, Math.hypot(pBodyRim.x - pBodyCenter.x, pBodyRim.y - pBodyCenter.y));
+      const bodyGrad = ctx.createRadialGradient(pBodyCenter.x, pBodyCenter.y, rad * 0.14, pBodyCenter.x, pBodyCenter.y, rad);
       bodyGrad.addColorStop(0, model.bodyColorA);
       bodyGrad.addColorStop(1, model.bodyColorB);
-      polyPoint(contour, (m, lat) => projectScaleMetric3D(m, lat, -0.14));
+      traceProjectedCmds(bodyTopProj);
       ctx.fillStyle = bodyGrad;
       ctx.fill();
-      ctx.lineWidth = 2.0;
+      ctx.lineWidth = (model.id === 'lespaul' || model.id === 'acoustic') ? 2.4 : 1.5;
       ctx.strokeStyle = model.bodyEdge;
       ctx.stroke();
 
       if (model.bodyStyle === 'acoustic') {
-        const holePt = projectScaleMetric3D(mJ + 0.11, 0, -0.13);
-        const holeR = 60 * holePt.persp;
+        const holeX = Math.max(fretToMm(24.35) + 48, joinX + 102);
+        const holePt = projectWorldMm(holeX, 0, -3.2);
+        const holeRx = projectWorldMm(holeX + 46, 0, -3.2);
+        const holeRy = projectWorldMm(holeX, 46, -3.2);
+        const rx = Math.hypot(holeRx.x - holePt.x, holeRx.y - holePt.y);
+        const ry = Math.hypot(holeRy.x - holePt.x, holeRy.y - holePt.y);
+        const rot = Math.atan2(holeRx.y - holePt.y, holeRx.x - holePt.x);
         ctx.beginPath();
-        ctx.ellipse(holePt.x, holePt.y, holeR, holeR * 0.88, Math.atan2(uy, ux), 0, Math.PI * 2);
+        ctx.ellipse(holePt.x, holePt.y, Math.max(8, rx), Math.max(8, ry), rot, 0, Math.PI * 2);
         ctx.fillStyle = '#0c0806';
         ctx.fill();
-        ctx.lineWidth = 3.2;
-        ctx.strokeStyle = '#c9bfb2';
+        ctx.lineWidth = Math.max(1.5, 2.0 * holePt.pxPerMm);
+        ctx.strokeStyle = '#d6c6ae';
         ctx.stroke();
-      } else {
-        const pickups = model.bodyStyle === 'offsetbass'
-          ? [mJ + 0.16, mJ + 0.27]
-          : [mJ + 0.08, mJ + 0.19, mJ + 0.28];
-        pickups.forEach((pm, pIdx) => {
-          const isSingle = (model.id === 'superstrat' && pIdx === 1);
-          const halfM = isSingle ? 0.011 : 0.018;
-          polyPoint([
-            [pm - halfM, -1.02],
-            [pm + halfM, -1.02],
-            [pm + halfM, 1.02],
-            [pm - halfM, 1.02]
-          ], (m, lat) => projectScaleMetric3D(m, lat, -0.10));
-          ctx.fillStyle = model.id === 'lespaul' ? '#9ca3af' : '#171310';
-          ctx.fill();
-          ctx.lineWidth = 1.2;
-          ctx.strokeStyle = model.id === 'lespaul' ? '#52525b' : '#3d342d';
-          ctx.stroke();
+        ctx.beginPath();
+        ctx.ellipse(holePt.x, holePt.y, Math.max(10, rx * 1.13), Math.max(10, ry * 1.13), rot, 0, Math.PI * 2);
+        ctx.lineWidth = Math.max(1.0, 1.0 * holePt.pxPerMm);
+        ctx.strokeStyle = 'rgba(214, 198, 174, 0.55)';
+        ctx.stroke();
 
+        // Łezkowaty pickguard poniżej otworu
+        const pgProj = projectPathCmds([
+          ['M', holeX - 2, 46],
+          ['C', holeX + 46, 46, holeX + 78, 84, holeX + 48, 120],
+          ['C', holeX + 24, 130, holeX - 8, 104, holeX - 16, 70],
+          ['Q', holeX - 18, 50, holeX - 2, 46],
+          ['Z']
+        ], -2.8);
+        if (pgProj) {
+          traceProjectedCmds(pgProj);
+          ctx.fillStyle = '#29150d';
+          ctx.fill();
+          ctx.lineWidth = 1.0;
+          ctx.strokeStyle = 'rgba(220, 195, 165, 0.35)';
+          ctx.stroke();
+        }
+
+        // Palisandrowy mostek akustyka z białym siodełkiem
+        drawBox3D(bridgeX - 12, -58, bridgeX + 20, 58, -1.0, -3.2, '#2a1810', '#4a2e1e', 1.1);
+        drawBox3D(bridgeX - 2, -38, bridgeX + 2, 38, 0.2, -1.0, '#f5f2eb', null);
+      } else if (model.bodyStyle === 'singlecut') {
+        // Les Paul Goldtop: kremowy pickguard, przełącznik na górnym barku, 2 chromowane humbuckery, Tune-O-Matic + Stopbar, 4 gałki
+        const neckPuX = Math.max(fretToMm(24.35) + 23, joinX + 62);
+        const bridgePuX = bridgeX - 50;
+        const lpPg = projectPathCmds([
+          ['M', neckPuX - 28, 38],
+          ['L', bridgeX - 30, 38],
+          ['Q', bridgeX - 26, 72, joinX + 102, 102],
+          ['C', joinX + 76, 108, joinX + 52, 92, joinX + 42, 66],
+          ['Q', joinX + 36, 48, neckPuX - 28, 38],
+          ['Z']
+        ], -2.0);
+        if (lpPg) {
+          traceProjectedCmds(lpPg);
+          ctx.fillStyle = '#efe5cf';
+          ctx.fill();
+          ctx.lineWidth = 1.0;
+          ctx.strokeStyle = '#c5b89a';
+          ctx.stroke();
+        }
+
+        // Przełącznik 3-poz. z kremowym krążkiem na górnym ramieniu
+        const swPt = projectWorldMm(joinX + 58, -86, -2.0);
+        if (!swPt.behind) {
+          ctx.beginPath();
+          ctx.arc(swPt.x, swPt.y, Math.max(4.5, 9.5 * swPt.pxPerMm), 0, Math.PI * 2);
+          ctx.fillStyle = '#efe5cf';
+          ctx.fill();
+          ctx.lineWidth = 0.9;
+          ctx.strokeStyle = '#a89a7e';
+          ctx.stroke();
+          ctx.beginPath();
+          ctx.arc(swPt.x, swPt.y, Math.max(2.2, 3.6 * swPt.pxPerMm), 0, Math.PI * 2);
+          ctx.fillStyle = '#d4d4d8';
+          ctx.fill();
+        }
+
+        // 2 chromowane humbuckery w kremowych ramkach
+        [neckPuX, bridgePuX].forEach(px => {
+          drawBox3D(px - 20, -41, px + 20, 41, -2.0, -3.2, '#efe5cf', '#bcae92', 1.0);
+          drawBox3D(px - 15, -34, px + 15, 34, -0.8, -2.0, '#d4d4d8', '#71717a', 1.0);
           for (let s = 0; s < nStr; s++) {
-            const sp = projectScaleMetric3D(pm, (0.5 - s / Math.max(1, nStr - 1)) * 1.65, -0.09);
-            ctx.beginPath();
-            ctx.arc(sp.x, sp.y, 2.0 * sp.persp, 0, Math.PI * 2);
-            ctx.fillStyle = '#d4d4d8';
-            ctx.fill();
+            const sp = projectWorldMm(px + 6, stringYMm(px, s), -0.6);
+            if (!sp.behind) {
+              ctx.beginPath();
+              ctx.arc(sp.x, sp.y, Math.max(1.1, 1.3 * sp.pxPerMm), 0, Math.PI * 2);
+              ctx.fillStyle = '#52525b';
+              ctx.fill();
+            }
           }
         });
-      }
 
-      const bridgeM = Math.max(mJ + 0.34, 0.99);
-      polyPoint([
-        [bridgeM - 0.018, -1.12],
-        [bridgeM + 0.022, -1.12],
-        [bridgeM + 0.022, 1.12],
-        [bridgeM - 0.018, 1.12]
-      ], (m, lat) => projectScaleMetric3D(m, lat, -0.08));
-      ctx.fillStyle = model.bodyStyle === 'acoustic' ? '#241710' : '#9ca3af';
-      ctx.fill();
-      ctx.lineWidth = 1.1;
-      ctx.strokeStyle = 'rgba(0,0,0,0.55)';
-      ctx.stroke();
+        // Mostek Tune-O-Matic + osobny strunociąg Stopbar
+        drawBox3D(bridgeX - 7, -42, bridgeX + 7, 42, -0.6, -2.8, '#d4d4d8', '#52525b', 1.0);
+        drawBox3D(bridgeX + 32, -45, bridgeX + 44, 45, -1.0, -2.8, '#d4d4d8', '#52525b', 1.0);
 
-      if (model.bodyStyle !== 'acoustic') {
-        const knobCoords = model.id === 'lespaul'
-          ? [[mJ + 0.31, 1.85], [mJ + 0.38, 1.65], [mJ + 0.30, 2.35], [mJ + 0.37, 2.15]]
-          : [[mJ + 0.25, 1.85], [mJ + 0.31, 1.65], [mJ + 0.36, 1.95]];
-        knobCoords.forEach(([km, kl]) => {
-          const kp = projectScaleMetric3D(km, kl, -0.08);
+        // 4 złoto-bursztynowe pokrętła
+        [[bridgeX - 22, 86], [bridgeX + 20, 78], [bridgeX - 28, 122], [bridgeX + 16, 114]].forEach(([km, ky]) => {
+          const kp = projectWorldMm(km, ky, -1.5);
+          if (kp.behind) return;
           ctx.beginPath();
-          ctx.arc(kp.x, kp.y, 7.0 * kp.persp, 0, Math.PI * 2);
-          ctx.fillStyle = model.id === 'lespaul' ? '#b45309' : '#181411';
+          ctx.arc(kp.x, kp.y, Math.max(3.6, 6.2 * kp.pxPerMm), 0, Math.PI * 2);
+          ctx.fillStyle = '#d97706';
           ctx.fill();
-          ctx.lineWidth = 1.4;
-          ctx.strokeStyle = '#a8a29e';
+          ctx.lineWidth = 1.1;
+          ctx.strokeStyle = '#fde68a';
+          ctx.stroke();
+        });
+      } else if (model.bodyStyle === 'offsetbass') {
+        // Jazz Bass: 2 przetworniki J-style, płytka potencjometrów i 4-siodełkowy mostek
+        const neckPuX = Math.max(fretToMm(24.35) + 22, joinX + 80);
+        const bridgePuX = bridgeX - 58;
+        [neckPuX, bridgePuX].forEach(px => {
+          drawBox3D(px - 10, -44, px + 10, 44, -1.2, -3.0, '#17171a', '#3f3f46', 1.0);
+        });
+        drawBox3D(bridgeX - 10, -38, bridgeX + 16, 38, -0.8, -3.0, '#d4d4d8', '#52525b', 1.0);
+        const plateProj = projectPathCmds([
+          ['M', bridgeX - 66, 66],
+          ['Q', bridgeX - 10, 56, bridgeX + 42, 72],
+          ['Q', bridgeX + 46, 98, bridgeX - 62, 98],
+          ['Z']
+        ], -2.2);
+        if (plateProj) {
+          traceProjectedCmds(plateProj);
+          ctx.fillStyle = '#d4d4d8';
+          ctx.fill();
+          ctx.lineWidth = 1.0;
+          ctx.strokeStyle = '#52525b';
+          ctx.stroke();
+        }
+        [[bridgeX - 44, 80], [bridgeX - 12, 76], [bridgeX + 20, 82]].forEach(([km, ky]) => {
+          const kp = projectWorldMm(km, ky, -1.2);
+          if (kp.behind) return;
+          ctx.beginPath();
+          ctx.arc(kp.x, kp.y, Math.max(3.2, 5.2 * kp.pxPerMm), 0, Math.PI * 2);
+          ctx.fillStyle = '#18181b';
+          ctx.fill();
+          ctx.lineWidth = 1.1;
+          ctx.strokeStyle = '#a1a1aa';
+          ctx.stroke();
+        });
+      } else {
+        // Ibanez RG Stealth: 2 czarne humbuckery, stały czarny mostek hardtail, szczelina przełącznika, 2 gałki
+        const neckPuX = Math.max(fretToMm(24.35) + 22, joinX + 56);
+        const bridgePuX = bridgeX - 44;
+        [neckPuX, bridgePuX].forEach(px => {
+          drawBox3D(px - 18, -38, px + 18, 38, -2.0, -3.2, '#18181b', '#3f3f46', 1.0);
+          drawBox3D(px - 14, -33, px + 14, 33, -1.0, -2.0, '#111113', '#27272a', 0.9);
+        });
+        drawBox3D(bridgeX - 12, -39, bridgeX + 18, 39, -0.8, -3.0, '#18181b', '#52525b', 1.1);
+        const swA = projectWorldMm(bridgeX - 46, 56, -2.4);
+        const swB = projectWorldMm(bridgeX - 24, 62, -2.4);
+        if (!swA.behind && !swB.behind) {
+          ctx.strokeStyle = '#09090b';
+          ctx.lineWidth = Math.max(2.0, 2.2 * swA.pxPerMm);
+          ctx.beginPath();
+          ctx.moveTo(swA.x, swA.y);
+          ctx.lineTo(swB.x, swB.y);
+          ctx.stroke();
+        }
+        [[bridgeX - 48, 84], [bridgeX + 14, 102]].forEach(([km, ky]) => {
+          const kp = projectWorldMm(km, ky, -1.4);
+          if (kp.behind) return;
+          ctx.beginPath();
+          ctx.arc(kp.x, kp.y, Math.max(3.6, 6.2 * kp.pxPerMm), 0, Math.PI * 2);
+          ctx.fillStyle = '#18181b';
+          ctx.fill();
+          ctx.lineWidth = 1.2;
+          ctx.strokeStyle = '#52525b';
           ctx.stroke();
         });
       }
@@ -1223,175 +1470,328 @@ export function mount(stageEl, hostApi = null, mountOpts = {}) {
     }
 
     // ---------------------------------------------------------
-    // 4. GŁÓWKA GITARY 3D
+    // 4. GŁÓWKA GITARY 3D (KULTOWE KSZTAŁTY, KLUCZE NA KRAWĘDZI, RÓWNOLEGŁE STRUNY)
     // ---------------------------------------------------------
-    const nutCheck = projectGuitar3D(0, 0, 0);
-    if (nutCheck.x > -180) {
-      const headContour = model.headStyle === '3x3'
-        ? [[-0.2, -0.88], [-1.6, -1.18], [-4.5, -1.32], [-4.9, 0], [-4.5, 1.32], [-1.6, 1.18], [-0.2, 0.88]]
-        : [[-0.2, -0.88], [-1.4, -1.55], [-5.2, -1.15], [-5.4, -0.1], [-4.6, 0.85], [-0.2, 0.88]];
+    let headCmds = [];
+    if (model.headStyle === '3x3') {
+      // Open-book (Les Paul / Akustyk)
+      headCmds = [
+        ['M', -2, -21.5],
+        ['Q', -20, -24, -34, -33],
+        ['L', -150, -39],
+        ['Q', -158, -18, -148, 0],
+        ['Q', -158, 18, -150, 39],
+        ['L', -34, 33],
+        ['Q', -20, 24, -2, 21.5],
+        ['Z']
+      ];
+    } else if (model.headStyle === 'inline4') {
+      // Jazz Bass 4-inline
+      headCmds = [
+        ['M', -2, -20],
+        ['Q', -22, -26, -40, -32],
+        ['L', -138, -36],
+        ['C', -170, -36, -182, -10, -162, 14],
+        ['Q', -136, 30, -96, 18],
+        ['Q', -46, 10, -2, 20],
+        ['Z']
+      ];
+    } else {
+      // Ibanez RG 6-inline: prosta górna krawędź + ostry szpic + wyprofilowana dolna krawędź
+      headCmds = [
+        ['M', -2, -21.5],
+        ['L', -14, -23],
+        ['L', -184, -52],
+        ['L', -154, -18],
+        ['Q', -122, 16, -78, 22],
+        ['Q', -30, 26, -2, 21.5],
+        ['Z']
+      ];
+    }
+
+    const headTopProj = projectPathCmds(headCmds, -2);
+    const headSideProj = projectPathCmds(headCmds, -13);
+    const headVisible = isProjectedOnScreen(headTopProj, -260, w + 180) && headSideProj;
+    if (headVisible) {
       ctx.save();
-      polyPoint(headContour, (ff, lat) => projectScaleMetric3D(fretToScaleMetric(ff), lat * 0.92, -0.18));
-      ctx.fillStyle = model.sideWoodB;
+      traceProjectedCmds(headSideProj);
+      ctx.fillStyle = model.id === 'superstrat' ? '#c8a87e' : model.sideWoodB;
       ctx.fill();
-      polyPoint(headContour, (ff, lat) => projectScaleMetric3D(fretToScaleMetric(ff), lat * 0.92, -0.02));
-      ctx.fillStyle = model.boardWoodA;
+      traceProjectedCmds(headTopProj);
+      ctx.fillStyle = model.id === 'superstrat' ? '#141417' : model.boardWoodA;
       ctx.fill();
-      ctx.lineWidth = 1.4;
+      ctx.lineWidth = 1.3;
       ctx.strokeStyle = model.bindingCol;
       ctx.stroke();
 
-      for (let tIdx = 0; tIdx < nStr; tIdx++) {
-        const ff = model.headStyle === '3x3' ? (-1.5 - (tIdx % 3) * 1.15) : (-1.4 - tIdx * 0.72);
-        const side = model.headStyle === '3x3' ? (tIdx < Math.ceil(nStr / 2) ? 1.35 : -1.35) : -1.48;
-        const tp = projectScaleMetric3D(fretToScaleMetric(ff), side, -0.02);
+      // Dzwonek pręta regulacyjnego przy siodełku (czysto geometryczny detal)
+      const trProj = projectPathCmds([
+        ['M', -4, -7],
+        ['Q', -22, -4, -28, 0],
+        ['Q', -22, 4, -4, 7],
+        ['Z']
+      ], -1.2);
+      if (trProj) {
+        traceProjectedCmds(trProj);
+        ctx.fillStyle = '#09090b';
+        ctx.fill();
+        ctx.lineWidth = 0.8;
+        ctx.strokeStyle = '#52525b';
+        ctx.stroke();
+      }
+
+      const pegButtonCol = (model.id === 'lespaul') ? '#efe5cf' : (model.id === 'superstrat' ? '#1e1e24' : '#d4d4d8');
+      const pegStrokeCol = (model.id === 'lespaul') ? '#a89a7e' : (model.id === 'superstrat' ? '#52525b' : '#3f3f46');
+
+      for (let s = 0; s < nStr; s++) {
+        let kx = -40;
+        let edgeY = -30;
+        let postY = -22;
+        let shaftX = kx;
+        let shaftY = edgeY;
+        let btnX = kx;
+        let btnY = edgeY;
+
+        if (model.headStyle === '3x3') {
+          const isTopSide = s >= Math.ceil(nStr / 2); // s=3,4,5 góra (-Y); s=0,1,2 dół (+Y)
+          const idxSide = isTopSide ? (nStr - 1 - s) : s; // 0 = najbliżej siodełka, 2 = najdalej
+          kx = -38 - idxSide * 38;
+          const tEdge = (Math.abs(kx) - 34) / (150 - 34);
+          edgeY = (isTopSide ? -1 : 1) * (33 + tEdge * 6);
+          postY = (isTopSide ? -1 : 1) * 21;
+          shaftX = kx;
+          shaftY = edgeY + (isTopSide ? -7.5 : 7.5);
+          btnX = kx;
+          btnY = edgeY + (isTopSide ? -11 : 11);
+        } else {
+          // inline6 / inline4: s = nStr-1 (cienka e, -Y) idzie do najbliższego klucza -> ZERO krzyżowania strun!
+          const idx = nStr - 1 - s;
+          kx = model.headStyle === 'inline4' ? (-42 - idx * 31) : (-34 - idx * 23);
+          const edgeSlope = model.headStyle === 'inline4'
+            ? (-32 - ((Math.abs(kx) - 40) / 98) * 4)
+            : (-23 - ((Math.abs(kx) - 14) / 170) * 29);
+          edgeY = edgeSlope;
+          postY = edgeY + 9.0;
+          shaftX = kx - 1.2;
+          shaftY = edgeY - 6.5;
+          btnX = kx - 1.6;
+          btnY = edgeY - 9.5;
+        }
+
+        const nutStr = projectWorldMm(0, stringYMm(0, s), 2.6);
+        const postTop = projectWorldMm(kx, postY, 0.2);
+        const edgePt = projectWorldMm(kx, edgeY, -7.0);
+        const shaftEnd = projectWorldMm(shaftX, shaftY, -7.0);
+        const btnPt = projectWorldMm(btnX, btnY, -7.0);
+        if (nutStr.behind || postTop.behind || btnPt.behind) continue;
+
+        // Struna od siodełka do słupka klucza (równoległa, bez krzyżowania!)
+        ctx.strokeStyle = 'rgba(186, 178, 168, 0.62)';
+        ctx.lineWidth = Math.max(0.9, 0.42 * postTop.pxPerMm);
         ctx.beginPath();
-        ctx.arc(tp.x, tp.y, 4.8 * tp.persp, 0, Math.PI * 2);
-        ctx.fillStyle = '#d6d3d1';
+        ctx.moveTo(nutStr.x, nutStr.y);
+        ctx.lineTo(postTop.x, postTop.y);
+        ctx.stroke();
+
+        // Słupek na główce
+        ctx.beginPath();
+        ctx.arc(postTop.x, postTop.y, Math.max(1.8, 2.0 * postTop.pxPerMm), 0, Math.PI * 2);
+        ctx.fillStyle = model.id === 'superstrat' ? '#3f3f46' : '#d4d4d8';
+        ctx.fill();
+
+        // Trzpień wychodzący bezpośrednio z krawędzi główki
+        ctx.strokeStyle = '#9ca3af';
+        ctx.lineWidth = Math.max(1.5, 1.4 * edgePt.pxPerMm);
+        ctx.beginPath();
+        ctx.moveTo(edgePt.x, edgePt.y);
+        ctx.lineTo(shaftEnd.x, shaftEnd.y);
+        ctx.stroke();
+
+        // Przycisk klucza osadzony na trzpieniu
+        const rx = Math.max(2.6, 5.2 * btnPt.pxPerMm);
+        const ry = Math.max(2.0, 3.6 * btnPt.pxPerMm);
+        const rot = Math.atan2(shaftEnd.y - edgePt.y, shaftEnd.x - edgePt.x);
+        ctx.beginPath();
+        ctx.ellipse(btnPt.x, btnPt.y, rx, ry, rot, 0, Math.PI * 2);
+        ctx.fillStyle = pegButtonCol;
         ctx.fill();
         ctx.lineWidth = 1.0;
-        ctx.strokeStyle = '#3f3f46';
+        ctx.strokeStyle = pegStrokeCol;
         ctx.stroke();
       }
       ctx.restore();
     }
 
     // ---------------------------------------------------------
-    // 5. PODSTRUNNICA LUTNICZA W KOLORACH GRYFU APKI (#14100d / #181411)
+    // 5. PEŁNA CIĄGŁA PODSTRUNNICA (PROGI 0..24 + ŚCIANKA BOCZNA Z SIDE DOTS)
     // ---------------------------------------------------------
-    const fMinNeck = Math.max(-0.25, Math.floor(winStartF) - 1.5);
-    const fMaxNeck = Math.min(24.4, Math.ceil(winEndF) + 1.5);
-    const drawMinF = Math.max(0, Math.floor(winStartF));
-    const drawMaxF = Math.min(24, Math.ceil(winEndF));
+    const fMinNeck = -0.25;
+    const fMaxNeck = 24.35;
+    const drawMinF = 0;
+    const drawMaxF = 24;
+    const NECK_SEGS = 12;
 
-    const pStartTop = projectGuitar3D(fMinNeck, nStr - 0.56, 0);
-    const pStartBot = projectGuitar3D(fMinNeck, -0.56, 0);
-    const pEndTop = projectGuitar3D(fMaxNeck, nStr - 0.56, 0);
-    const pEndBot = projectGuitar3D(fMaxNeck, -0.56, 0);
-    const pStartSide = projectGuitar3D(fMinNeck, -0.56, -0.50);
-    const pEndSide = projectGuitar3D(fMaxNeck, -0.56, -0.50);
+    for (let seg = 0; seg < NECK_SEGS; seg++) {
+      const fA = fMinNeck + ((fMaxNeck - fMinNeck) * seg) / NECK_SEGS;
+      const fB = fMinNeck + ((fMaxNeck - fMinNeck) * (seg + 1)) / NECK_SEGS;
+      const xA = fretToMm(fA);
+      const xB = fretToMm(fB);
+      const hwA = neckHalfW(xA);
+      const hwB = neckHalfW(xB);
 
-    ctx.save();
-    ctx.beginPath();
-    ctx.moveTo(pStartSide.x - 10, pStartSide.y + 15);
-    ctx.lineTo(pEndSide.x - 10, pEndSide.y + 18);
-    ctx.lineTo(pEndTop.x + 8, pEndTop.y + 14);
-    ctx.lineTo(pStartTop.x + 6, pStartTop.y + 11);
-    ctx.closePath();
-    ctx.fillStyle = 'rgba(0,0,0,0.46)';
-    ctx.fill();
+      const pTopA = projectWorldMm(xA, -hwA, 0);
+      const pTopB = projectWorldMm(xB, -hwB, 0);
+      const pBotA = projectWorldMm(xA, hwA, 0);
+      const pBotB = projectWorldMm(xB, hwB, 0);
+      const pSideA = projectWorldMm(xA, hwA, -15);
+      const pSideB = projectWorldMm(xB, hwB, -15);
+      if (pTopA.behind || pTopB.behind || pBotA.behind || pBotB.behind || pSideA.behind || pSideB.behind) continue;
 
-    const sideGrad = ctx.createLinearGradient(pStartBot.x, pStartBot.y, pEndSide.x, pEndSide.y);
-    sideGrad.addColorStop(0, model.sideWoodA);
-    sideGrad.addColorStop(1, model.sideWoodB);
-    ctx.beginPath();
-    ctx.moveTo(pStartBot.x, pStartBot.y);
-    ctx.lineTo(pEndBot.x, pEndBot.y);
-    ctx.lineTo(pEndSide.x, pEndSide.y);
-    ctx.lineTo(pStartSide.x, pStartSide.y);
-    ctx.closePath();
-    ctx.fillStyle = sideGrad;
-    ctx.fill();
+      ctx.save();
+      const pShTopA = projectWorldMm(xA, -hwA - 4, -20);
+      const pShTopB = projectWorldMm(xB, -hwB - 4, -20);
+      const pShBotA = projectWorldMm(xA, hwA + 6, -20);
+      const pShBotB = projectWorldMm(xB, hwB + 6, -20);
+      tracePoly([pShTopA, pShTopB, pShBotB, pShBotA]);
+      ctx.fillStyle = 'rgba(0,0,0,0.40)';
+      ctx.fill();
 
-    for (let f = drawMinF + 1; f <= drawMaxF; f++) {
-      if (INLAY_FRETS.has(f)) {
-        const sp = projectGuitar3D(f - 0.5, -0.56, -0.24);
-        ctx.beginPath();
-        ctx.arc(sp.x, sp.y, 2.8 * sp.persp, 0, Math.PI * 2);
-        ctx.fillStyle = 'rgba(245, 242, 235, 0.78)';
-        ctx.fill();
-      }
-    }
+      const sideGrad = ctx.createLinearGradient(pBotA.x, pBotA.y, pSideB.x, pSideB.y);
+      sideGrad.addColorStop(0, model.sideWoodA);
+      sideGrad.addColorStop(1, model.sideWoodB);
+      tracePoly([pBotA, pBotB, pSideB, pSideA]);
+      ctx.fillStyle = sideGrad;
+      ctx.fill();
 
-    const woodGrad = ctx.createLinearGradient(pStartTop.x, pStartTop.y, pEndBot.x, pEndBot.y);
-    woodGrad.addColorStop(0, model.boardWoodA);
-    woodGrad.addColorStop(0.55, model.boardWoodA);
-    woodGrad.addColorStop(1, model.boardWoodB);
-    ctx.beginPath();
-    ctx.moveTo(pStartTop.x, pStartTop.y);
-    ctx.lineTo(pEndTop.x, pEndTop.y);
-    ctx.lineTo(pEndBot.x, pEndBot.y);
-    ctx.lineTo(pStartBot.x, pStartBot.y);
-    ctx.closePath();
-    ctx.fillStyle = woodGrad;
-    ctx.fill();
-    ctx.lineWidth = 1.6;
-    ctx.strokeStyle = model.bindingCol;
-    ctx.stroke();
+      const woodGrad = ctx.createLinearGradient(pTopA.x, pTopA.y, pBotB.x, pBotB.y);
+      woodGrad.addColorStop(0, model.boardWoodA);
+      woodGrad.addColorStop(1, model.boardWoodB);
+      tracePoly([pTopA, pTopB, pBotB, pBotA]);
+      ctx.fillStyle = woodGrad;
+      ctx.fill();
 
-    ctx.save();
-    ctx.clip();
-    for (let g = 0; g < 12; g++) {
-      const sF = -0.55 + (g / 11) * nStr;
-      const a = projectGuitar3D(fMinNeck, sF, 0);
-      const b = projectGuitar3D(fMaxNeck, sF, 0);
-      ctx.strokeStyle = g % 2 === 0 ? 'rgba(0, 0, 0, 0.16)' : 'rgba(255, 255, 255, 0.015)';
-      ctx.lineWidth = 3.0;
+      ctx.strokeStyle = model.bindingCol;
+      ctx.lineWidth = (model.id === 'lespaul') ? 2.0 : 1.3;
       ctx.beginPath();
-      ctx.moveTo(a.x, a.y);
-      ctx.lineTo(b.x, b.y);
+      ctx.moveTo(pTopA.x, pTopA.y);
+      ctx.lineTo(pTopB.x, pTopB.y);
+      ctx.moveTo(pBotA.x, pBotA.y);
+      ctx.lineTo(pBotB.x, pBotB.y);
       ctx.stroke();
-    }
-    ctx.restore();
-    ctx.restore();
 
-    // Markery, progi (stonowane jak na gryfie apki) i numery progów
+      ctx.clip();
+      for (let g = 1; g < 8; g++) {
+        const frac = -1 + (2 * g) / 8;
+        const ga = projectWorldMm(xA, hwA * frac, 0);
+        const gb = projectWorldMm(xB, hwB * frac, 0);
+        ctx.strokeStyle = g % 2 === 0 ? 'rgba(0, 0, 0, 0.16)' : 'rgba(255, 255, 255, 0.015)';
+        ctx.lineWidth = Math.max(1.2, 2.2 * ga.pxPerMm);
+        ctx.beginPath();
+        ctx.moveTo(ga.x, ga.y);
+        ctx.lineTo(gb.x, gb.y);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    // Side dots na bocznej ściance gryfu
+    for (let f = 1; f <= drawMaxF; f++) {
+      if (!INLAY_FRETS.has(f)) continue;
+      const mx = fretToMm(f - 0.5);
+      const sp = projectWorldMm(mx, neckHalfW(mx), -7.5);
+      if (sp.behind || sp.x < -20 || sp.x > w + 20) continue;
+      ctx.beginPath();
+      ctx.arc(sp.x, sp.y, Math.max(1.6, 1.35 * sp.pxPerMm), 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(245, 242, 235, 0.82)';
+      ctx.fill();
+    }
+
+    // Markery na podstrunnicy, progi (siodełko + 1..24) oraz numery progów
     const activeFretsSet = new Set((activeEv?.notes || []).map(n => n.fret));
     for (let f = drawMinF; f <= drawMaxF; f++) {
       if (f > 0 && INLAY_FRETS.has(f)) {
         const midF = f - 0.5;
-        if (model.inlayShape === 'trapezoid' || model.inlayShape === 'block') {
-          const inset = model.inlayShape === 'block' ? 0.52 : 0.72;
-          polyPoint([
-            [f - 0.72, nStr - 1 - inset],
-            [f - 0.28, nStr - 1 - inset - 0.10],
-            [f - 0.28, inset + 0.10],
-            [f - 0.72, inset]
-          ], (ff, ss) => projectGuitar3D(ff, ss, 0.004));
-          ctx.fillStyle = model.inlayCol;
-          ctx.fill();
+        const midX = fretToMm(midF);
+        if (model.inlayShape === 'sharktooth') {
+          const sharkPts = (f === 12 || f === 24)
+            ? [
+                projectGuitar3D(f - 0.78, nStr - 1.15, 0.15),
+                projectGuitar3D(f - 0.20, nStr - 1.45, 0.15),
+                projectGuitar3D(f - 0.22, 0.65, 0.15)
+              ]
+            : [
+                projectGuitar3D(f - 0.82, nStr - 1.08, 0.15),
+                projectGuitar3D(f - 0.18, nStr - 1.55, 0.15),
+                projectGuitar3D(f - 0.22, 1.35, 0.15)
+              ];
+          if (!sharkPts.some(p => p.behind)) {
+            tracePoly(sharkPts);
+            ctx.fillStyle = model.inlayCol;
+            ctx.fill();
+          }
+        } else if (model.inlayShape === 'trapezoid' || model.inlayShape === 'block') {
+          const inset = model.inlayShape === 'block' ? 0.55 : 0.72;
+          const polyPts = [
+            projectGuitar3D(f - 0.72, nStr - 1 - inset, 0.15),
+            projectGuitar3D(f - 0.28, nStr - 1 - inset - 0.08, 0.15),
+            projectGuitar3D(f - 0.28, inset + 0.08, 0.15),
+            projectGuitar3D(f - 0.72, inset, 0.15)
+          ];
+          if (!polyPts.some(p => p.behind)) {
+            tracePoly(polyPts);
+            ctx.fillStyle = model.inlayCol;
+            ctx.fill();
+          }
         } else {
           const targets = (f === 12 || f === 24) ? [1.25, nStr - 2.25] : [(nStr - 1) * 0.5];
           targets.forEach(sm => {
-            const mp = projectGuitar3D(midF, sm, 0.004);
-            ctx.beginPath();
-            ctx.arc(mp.x, mp.y, 6.5 * mp.persp, 0, Math.PI * 2);
-            ctx.fillStyle = model.inlayCol;
-            ctx.fill();
+            const mp = projectWorldMm(midX, stringYMm(midX, sm), 0.15);
+            if (!mp.behind && mp.x > -20 && mp.x < w + 20) {
+              ctx.beginPath();
+              ctx.arc(mp.x, mp.y, Math.max(2.4, 2.8 * mp.pxPerMm), 0, Math.PI * 2);
+              ctx.fillStyle = model.inlayCol;
+              ctx.fill();
+            }
           });
         }
       }
 
-      const topW = projectGuitar3D(f, nStr - 0.56, 0.008);
-      const botW = projectGuitar3D(f, -0.56, 0.008);
-      const topSh = projectGuitar3D(f, nStr - 0.56, 0);
-      const botSh = projectGuitar3D(f, -0.56, 0);
-      ctx.save();
-      if (f === 0) {
-        ctx.strokeStyle = '#d6cfc2';
-        ctx.lineWidth = 4.8;
-      } else {
-        ctx.strokeStyle = 'rgba(0, 0, 0, 0.45)';
-        ctx.lineWidth = 3.2 * topW.persp;
+      const fxMm = fretToMm(f);
+      const hwF = neckHalfW(fxMm);
+      const fretShSeg = clipSegmentToNear([fxMm, -hwF, 0], [fxMm, hwF, 0]);
+      const fretWireSeg = clipSegmentToNear([fxMm, -hwF, 0.9], [fxMm, hwF, 0.9]);
+      if (fretShSeg && fretWireSeg) {
+        const [topSh, botSh] = fretShSeg;
+        const [topW, botW] = fretWireSeg;
+        ctx.save();
+        if (f === 0) {
+          ctx.strokeStyle = '#d6cfc2';
+          ctx.lineWidth = Math.max(2.8, 2.1 * topW.pxPerMm);
+        } else {
+          ctx.strokeStyle = 'rgba(0, 0, 0, 0.45)';
+          ctx.lineWidth = Math.max(1.8, 1.3 * topW.pxPerMm);
+          ctx.beginPath();
+          ctx.moveTo(topSh.x + 1.0, topSh.y + 1.0);
+          ctx.lineTo(botSh.x + 1.0, botSh.y + 1.0);
+          ctx.stroke();
+          ctx.strokeStyle = '#6f6256';
+          ctx.lineWidth = Math.max(1.2, 0.85 * topW.pxPerMm);
+        }
         ctx.beginPath();
-        ctx.moveTo(topSh.x + 1.2, topSh.y + 1.2);
-        ctx.lineTo(botSh.x + 1.2, botSh.y + 1.2);
+        ctx.moveTo(topW.x, topW.y);
+        ctx.lineTo(botW.x, botW.y);
         ctx.stroke();
-        ctx.strokeStyle = '#5c5147';
-        ctx.lineWidth = 1.9 * topW.persp;
+        ctx.restore();
       }
-      ctx.beginPath();
-      ctx.moveTo(topW.x, topW.y);
-      ctx.lineTo(botW.x, botW.y);
-      ctx.stroke();
-      ctx.restore();
 
       if (f > 0 && f <= 24) {
-        const numPt = projectGuitar3D(f - 0.5, nStr + 0.36, 0.02);
-        if (numPt.x > 16 && numPt.x < w - 16 && numPt.y > tabBottom + 8 && numPt.y < h - 8) {
+        const midX = fretToMm(f - 0.5);
+        const numPt = projectWorldMm(midX, -neckHalfW(midX) - 13.5, 0);
+        if (!numPt.behind && numPt.x > 16 && numPt.x < w - 16 && numPt.y > tabBottom + 10 && numPt.y < h - 10) {
           const isLit = activeFretsSet.has(f);
+          const fSize = Math.max(11, Math.round((isLit ? 6.0 : 4.4) * numPt.pxPerMm));
           ctx.save();
-          ctx.font = isLit ? '800 22px Inter, system-ui, sans-serif' : '700 16px Inter, system-ui, sans-serif';
+          ctx.font = `${isLit ? 800 : 700} ${fSize}px Inter, system-ui, sans-serif`;
           ctx.fillStyle = isLit ? '#f39237' : '#b8ad9f';
           ctx.textAlign = 'center';
           ctx.textBaseline = 'middle';
@@ -1414,14 +1814,20 @@ export function mount(stageEl, hostApi = null, mountOpts = {}) {
       nextCellMap.set(`${nn.string}:${nn.fret}`, nn);
     }
     const phraseCellMap = new Map();
-    for (const me of measureEvents) {
+    const measureOrderByKey = new Map();
+    measureEvents.forEach((me, mIdx) => {
+      const ordNum = mIdx + 1;
       for (const mn of me.notes || []) {
         const key = `${mn.string}:${mn.fret}`;
         if (!phraseCellMap.has(key)) phraseCellMap.set(key, mn);
+        if (!measureOrderByKey.has(key)) measureOrderByKey.set(key, []);
+        const arr = measureOrderByKey.get(key);
+        if (arr[arr.length - 1] !== ordNum) arr.push(ordNum);
       }
-    }
+    });
+    const activeMeasIdx = activeEv ? measureEvents.indexOf(activeEv) : -1;
+    const activeOrderNum = activeMeasIdx >= 0 ? (activeMeasIdx + 1) : 1;
 
-    // Płynny obwiednia ataku/wybrzmienia aktywnej i poprzedniej nuty (bez skoków!)
     const timeSinceHit = Math.max(0, nowSec - state.hitTimeSec);
     const attackBlend = smoothstep(timeSinceHit / 0.055);
     const prevFade = Math.max(0, 1 - timeSinceHit / 0.34);
@@ -1433,12 +1839,13 @@ export function mount(stageEl, hostApi = null, mountOpts = {}) {
       for (const me of measureEvents) {
         const firstN = me.notes?.[0];
         if (!firstN) continue;
-        phrasePts.push(projectGuitar3D(Math.max(0.18, firstN.fret - 0.5), firstN.string, 0.015));
+        const pt = projectGuitar3D(Math.max(0.18, firstN.fret - 0.5), firstN.string, 1.0);
+        if (!pt.behind) phrasePts.push(pt);
       }
       if (phrasePts.length > 1) {
         ctx.save();
         ctx.strokeStyle = 'rgba(243, 146, 55, 0.24)';
-        ctx.lineWidth = 2.0;
+        ctx.lineWidth = 1.8;
         ctx.setLineDash([4, 4]);
         ctx.beginPath();
         phrasePts.forEach((pt, idx) => {
@@ -1451,7 +1858,7 @@ export function mount(stageEl, hostApi = null, mountOpts = {}) {
       }
     }
 
-    // Rysuj pola bezpośrednio na podstrunnicy (identyczne kolory co drawFretboard / Studio TAB)
+    // Rysuj pola bezpośrednio na podstrunnicy (proporcjonalne w mm do rozstawu strun)
     for (let s = 0; s < nStr; s++) {
       for (let f = drawMinF; f <= drawMaxF; f++) {
         const key = `${s}:${f}`;
@@ -1465,22 +1872,36 @@ export function mount(stageEl, hostApi = null, mountOpts = {}) {
 
         if (!isActive && !isNext && !isPhrase && !isPrevFade && !(state.showScaleBg && inScale)) continue;
 
-        const fp = projectGuitar3D(Math.max(0.18, f - 0.5), s, 0.018);
+        const fretPos = Math.max(0.18, f - 0.5);
+        const xMm = fretToMm(fretPos);
+        const fp = projectWorldMm(xMm, stringYMm(xMm, s), 1.2);
+        if (fp.behind || fp.x < -36 || fp.x > w + 36 || fp.y < -36 || fp.y > h + 36) continue;
+
+        const strGapMm = (Math.max(8, neckHalfW(xMm) - 3.6) * 2) / Math.max(1, nStr - 1);
+        const maxDotR = strGapMm * 0.45 * fp.pxPerMm;
         const roleSt = resolveFretboardRoleStyle(pc, roles);
-        const labelTxt = state.showFingers && isActive
-          ? String(1 + Math.max(0, Math.min(3, f - (activeEv.anchorFret || 1))))
-          : (state.showNoteNames && (isActive || isNext || isPhrase)
-              ? midiToNoteNameOnly(midi, accMode)
-              : String(f));
+        const ordArr = measureOrderByKey.get(key);
+        const orderLabel = ordArr && ordArr.length > 0
+          ? (ordArr.length === 1 ? String(ordArr[0]) : (ordArr.length === 2 ? ordArr.join('·') : `${ordArr[0]}…${ordArr[ordArr.length - 1]}`))
+          : String(f);
+
+        let labelTxt = String(f);
+        if (state.showFingers && isActive) {
+          labelTxt = String(1 + Math.max(0, Math.min(3, f - (activeEv.anchorFret || 1))));
+        } else if (state.labelMode === 'order' && (isActive || isPhrase || isPrevFade)) {
+          labelTxt = isActive ? String(activeOrderNum) : orderLabel;
+        } else if (state.labelMode === 'notes' && (isActive || isNext || isPhrase || isPrevFade)) {
+          labelTxt = midiToNoteNameOnly(midi, accMode);
+        }
 
         if (isActive) {
-          const r = (19.0 + attackBlend * 1.8) * fp.persp;
+          const r = Math.min(maxDotR * 1.12, (4.7 + attackBlend * 0.45) * fp.pxPerMm);
           ctx.save();
           if (isNext) {
             ctx.beginPath();
-            ctx.arc(fp.x, fp.y, r + 4.0, 0, Math.PI * 2);
+            ctx.arc(fp.x, fp.y, r + Math.max(2.5, r * 0.22), 0, Math.PI * 2);
             ctx.strokeStyle = '#38bdf8';
-            ctx.lineWidth = 1.9;
+            ctx.lineWidth = 1.8;
             ctx.setLineDash([4, 3]);
             ctx.stroke();
             ctx.setLineDash([]);
@@ -1489,18 +1910,21 @@ export function mount(stageEl, hostApi = null, mountOpts = {}) {
           ctx.arc(fp.x, fp.y, r, 0, Math.PI * 2);
           ctx.fillStyle = roleSt.fill;
           ctx.fill();
-          ctx.lineWidth = 2.6;
+          ctx.lineWidth = Math.max(1.5, r * 0.14);
           ctx.strokeStyle = roleSt.stroke;
           ctx.stroke();
 
-          ctx.fillStyle = roleSt.text;
-          ctx.font = `900 ${Math.round(16.5 * fp.persp)}px Inter, system-ui, sans-serif`;
-          ctx.textAlign = 'center';
-          ctx.textBaseline = 'middle';
-          ctx.fillText(labelTxt, fp.x, fp.y + 0.5);
+          if (state.labelMode === 'order' || state.showFingers) {
+            ctx.fillStyle = roleSt.text;
+            const activeFontPx = Math.max(9, Math.round(r * (labelTxt.length >= 3 ? 0.78 : 0.96)));
+            ctx.font = `900 ${activeFontPx}px Inter, system-ui, sans-serif`;
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText(labelTxt, fp.x, fp.y + 0.5);
+          }
           ctx.restore();
         } else if (isPhrase || isPrevFade) {
-          const r = 16.5 * fp.persp;
+          const r = Math.min(maxDotR * 0.96, 4.0 * fp.pxPerMm);
           const alpha = isPrevFade ? (0.48 + prevFade * 0.45) : 0.78;
           ctx.save();
           ctx.globalAlpha = alpha;
@@ -1508,39 +1932,40 @@ export function mount(stageEl, hostApi = null, mountOpts = {}) {
           ctx.arc(fp.x, fp.y, r, 0, Math.PI * 2);
           ctx.fillStyle = roleSt.fill;
           ctx.fill();
-          ctx.lineWidth = 2.2;
+          ctx.lineWidth = Math.max(1.3, r * 0.13);
           ctx.strokeStyle = isNext ? '#38bdf8' : roleSt.stroke;
           if (isNext) ctx.setLineDash([4, 3]);
           ctx.stroke();
           ctx.setLineDash([]);
 
           ctx.fillStyle = roleSt.text;
-          ctx.font = `800 ${Math.round(14 * fp.persp)}px Inter, system-ui, sans-serif`;
+          const phraseFontPx = Math.max(8, Math.round(r * (labelTxt.length >= 3 ? 0.76 : 0.92)));
+          ctx.font = `800 ${phraseFontPx}px Inter, system-ui, sans-serif`;
           ctx.textAlign = 'center';
           ctx.textBaseline = 'middle';
           ctx.fillText(labelTxt, fp.x, fp.y + 0.5);
           ctx.restore();
         } else if (isNext) {
-          const r = 16.5 * fp.persp;
+          const r = Math.min(maxDotR * 0.96, 4.0 * fp.pxPerMm);
           ctx.save();
           ctx.beginPath();
           ctx.arc(fp.x, fp.y, r, 0, Math.PI * 2);
           ctx.fillStyle = 'rgba(17, 14, 12, 0.88)';
           ctx.fill();
-          ctx.lineWidth = 2.2;
+          ctx.lineWidth = Math.max(1.3, r * 0.13);
           ctx.strokeStyle = '#38bdf8';
           ctx.setLineDash([4, 3]);
           ctx.stroke();
           ctx.setLineDash([]);
 
           ctx.fillStyle = '#7dd3fc';
-          ctx.font = `800 ${Math.round(14 * fp.persp)}px Inter, system-ui, sans-serif`;
+          ctx.font = `800 ${Math.max(8, Math.round(r * 0.92))}px Inter, system-ui, sans-serif`;
           ctx.textAlign = 'center';
           ctx.textBaseline = 'middle';
           ctx.fillText(labelTxt, fp.x, fp.y + 0.5);
           ctx.restore();
         } else if (state.showScaleBg && inScale) {
-          const r = 13.5 * fp.persp;
+          const r = Math.min(maxDotR * 0.76, 3.1 * fp.pxPerMm);
           let bg = 'rgba(148, 163, 184, 0.14)';
           let br = 'rgba(175, 164, 152, 0.42)';
           if (pc === roles.rootPc) {
@@ -1555,12 +1980,12 @@ export function mount(stageEl, hostApi = null, mountOpts = {}) {
           ctx.arc(fp.x, fp.y, r, 0, Math.PI * 2);
           ctx.fillStyle = bg;
           ctx.fill();
-          ctx.lineWidth = 1.35;
+          ctx.lineWidth = 1.25;
           ctx.strokeStyle = br;
           ctx.stroke();
 
           ctx.fillStyle = '#d6cfc2';
-          ctx.font = `700 ${Math.round(12 * fp.persp)}px Inter, system-ui, sans-serif`;
+          ctx.font = `700 ${Math.max(7, Math.round(r * 0.90))}px Inter, system-ui, sans-serif`;
           ctx.textAlign = 'center';
           ctx.textBaseline = 'middle';
           ctx.fillText(midiToNoteNameOnly(midi, accMode), fp.x, fp.y + 0.4);
@@ -1570,7 +1995,7 @@ export function mount(stageEl, hostApi = null, mountOpts = {}) {
     }
 
     // ---------------------------------------------------------
-    // 7. STRUNY (STONOWANA STAL + BARDZO SUBTELNA POŚWIATA SZARPNIĘTEJ)
+    // 7. STRUNY (OD SIODEŁKA DO MOSTKA, REALISTYCZNA GRUBOŚĆ W MM)
     // ---------------------------------------------------------
     const vibByString = new Map();
     const bendByString = new Map();
@@ -1584,43 +2009,61 @@ export function mount(stageEl, hostApi = null, mountOpts = {}) {
     const vibPhase = Math.max(0, timeSinceHit - 0.04) * 32;
     const vibWave = Math.sin(vibPhase) * vibBlend;
 
-    const strBridgeFret = Math.max(fMaxNeck, 26);
+    const strEndX = bridgeX;
     for (let s = 0; s < nStr; s++) {
-      const shA = projectGuitar3D(fMinNeck, s, 0);
-      const shB = projectGuitar3D(strBridgeFret, s, 0);
-      const a = projectGuitar3D(fMinNeck, s, 0.055);
-      const b = projectGuitar3D(strBridgeFret, s, 0.055);
+      const yNut = stringYMm(0, s);
+      const yBridge = stringYMm(strEndX, s);
+      const shSeg = clipSegmentToNear([0, yNut, 0.2], [strEndX, yBridge, 0.2]);
+      const strSeg = clipSegmentToNear([0, yNut, 2.6], [strEndX, yBridge, 2.6]);
+      if (!shSeg || !strSeg) continue;
+      const [shA, shB] = shSeg;
+      const [a, b] = strSeg;
+
       const isStrActive = activeStringsSet.has(s);
       const vibNote = vibByString.get(s) || null;
       const bendNote = bendByString.get(s) || null;
       const bendDelta = bendNote ? Math.min(0.65, bendNote.bend * 0.32) * (s < nStr / 2 ? -1 : 1) : 0;
       const pluckFade = isStrActive ? Math.exp(-timeSinceHit * 2.4) : 0;
-      const vibAmp = pluckFade * 2.3;
+      const vibAmp = pluckFade * 2.1;
       const vibOff = vibAmp * Math.sin(nowSec * 36 + s);
-      const baseThick = (seq.isBass ? 3.2 : 2.5) - (s / Math.max(1, nStr - 1)) * 1.3;
+      const midPxPerMm = (a.pxPerMm + b.pxPerMm) * 0.5;
+      const baseMm = (isBassModel ? 0.85 : 0.62) - (s / Math.max(1, nStr - 1)) * 0.30;
+      const baseThick = Math.max(1.0, Math.min(3.6, baseMm * midPxPerMm));
+      const perpDx = -(b.y - a.y) / (Math.hypot(b.x - a.x, b.y - a.y) || 1);
+      const perpDy = (b.x - a.x) / (Math.hypot(b.x - a.x, b.y - a.y) || 1);
 
       const modNote = vibNote || bendNote;
-      let vibFret = 0;
+      let modFret = 0;
       let modStrDelta = 0;
       let pMid = null;
       let shMid = null;
       let pBridgeCtrl = null;
+      let shBridgeCtrl = null;
       if (modNote) {
-        vibFret = Math.max(0.25, modNote.fret - 0.5);
+        modFret = Math.max(0.25, modNote.fret - 0.5);
         modStrDelta = (vibNote ? vibWave * 0.32 : 0) + bendDelta;
-        pMid = projectGuitar3D(vibFret, s + modStrDelta, 0.055);
-        shMid = projectGuitar3D(vibFret, s + modStrDelta, 0);
-        pBridgeCtrl = projectGuitar3D(Math.min(strBridgeFret, (vibFret + strBridgeFret) * 0.5), s + modStrDelta * 1.12, 0.055);
+        const modX = fretToMm(modFret);
+        const modY = stringYMm(modX, s + modStrDelta);
+        const ctrlX = (modX + strEndX) * 0.5;
+        const ctrlY = stringYMm(ctrlX, s + modStrDelta * 1.12);
+        const mPt = projectWorldMm(modX, modY, 2.5);
+        const mSh = projectWorldMm(modX, modY, 0.2);
+        const cPt = projectWorldMm(ctrlX, ctrlY, 2.5);
+        const cSh = projectWorldMm(ctrlX, ctrlY, 0.2);
+        if (!mPt.behind && !mSh.behind && !cPt.behind && !cSh.behind) {
+          pMid = mPt;
+          shMid = mSh;
+          pBridgeCtrl = cPt;
+          shBridgeCtrl = cSh;
+        }
       }
 
       ctx.save();
-      // Cień struny
       ctx.strokeStyle = 'rgba(0, 0, 0, 0.32)';
-      ctx.lineWidth = baseThick + 0.6;
+      ctx.lineWidth = baseThick + 0.5;
       ctx.beginPath();
       ctx.moveTo(shA.x, shA.y);
-      if (shMid) {
-        const shBridgeCtrl = projectGuitar3D(Math.min(strBridgeFret, (vibFret + strBridgeFret) * 0.5), s + modStrDelta * 1.12, 0);
+      if (shMid && shBridgeCtrl) {
         ctx.lineTo(shMid.x, shMid.y);
         ctx.quadraticCurveTo(shBridgeCtrl.x, shBridgeCtrl.y, shB.x, shB.y);
       } else {
@@ -1629,34 +2072,32 @@ export function mount(stageEl, hostApi = null, mountOpts = {}) {
       ctx.stroke();
 
       if (isStrActive) {
-        // Subtelna, wąska poświata aktywnej struny (zero ciężkiego neonu!)
         const glowAlpha = (0.14 + pluckFade * 0.22).toFixed(3);
         ctx.save();
-        ctx.shadowColor = `rgba(243, 146, 55, ${(0.25 + pluckFade * 0.30).toFixed(2)})`;
+        ctx.shadowColor = `rgba(243, 146, 55, ${(0.24 + pluckFade * 0.28).toFixed(2)})`;
         ctx.shadowBlur = 4;
         ctx.strokeStyle = `rgba(243, 146, 55, ${glowAlpha})`;
-        ctx.lineWidth = baseThick + 1.6;
+        ctx.lineWidth = baseThick + 1.5;
         ctx.beginPath();
         ctx.moveTo(a.x, a.y);
         if (pMid && pBridgeCtrl) {
           ctx.lineTo(pMid.x, pMid.y);
           ctx.quadraticCurveTo(pBridgeCtrl.x, pBridgeCtrl.y, b.x, b.y);
         } else {
-          ctx.quadraticCurveTo((a.x + b.x) * 0.5 + vx * vibOff, (a.y + b.y) * 0.5 + vy * vibOff, b.x, b.y);
+          ctx.quadraticCurveTo((a.x + b.x) * 0.5 + perpDx * vibOff, (a.y + b.y) * 0.5 + perpDy * vibOff, b.x, b.y);
         }
         ctx.stroke();
 
-        // Wyraźny metaliczny rdzeń szarpniętej struny
         ctx.shadowBlur = 0;
         ctx.strokeStyle = pluckFade > 0.35 ? '#fde68a' : '#e7dfd6';
-        ctx.lineWidth = baseThick + 0.55;
+        ctx.lineWidth = baseThick + 0.5;
         ctx.beginPath();
         ctx.moveTo(a.x, a.y);
         if (pMid && pBridgeCtrl) {
           ctx.lineTo(pMid.x, pMid.y);
           ctx.quadraticCurveTo(pBridgeCtrl.x, pBridgeCtrl.y, b.x, b.y);
         } else {
-          ctx.quadraticCurveTo((a.x + b.x) * 0.5 + vx * vibOff, (a.y + b.y) * 0.5 + vy * vibOff, b.x, b.y);
+          ctx.quadraticCurveTo((a.x + b.x) * 0.5 + perpDx * vibOff, (a.y + b.y) * 0.5 + perpDy * vibOff, b.x, b.y);
         }
         ctx.stroke();
         ctx.restore();
@@ -1672,7 +2113,7 @@ export function mount(stageEl, hostApi = null, mountOpts = {}) {
     }
 
     // ---------------------------------------------------------
-    // 8. WARSTWA B: OSOBNA KULKA 3D SKACZĄCA NAD POLAMI GRYFU
+    // 8. WARSTWA B: OSOBNA KULKA 3D SKACZĄCA NAD POLAMI GRYFU (W MM)
     // ---------------------------------------------------------
     if (activeEv && activeEv.notes.length > 0) {
       const beatSec = 60 / Math.max(40, (seq.bpm || 92) * (state.speedPct / 100));
@@ -1691,59 +2132,79 @@ export function mount(stageEl, hostApi = null, mountOpts = {}) {
         const prevVoice = prevEv?.notes?.[Math.min(idx, (prevEv?.notes?.length || 1) - 1)] || null;
         let orbFret = destFret;
         let orbStr = destStr;
-        let orbZ = 0.40; // unosi się wyraźnie NAD dużymi polami podstrunnicy
-        let pStartTrail = null;
+        let orbZMm = 2.6;
+        let srcFret = destFret;
+        let srcStr = destStr;
+        const hasJumpTrail = Boolean(prevVoice && prevEv !== activeEv);
 
-        if (prevVoice && prevEv !== activeEv) {
-          const srcFret = Math.max(0.18, prevVoice.fret - 0.5);
-          const srcStr = prevVoice.string;
+        if (hasJumpTrail) {
+          srcFret = Math.max(0.18, prevVoice.fret - 0.5);
+          srcStr = prevVoice.string;
           orbFret = srcFret + (destFret - srcFret) * smoothT;
           orbStr = srcStr + (destStr - srcStr) * smoothT;
           const jumpDist = Math.hypot(destFret - srcFret, (destStr - srcStr) * 0.7);
-          const arcBoost = Math.min(0.28, 0.10 + jumpDist * 0.036);
-          orbZ = 0.40 + Math.sin(rawT * Math.PI) * arcBoost;
-          pStartTrail = projectGuitar3D(srcFret, srcStr, 0.40);
+          const arcBoostMm = Math.min(14.0, 5.5 + jumpDist * 1.6);
+          orbZMm = 2.6 + Math.sin(rawT * Math.PI) * arcBoostMm;
         }
         const noteVibDelta = cn.vibrato ? (vibWave * 0.30) : 0;
         const noteBendDelta = cn.bend > 0 ? Math.min(0.65, cn.bend * 0.32) * (destStr < nStr / 2 ? -1 : 1) : 0;
         orbStr += noteVibDelta + noteBendDelta;
 
-        const orbShadow = projectGuitar3D(orbFret, orbStr, 0.02);
-        const orbPt = projectGuitar3D(orbFret, orbStr, orbZ);
+        const orbXMm = fretToMm(orbFret);
+        const orbYMm = stringYMm(orbXMm, orbStr);
+        const orbShadow = projectWorldMm(orbXMm, orbYMm, 0.4);
+        const orbPt = projectWorldMm(orbXMm, orbYMm, orbZMm);
+        if (orbPt.behind) return;
 
-        // Smuga łuku skoku między poprzednią pozycją a kulką (łagodnie wygasa po wylądowaniu)
-        const trailAlpha = prevVoice && prevEv !== activeEv ? Math.max(0, 1 - rawT * 0.65) : 0;
-        if (pStartTrail && trailAlpha > 0.04) {
-          const distTrail = Math.hypot(orbPt.x - pStartTrail.x, orbPt.y - pStartTrail.y);
-          if (distTrail > 4) {
-            const beam = ctx.createLinearGradient(pStartTrail.x, pStartTrail.y, orbPt.x, orbPt.y);
+        // Smuga łuku 3D między poprzednią pozycją a kulką (opada prosto na strunę z=2.6)
+        const trailAlpha = hasJumpTrail ? Math.max(0, 1 - rawT * 0.62) : 0;
+        if (hasJumpTrail && trailAlpha > 0.04) {
+          const srcXMm = fretToMm(srcFret);
+          const srcYMm = stringYMm(srcXMm, srcStr);
+          const srcPt = projectWorldMm(srcXMm, srcYMm, 2.6);
+          const distTrail = Math.hypot(orbPt.x - srcPt.x, orbPt.y - srcPt.y);
+          if (!srcPt.behind && distTrail > 4) {
+            const jumpDist = Math.hypot(destFret - srcFret, (destStr - srcStr) * 0.7);
+            const arcBoostMm = Math.min(14.0, 5.5 + jumpDist * 1.6);
+            const beam = ctx.createLinearGradient(srcPt.x, srcPt.y, orbPt.x, orbPt.y);
             beam.addColorStop(0, 'rgba(255, 255, 255, 0.0)');
-            beam.addColorStop(0.55, `rgba(243, 146, 55, ${(0.32 * trailAlpha).toFixed(3)})`);
-            beam.addColorStop(1, `rgba(255, 250, 235, ${(0.78 * trailAlpha).toFixed(3)})`);
-            const ctrlX = (pStartTrail.x + orbPt.x) * 0.5 + vx * -10;
-            const ctrlY = (pStartTrail.y + orbPt.y) * 0.5 + vy * -10 - 18;
+            beam.addColorStop(0.55, `rgba(243, 146, 55, ${(0.34 * trailAlpha).toFixed(3)})`);
+            beam.addColorStop(1, `rgba(255, 250, 235, ${(0.80 * trailAlpha).toFixed(3)})`);
 
             ctx.save();
             ctx.strokeStyle = beam;
-            ctx.lineWidth = 5.8 * orbPt.persp;
+            ctx.lineWidth = Math.max(2.0, 1.45 * orbPt.pxPerMm);
             ctx.lineCap = 'round';
             ctx.beginPath();
-            ctx.moveTo(pStartTrail.x, pStartTrail.y);
-            ctx.quadraticCurveTo(ctrlX, ctrlY, orbPt.x, orbPt.y);
+            const STEPS = 8;
+            for (let k = 0; k <= STEPS; k++) {
+              const tt = rawT * (k / STEPS);
+              const sm = smoothstep(tt);
+              const pxMm = fretToMm(srcFret + (destFret - srcFret) * sm);
+              const pyMm = stringYMm(pxMm, srcStr + (destStr - srcStr) * sm);
+              const pzMm = 2.6 + Math.sin(tt * Math.PI) * arcBoostMm;
+              const pArc = projectWorldMm(pxMm, pyMm, pzMm);
+              if (k === 0) ctx.moveTo(pArc.x, pArc.y);
+              else ctx.lineTo(pArc.x, pArc.y);
+            }
             ctx.stroke();
             ctx.restore();
           }
         }
 
-        // Cień skaczącej kulki na podstrunnicy pod nią
-        const shR = 10.5 * orbShadow.persp;
-        ctx.beginPath();
-        ctx.arc(orbShadow.x + 1.5, orbShadow.y + 2.0, shR, 0, Math.PI * 2);
-        ctx.fillStyle = 'rgba(0, 0, 0, 0.45)';
-        ctx.fill();
+        const strGapMm = (Math.max(8, neckHalfW(orbXMm) - 3.6) * 2) / Math.max(1, nStr - 1);
+        const maxOrbR = strGapMm * 0.44 * orbPt.pxPerMm;
 
-        // Większa osobna kulka 3D ponad dużymi polami gryfu
-        const orbR = 13.2 * orbPt.persp;
+        if (!orbShadow.behind) {
+          const heightFactor = Math.max(0.75, 1.0 - (orbZMm - 2.6) * 0.018);
+          const shR = Math.min(maxOrbR * 0.90, 3.2 * orbShadow.pxPerMm * heightFactor);
+          ctx.beginPath();
+          ctx.arc(orbShadow.x + 1.2, orbShadow.y + 1.6, shR, 0, Math.PI * 2);
+          ctx.fillStyle = `rgba(0, 0, 0, ${(0.48 * heightFactor).toFixed(2)})`;
+          ctx.fill();
+        }
+
+        const orbR = Math.min(maxOrbR, 3.8 * orbPt.pxPerMm);
         const halo = ctx.createRadialGradient(orbPt.x, orbPt.y, orbR * 0.2, orbPt.x, orbPt.y, orbR * 1.9);
         halo.addColorStop(0, 'rgba(255, 252, 240, 0.68)');
         halo.addColorStop(0.45, 'rgba(243, 146, 55, 0.30)');
@@ -1765,18 +2226,32 @@ export function mount(stageEl, hostApi = null, mountOpts = {}) {
         ctx.arc(orbPt.x, orbPt.y, orbR, 0, Math.PI * 2);
         ctx.fillStyle = sphereGrad;
         ctx.fill();
-        ctx.lineWidth = 1.6;
+        ctx.lineWidth = 1.5;
         ctx.strokeStyle = 'rgba(255,255,255,0.88)';
         ctx.stroke();
 
-        // Cyfra progu na samej kulce dla szybkiej orientacji nad struną
-        ctx.fillStyle = '#14100d';
-        ctx.font = `900 ${Math.round(13.0 * orbPt.persp)}px Inter, system-ui, sans-serif`;
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        ctx.fillText(String(cn.fret), orbPt.x, orbPt.y + 0.5);
+        // Napis wewnątrz kulki TYLKO dla trybu Kolejność 1-2-3 lub Palce 1-4 (bez dublowania numeru progu)
+        if (state.showFingers) {
+          const fingerTxt = String(1 + Math.max(0, Math.min(3, cn.fret - (activeEv.anchorFret || 1))));
+          ctx.fillStyle = '#14100d';
+          ctx.font = `900 ${Math.max(8, Math.round(orbR * 0.96))}px Inter, system-ui, sans-serif`;
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(fingerTxt, orbPt.x, orbPt.y + 0.5);
+        } else if (state.labelMode === 'order') {
+          ctx.fillStyle = '#14100d';
+          ctx.font = `900 ${Math.max(8, Math.round(orbR * 0.96))}px Inter, system-ui, sans-serif`;
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(String(activeOrderNum), orbPt.x, orbPt.y + 0.5);
+        }
       });
     }
+
+    // ---------------------------------------------------------
+    // 9. GÓRNY PASEK PRZEWIJANEJ TABULATURY NA WIERZCHU SCENY
+    // ---------------------------------------------------------
+    drawTabOverlay();
 
     ctx.restore();
   }
@@ -1844,8 +2319,25 @@ export function mount(stageEl, hostApi = null, mountOpts = {}) {
     state.speedPct = parseInt(speedSlider.value, 10) || 85;
     updateToolbarLabels();
   };
+  const onZoomInput = () => {
+    const parsed = parseInt(zoomSlider.value, 10);
+    state.guitarZoom = Number.isFinite(parsed) ? Math.max(0.55, Math.min(1.65, parsed / 100)) : 1.0;
+    updateToolbarLabels();
+  };
   const onTiltInput = () => {
-    state.cameraTilt = (parseInt(tiltSlider.value, 10) || 78) / 100;
+    const parsed = parseInt(tiltSlider.value, 10);
+    state.cameraTilt = Number.isFinite(parsed) ? Math.max(0, Math.min(1, parsed / 100)) : 0.0;
+  };
+  const onCanvasWheel = (e) => {
+    e.preventDefault();
+    const delta = e.deltaY < 0 ? 0.07 : -0.07;
+    state.guitarZoom = Math.max(0.55, Math.min(1.65, Math.round((state.guitarZoom + delta) * 100) / 100));
+    updateToolbarLabels();
+  };
+  const onCanvasDblClick = () => {
+    state.guitarZoom = 1.0;
+    state.cameraTilt = 0.0;
+    updateToolbarLabels();
   };
   const onLoopClick = () => {
     state.loopEnabled = !state.loopEnabled;
@@ -1859,8 +2351,12 @@ export function mount(stageEl, hostApi = null, mountOpts = {}) {
     state.autoCenterCam = !state.autoCenterCam;
     updateToolbarLabels();
   };
-  const onNotesClick = () => {
-    state.showNoteNames = !state.showNoteNames;
+  const onLabelModeClick = (e) => {
+    const mode = e.currentTarget?.getAttribute('data-label-mode');
+    if (!mode) return;
+    state.labelMode = mode;
+    state.showNoteNames = (mode === 'notes');
+    if (state.showFingers) state.showFingers = false;
     updateToolbarLabels();
   };
   const onFingersClick = () => {
@@ -1902,8 +2398,11 @@ export function mount(stageEl, hostApi = null, mountOpts = {}) {
       updateToolbarLabels();
     });
   });
+  zoomSlider.addEventListener('input', onZoomInput);
   tiltSlider.addEventListener('input', onTiltInput);
-  notesBtn.addEventListener('click', onNotesClick);
+  canvas.addEventListener('wheel', onCanvasWheel, { passive: false });
+  canvas.addEventListener('dblclick', onCanvasDblClick);
+  labelModeBtns.forEach(btn => btn.addEventListener('click', onLabelModeClick));
   fingersBtn.addEventListener('click', onFingersClick);
   if (typeof window !== 'undefined') window.addEventListener('keydown', onKeyDown);
 
@@ -1927,8 +2426,11 @@ export function mount(stageEl, hostApi = null, mountOpts = {}) {
       scaleBtn.removeEventListener('click', onScaleClick);
       camBtn.removeEventListener('click', onCamClick);
       speedSlider.removeEventListener('input', onSpeedInput);
+      zoomSlider.removeEventListener('input', onZoomInput);
       tiltSlider.removeEventListener('input', onTiltInput);
-      notesBtn.removeEventListener('click', onNotesClick);
+      canvas.removeEventListener('wheel', onCanvasWheel);
+      canvas.removeEventListener('dblclick', onCanvasDblClick);
+      labelModeBtns.forEach(btn => btn.removeEventListener('click', onLabelModeClick));
       fingersBtn.removeEventListener('click', onFingersClick);
     }
   };

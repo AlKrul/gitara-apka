@@ -3703,7 +3703,6 @@ button:focus-visible, select:focus-visible, input:focus-visible {
     <button id="navComposerBtn" class="nav-btn" data-nav="composer" onclick="switchMainSection('composer')">Kompozytor</button>
     <button id="navStudioBtn" class="nav-btn" data-nav="studio" onclick="switchMainView('studio', this)">Studio TAB</button>
     <button id="navLabVizBtn" class="nav-btn" data-nav="lab_visualizer" onclick="switchMainView('lab_visualizer', this)">Wizualizer 3D (Lab)</button>
-    <button id="navLabMusicLangBtn" class="nav-btn" data-nav="lab_musiclang" style="display:none;border:1px dashed rgba(56,189,248,0.45);color:#7dd3fc;" onclick="switchMainView('lab_musiclang', this)">MusicLang AI (Lab)</button>
 
     <!-- Dolna sekcja lewego paska: Audio + Stroik i Ustawienia na samym dole po lewej -->
     <div class="audio-status-box">
@@ -8031,7 +8030,6 @@ function applyPanelCollapseStates() {
   const edgeArrow = document.getElementById('rightEdgeArrow');
   const viewHidesInsp = (state.mainView === 'ear') ||
     (state.mainView === 'lab_visualizer') ||
-    (state.mainView === 'lab_musiclang') ||
     (state.mainView === 'studio' && state.studioSubtab === 'library') ||
     (state.mainView === 'practice' && state.subtab === 'chord' && state.chordViewMode === 'library') ||
     (state.mainView === 'changes' && state.changesScreen !== 'editor') ||
@@ -8229,15 +8227,6 @@ async function initApp() {
       }
     })
     .catch((e) => { console.warn('NeckVisualizer3D init failed:', e); });
-  import('/local-lab/musiclangLab.js')
-    .then((mod) => {
-      if (mod && typeof mod.mount === 'function') {
-        window.LocalMusicLangLab = mod;
-        const navBtn = document.getElementById('navLabMusicLangBtn');
-        if (navBtn) navBtn.style.display = '';
-      }
-    })
-    .catch(() => {});
   try {
     window.UserLibrary = await import('/web/js/userLibrary.js');
     window.userLibraryStore = window.UserLibrary.createUserLibraryStore({ fetchFn: fetch, storage: localStorage });
@@ -11117,13 +11106,13 @@ function syncNavigationChrome() {
     const el = document.getElementById('navTrainingBtn');
     if (el) el.classList.add('active');
   } else {
-    const mapId = { studio: 'navStudioBtn', lab_visualizer: 'navLabVizBtn', lab_musiclang: 'navLabMusicLangBtn', tuner: 'navTunerBtn', settings: 'navSettingsBtn' };
+    const mapId = { studio: 'navStudioBtn', lab_visualizer: 'navLabVizBtn', tuner: 'navTunerBtn', settings: 'navSettingsBtn' };
     const el = document.getElementById(mapId[state.mainView] || '');
     if (el) el.classList.add('active');
   }
 
   const isStudio = state.mainView === 'studio';
-  const isLabViz = (state.mainView === 'lab_visualizer' || state.mainView === 'lab_musiclang');
+  const isLabViz = (state.mainView === 'lab_visualizer');
   const theoryBar = document.getElementById('theorySubtabs');
   const composerBar = document.getElementById('composerSubtabs');
   const trainingBar = document.getElementById('trainingSubtabs');
@@ -11169,7 +11158,6 @@ function syncNavigationChrome() {
       title.style.display = 'block';
       const titles = {
         lab_visualizer: t('Wizualizer 3D (Lab)', '3D Visualizer (Lab)'),
-        lab_musiclang: t('MusicLang AI (Lab — tylko lokalnie)', 'MusicLang AI (Local Lab)'),
         tuner: t('← Stroik (Tuner)', '← Tuner'),
         settings: t('Ustawienia', 'Settings')
       };
@@ -11265,9 +11253,6 @@ function switchMainView(view, btn) {
   }
   if (view !== 'lab_visualizer' && window.LocalNeckVisualizer3D && typeof window.LocalNeckVisualizer3D.unmount === 'function') {
     window.LocalNeckVisualizer3D.unmount();
-  }
-  if (view !== 'lab_musiclang' && window.LocalMusicLangLab && typeof window.LocalMusicLangLab.unmount === 'function') {
-    window.LocalMusicLangLab.unmount();
   }
   if (view === 'lab_visualizer' && !state.labVisualizerInitialSource) {
     if (state.mainView === 'studio') {
@@ -12262,14 +12247,6 @@ async function renderStageAndInspector() {
     return;
   }
 
-  if (state.mainView === 'lab_musiclang') {
-    if (window.LocalMusicLangLab && typeof window.LocalMusicLangLab.mount === 'function') {
-      window.LocalMusicLangLab.mount(stage, window.__gitaraStudioHost);
-    } else {
-      stage.innerHTML = '<div style="padding:28px;color:var(--text-muted);text-align:center;">Lokalny moduł testowy <code>local_lab/musiclangLab.js</code> nie został znaleziony.</div>';
-    }
-    return;
-  }
 
   // =========================================================================
   // WIDOK: STROIK (TUNER) — BEZ GRYFU, PÓŁKOLISTY ZEGAR + 6 STRUN (Screenshot 5)
@@ -30595,46 +30572,6 @@ window.__gitaraStudioHost = {
       state.labVisualizerInitialSource = opts?.source || 'studio_song';
       switchMainView('lab_visualizer', document.getElementById('navLabVizBtn'));
     }
-  },
-  importProgressionToComposer: (chords, opts = {}) => {
-    if (!Array.isArray(chords) || chords.length === 0) return;
-    ensureChordComposerSeeded();
-    ensureSongSectionsInitialized();
-    const mapped = chords.map(c => ({
-      rootPc: ((Number(c?.rootPc) || 0) % 12 + 12) % 12,
-      chordId: normalizeChordId(c?.chordId || 'major'),
-      bassPc: (c?.bassPc !== null && c?.bassPc !== undefined && Number.isFinite(Number(c.bassPc)))
-        ? ((Number(c.bassPc) % 12) + 12) % 12
-        : null,
-      bars: 1,
-      voicingIdx: null
-    }));
-    if (opts.mode === 'append') {
-      state.chordProgression.push(...mapped);
-      state.chordProgActiveIdx = Math.max(0, state.chordProgression.length - mapped.length);
-    } else {
-      state.chordProgression = mapped;
-      state.chordProgActiveIdx = 0;
-      if (Number.isInteger(opts.keyRootPc)) state.chordComposerKeyRootPc = opts.keyRootPc;
-      if (typeof opts.isMinor === 'boolean') {
-        state.chordComposerScaleId = opts.isMinor ? 'natural_minor' : 'major';
-      }
-    }
-    state.chordPreviewItem = null;
-    const first = state.chordProgression[state.chordProgActiveIdx || 0];
-    if (first) {
-      state.rootPc = first.rootPc;
-      state.chordId = first.chordId;
-      applySlotFretPositionToMask(first);
-    }
-    syncActiveSectionFromState();
-    saveSettings();
-    state.mainView = 'practice';
-    state.subtab = 'chord';
-    state.chordViewMode = 'composer';
-    showChordComposerToast(`✦ Wczytano z MusicLang AI (${mapped.length} ak.)`);
-    syncNavigationChrome();
-    renderAll();
   },
   getStudioSongSnapshot: () => (
     window.StudioTab && typeof window.StudioTab.getCurrentSongSnapshot === 'function'
