@@ -22,6 +22,7 @@ inline constexpr const char* kDesktopGuiHtml = R"HTML(<!DOCTYPE html>
   pointer-events: none;
 }
 :root {
+  color-scheme: dark;
   --bg-main: #110e0c;
   --bg-panel: #181411;
   --bg-card: #211c18;
@@ -224,6 +225,7 @@ body {
   padding: 14px 16px;
   overflow-y: auto;
   overflow-x: hidden;
+  scrollbar-gutter: stable;
   display: flex;
   flex-direction: column;
   gap: 12px;
@@ -332,6 +334,7 @@ select, input[type="number"] {
   border-radius: 7px;
   padding: 8px 10px;
   font-size: 13px;
+  color-scheme: dark;
 }
 
 /* Karta gryfu – rozciągalna w pionie z zachowaniem idealnie okrągłych znaczników 1:1 */
@@ -343,6 +346,10 @@ select, input[type="number"] {
   display: flex;
   flex-direction: column;
   gap: 8px;
+  min-width: 0;
+}
+#fretboardCardContainer {
+  flex-shrink: 0;
 }
 .fretboard-toolbar {
   display: flex;
@@ -352,6 +359,78 @@ select, input[type="number"] {
   color: var(--text-muted);
   flex-wrap: wrap;
   gap: 8px;
+}
+.fret-range-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: var(--bg-main);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 2px 6px 2px 8px;
+}
+.fret-range-label {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+.fret-stepper {
+  display: inline-flex;
+  align-items: center;
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  overflow: hidden;
+  transition: border-color 0.14s ease, box-shadow 0.14s ease;
+}
+.fret-stepper:focus-within {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent-glow);
+}
+.fret-step-btn {
+  background: transparent;
+  border: none;
+  color: var(--text-muted);
+  width: 20px;
+  height: 22px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  font-weight: 800;
+  cursor: pointer;
+  padding: 0;
+  line-height: 1;
+  transition: background-color 0.12s ease, color 0.12s ease;
+}
+.fret-step-btn:hover {
+  background: var(--bg-hover);
+  color: var(--accent);
+}
+.fret-step-btn:active {
+  background: var(--accent-glow);
+  color: var(--accent);
+}
+.fret-step-input {
+  width: 28px !important;
+  padding: 2px 0 !important;
+  border: none !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  color: var(--text) !important;
+  font-size: 12px !important;
+  font-weight: 700 !important;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  outline: none !important;
+  -moz-appearance: textfield;
+  appearance: textfield;
+}
+.fret-step-input::-webkit-outer-spin-button,
+.fret-step-input::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
 }
 .fretboard-resizable-wrap {
   width: 100%;
@@ -2505,6 +2584,7 @@ body.resizing-inspector * {
    JASNY MOTYW (Light Theme — wybierany w Ustawieniach)
    ========================================================= */
 :root[data-theme="light"] {
+  color-scheme: light;
   --bg-main: #f4f1ec;
   --bg-panel: #ece7df;
   --bg-card: #ffffff;
@@ -2543,6 +2623,10 @@ body.resizing-inspector * {
   background: #ffffff;
   border-color: #d6cec2;
   color: #1c1917;
+}
+:root[data-theme="light"] input[type="number"],
+:root[data-theme="light"] select {
+  color-scheme: light;
 }
 :root[data-theme="light"] .ear-seg-row {
   background: #eae4db;
@@ -4334,6 +4418,7 @@ const state = {
   exerciseTabAppendNotice: '',
   scaleOctaveHighlight: false,
   scaleOctaveAnchorPc: null,
+  scalePentatonicHighlight: false,
   exercisePlayerActive: false,
   exercisePlayerMode: 'listen', // 'preview' | 'listen' | 'play' | 'tempo'
   exercisePreferredMode: 'tempo',
@@ -8589,50 +8674,168 @@ function computeOctaveRange(openMidis, maxFret, anchorPc) {
   return { minOct, maxOct };
 }
 
+function getActiveScalePcsSetFromFretboard() {
+  const pcs = new Set();
+  const root = ((parseInt(state.rootPc, 10) || 0) % 12 + 12) % 12;
+  if (state.fretboardData && Array.isArray(state.fretboardData.scaleDegrees) && state.fretboardData.scaleDegrees.length > 0) {
+    state.fretboardData.scaleDegrees.forEach(d => {
+      const pc = (d.pc !== undefined) ? (((d.pc % 12) + 12) % 12) : noteStringToPc(d.note, root);
+      pcs.add(pc);
+    });
+    return pcs;
+  }
+  if (state.fretboardData && Array.isArray(state.fretboardData.cells)) {
+    state.fretboardData.cells.forEach(c => {
+      if (c && c.interval && c.midi !== undefined) {
+        pcs.add(((c.midi % 12) + 12) % 12);
+      }
+    });
+  }
+  return pcs;
+}
+
+function getScalePentatonicCore(rootPc, scaleId, scalePcsSet) {
+  const r = ((Math.round(Number(rootPc) || 0) % 12) + 12) % 12;
+  const pcsSet = (scalePcsSet && typeof scalePcsSet.has === 'function' && typeof scalePcsSet.size === 'number')
+    ? scalePcsSet
+    : new Set(Array.isArray(scalePcsSet) ? scalePcsSet.map(x => ((Math.round(Number(x) || 0) % 12) + 12) % 12) : []);
+
+  const MAJOR_PENTA = [0, 2, 4, 7, 9];
+  const MINOR_PENTA = [0, 3, 5, 7, 10];
+  const majMatch = MAJOR_PENTA.map(iv => (r + iv) % 12).filter(pc => pcsSet.has(pc));
+  const minMatch = MINOR_PENTA.map(iv => (r + iv) % 12).filter(pc => pcsSet.has(pc));
+
+  let kind = 'major';
+  if (scaleId === 'minor_pentatonic' || scaleId === 'blues') {
+    kind = 'minor';
+  } else if (scaleId === 'major_pentatonic' || scaleId === 'major_blues') {
+    kind = 'major';
+  } else {
+    const hasMinor3 = pcsSet.has((r + 3) % 12);
+    const hasMajor3 = pcsSet.has((r + 4) % 12);
+    if (hasMinor3 && !hasMajor3) {
+      kind = 'minor';
+    } else if (hasMajor3 && !hasMinor3) {
+      kind = 'major';
+    } else if (minMatch.length !== majMatch.length) {
+      kind = (minMatch.length > majMatch.length) ? 'minor' : 'major';
+    } else {
+      kind = (typeof isScaleIdMinorFamily === 'function' && isScaleIdMinorFamily(scaleId)) ? 'minor' : 'major';
+    }
+  }
+
+  const chosen = (kind === 'minor') ? minMatch : majMatch;
+  const alreadyPentatonic = (pcsSet.size <= 5) && (
+    scaleId === 'minor_pentatonic' ||
+    scaleId === 'major_pentatonic' ||
+    chosen.length >= pcsSet.size
+  );
+  return {
+    kind,
+    labelPl: (kind === 'minor') ? 'Pentatonika molowa' : 'Pentatonika durowa',
+    pcs: new Set(chosen),
+    alreadyPentatonic,
+    matchedCount: chosen.length
+  };
+}
+
+function getPentatonicToggleTitle() {
+  if (!state.scalePentatonicHighlight) {
+    return t('Wyróżnij bazową pentatonikę jako kluczowe nuty do solówek (opcjonalnie)', 'Highlight core pentatonic skeleton as key soloing notes (optional)');
+  }
+  const pcsSet = getActiveScalePcsSetFromFretboard();
+  const penta = getScalePentatonicCore(state.rootPc, state.scaleId, pcsSet);
+  if (penta.alreadyPentatonic) {
+    return t('Skala bazowo 5-dźw. — kliknij, aby wyłączyć wyróżnienie pentatoniki', 'Already 5-note pentatonic — click to turn off');
+  }
+  return t(
+    `Aktywne: ${penta.labelPl} · Pryma (pomarańczowy) · Kluczowe (złoty) · Kolor skali (przygaszony)`,
+    `Active: ${penta.labelPl} · Root (orange) · Key notes (gold) · Scale color (dimmed)`
+  );
+}
+
+function buildScalePentatonicLegendHtml() {
+  if (!state.scalePentatonicHighlight) return '';
+  const pcsSet = getActiveScalePcsSetFromFretboard();
+  const penta = getScalePentatonicCore(state.rootPc, state.scaleId, pcsSet);
+  if (penta.alreadyPentatonic) {
+    return `<span style="font-size:11px;color:var(--text-muted);background:rgba(251,191,36,0.08);border:1px solid rgba(251,191,36,0.28);border-radius:6px;padding:1px 7px;white-space:nowrap;">★ ${t('Skala bazowo 5-dźw.', 'Already 5-note pentatonic')}</span>`;
+  }
+  return `<span><b style="color:#a3430e;">●</b> ${t('Pryma', 'Root')}</span>
+    <span><b style="color:#fbbf24;">●</b> ${t('Kluczowe', 'Key notes')} (${penta.labelPl})</span>
+    <span><b style="color:#8c7b6b;">●</b> ${t('Kolor skali', 'Scale color')}</span>`;
+}
+
+function buildPentatonicHighlightControlsHtml() {
+  const on = !!state.scalePentatonicHighlight;
+  return `<button id="scalePentatonicToggleBtn" class="chip-btn ${on ? 'active' : ''}" style="padding:4px 10px;font-size:11.5px;font-weight:700;white-space:nowrap;"
+          onclick="toggleScalePentatonicHighlight()"
+          title="${escapeOctHtml(getPentatonicToggleTitle())}">★ ${t('Pentatonika', 'Pentatonic')}</button>`;
+}
+
+function syncScalePentatonicCardsUi() {
+  const cardPentaCore = state.scalePentatonicHighlight
+    ? getScalePentatonicCore(state.rootPc, state.scaleId, getActiveScalePcsSetFromFretboard())
+    : null;
+  document.querySelectorAll('.scale-func-card').forEach(card => {
+    const degPc = parseInt(card.getAttribute('data-pc') || '-1', 10);
+    const isRoot = card.getAttribute('data-is-root') === '1';
+    const degOn = isScaleDegreeHighlightEnabled(degPc);
+    const isCardPenta = Boolean(cardPentaCore && cardPentaCore.pcs.has(degPc));
+    card.style.opacity = degOn ? ((cardPentaCore && !isCardPenta && !cardPentaCore.alreadyPentatonic) ? '0.78' : '1') : '0.45';
+    card.style.borderColor = isCardPenta ? 'rgba(251,191,36,0.52)' : '';
+    const noteEl = card.querySelector('.scale-func-note');
+    if (noteEl) {
+      noteEl.style.color = isRoot ? 'var(--accent)' : (isCardPenta ? '#fbbf24' : 'var(--text)');
+    }
+    const starEl = card.querySelector('.scale-func-penta-star');
+    if (starEl) {
+      starEl.style.display = isCardPenta ? 'inline' : 'none';
+    }
+  });
+  const legendEl = document.getElementById('scalePentatonicLegendInline');
+  if (legendEl) {
+    legendEl.innerHTML = buildScalePentatonicLegendHtml();
+    legendEl.style.display = state.scalePentatonicHighlight ? 'inline-flex' : 'none';
+  }
+}
+
+function toggleScalePentatonicHighlight() {
+  state.scalePentatonicHighlight = !state.scalePentatonicHighlight;
+  saveSettings();
+  const btn = document.getElementById('scalePentatonicToggleBtn');
+  if (btn) {
+    btn.classList.toggle('active', !!state.scalePentatonicHighlight);
+    btn.title = getPentatonicToggleTitle();
+  } else {
+    renderFretboardToolbarForActiveTab();
+  }
+  const wrap = document.getElementById('fretboardWrap');
+  const prevScrollLeft = wrap ? wrap.scrollLeft : 0;
+  drawFretboard();
+  if (wrap) wrap.scrollLeft = prevScrollLeft;
+  if (state.mainView === 'practice' && state.subtab === 'scale') {
+    syncScalePentatonicCardsUi();
+  }
+}
+
 function escapeOctHtml(s) {
   return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 }
 
 function buildOctaveHighlightControlsHtml(compact = false) {
+  void compact;
   const on = !!state.scaleOctaveHighlight;
   const ctx = getActiveOctaveScaleContext();
-  const nStr = getActiveStringCount();
-  const openMidis = Array.from({ length: nStr }, (_, s) =>
-    (state.customStringMidis && state.customStringMidis[s] !== undefined)
-      ? state.customStringMidis[s]
-      : [40, 45, 50, 55, 59, 64][s]
-  );
-  const maxFret = state.maxDisplayedFret || 24;
 
   let extraHtml = '';
   if (on) {
     const opts = ctx.scalePcsOrdered.map(item =>
       `<option value="${item.pc}" ${item.pc === ctx.anchorPc ? 'selected' : ''}>Od: ${escapeOctHtml(item.noteName)}${item.intervalLabel ? ` (${escapeOctHtml(item.intervalLabel)})` : ''}</option>`
     ).join('');
-    extraHtml += `<select style="padding:3px 7px;font-size:11.5px;border-radius:7px;background:var(--bg-card);border:1px solid var(--border);color:var(--text);font-weight:700;"
+    extraHtml += `<select style="width:auto;padding:3px 7px;font-size:11.5px;border-radius:7px;background:var(--bg-card);border:1px solid var(--border);color:var(--text);font-weight:700;"
                           onchange="setScaleOctaveAnchorPc(this.value)"
                           title="${t('Wybierz dźwięk wyznaczający granicę oktaw', 'Select note anchoring octave boundaries')}">${opts}</select>`;
-    if (!compact) {
-      const { minOct, maxOct } = computeOctaveRange(openMidis, maxFret, ctx.anchorPc);
-      const count = Math.min(5, Math.max(1, maxOct - minOct + 1));
-      const chips = [];
-      for (let idx = 0; idx < count; idx++) {
-        const b = OCTAVE_BAND_PALETTE[idx % OCTAVE_BAND_PALETTE.length];
-        const bandStartMidi = (minOct + idx) * 12 + ctx.anchorPc;
-        const baseSciOct = Math.floor(bandStartMidi / 12) - 1;
-        const nextBandEndMidi = bandStartMidi + 11;
-        const endNoteName = ctx.labels[((nextBandEndMidi % 12) + 12) % 12];
-        const endSciOct = Math.floor(nextBandEndMidi / 12) - 1;
-        const aName = ctx.labels[ctx.anchorPc];
-        const rangeTxt = (idx === 0 && (openMidis[0] < ((minOct + 1) * 12 + ctx.anchorPc)) && (((openMidis[0] - ctx.anchorPc) % 12 + 12) % 12) !== 0)
-          ? `<${aName}${baseSciOct + 1}`
-          : `${aName}${baseSciOct}–${endNoteName}${endSciOct}`;
-        chips.push(`<span style="display:inline-flex;align-items:center;gap:4px;font-size:10.5px;color:var(--text-muted);background:rgba(255,255,255,0.03);border:1px solid var(--border);border-radius:6px;padding:2px 6px;white-space:nowrap;">
-          <span style="width:8px;height:8px;border-radius:99px;background:${b.stroke};display:inline-block;"></span>${escapeOctHtml(rangeTxt)}
-        </span>`);
-      }
-      extraHtml += `<span style="display:inline-flex;align-items:center;gap:4px;flex-wrap:wrap;">${chips.join('')}</span>`;
-    }
   }
   return `<div style="display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap;">
     <button class="chip-btn ${on ? 'active' : ''}" style="padding:4px 10px;font-size:11.5px;font-weight:700;"
@@ -8760,6 +8963,7 @@ function renderFretboardToolbarForActiveTab() {
           <strong style="color:var(--text);font-size:14px;">${uiIcon('music')} Skala: ${state.fretboardData.scaleFullName}</strong>
           ${micStream ? buildDetectModeSliderHtml('scale') : ''}
           ${octCtrl}
+          ${buildPentatonicHighlightControlsHtml()}
         </div>
         <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
           ${zoomCtrl}
@@ -8769,12 +8973,7 @@ function renderFretboardToolbarForActiveTab() {
   } else if (state.subtab === 'chord') {
     const chMode = state.chordViewMode || 'voicings';
     const { minF: cmMin, maxF: cmMax } = getActiveChordMaskSpanBounds();
-    const fretAreaCtrlHtml = `
-      <span>Obszar gryfu:</span>
-      <input type="number" id="maskMinFret" value="${cmMin}" min="0" max="24" style="width:46px;padding:3px 5px;" onchange="applyFretRangeMask()">
-      <span>–</span>
-      <input type="number" id="maskMaxFret" value="${cmMax}" min="0" max="24" style="width:46px;padding:3px 5px;" onchange="applyFretRangeMask()">
-      <button class="chip-btn" style="padding:3px 8px;font-size:11px;" onclick="resetFretMask()">Cały gryf</button>`;
+    const fretAreaCtrlHtml = buildFretRangeStepperHtml('Obszar gryfu:', cmMin, cmMax, 'Cały gryf');
     if (chMode === 'detect') {
       bar.innerHTML = `
         <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
@@ -8845,16 +9044,9 @@ function renderFretboardToolbarForActiveTab() {
     } else {
       const activeV = (state.chordVoicingsList && state.chordVoicingsList[state.selectedChordVoicingIdx]) || null;
       const vTitle = activeV ? `${activeV.symbol} (${activeV.info})` : state.chordId;
-      const capoFret = Math.max(0, Math.min(12, parseInt(state.chordCapoFret || 0, 10) || 0));
       bar.innerHTML = `
         <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
           <strong style="color:var(--text);font-size:14px;">${uiIcon('guitar')} Wybrany chwyt na gryfie: <span style="color:var(--accent);">${vTitle}</span></strong>
-          ${capoFret > 0 ? `
-            <span style="display:inline-flex;align-items:center;gap:6px;background:rgba(243,146,55,0.16);border:1px solid var(--accent);color:var(--accent);border-radius:7px;padding:3px 9px;font-size:12px;font-weight:700;">
-              ${uiIcon('lock')} Kapodaster: próg ${capoFret}
-              <button type="button" style="background:none;border:none;color:var(--accent);cursor:pointer;font-weight:800;padding:0 2px;"
-                      title="Zdejmij kapodaster" onclick="setChordCapoFret(0)">✕</button>
-            </span>` : ''}
           <button class="chip-btn ${state.chordShowScaleOnFretboard?'active':''}" style="padding:5px 12px;font-size:12px;"
                   onclick="state.chordShowScaleOnFretboard=!state.chordShowScaleOnFretboard;renderFretboardToolbarForActiveTab();drawFretboard()">
             ${uiIcon('music')} Pokaż skalę w tle (${state.fretboardData.scaleFullName})
@@ -9305,18 +9497,53 @@ function setChordFretAreaPreset(minF, maxF) {
   renderStageAndInspector();
 }
 
+function buildFretRangeStepperHtml(label, minVal, maxVal, resetLabel) {
+  const maxDisp = state.maxDisplayedFret || 24;
+  return `
+    <div class="fret-range-group">
+      <span class="fret-range-label">${label}</span>
+      <div class="fret-stepper" title="Początkowy próg">
+        <button type="button" class="fret-step-btn" onclick="stepFretRangeMask('min', -1)" aria-label="Zmniejsz próg początkowy">−</button>
+        <input type="number" id="maskMinFret" class="fret-step-input" value="${minVal}" min="0" max="${maxDisp}" onchange="applyFretRangeMask()">
+        <button type="button" class="fret-step-btn" onclick="stepFretRangeMask('min', 1)" aria-label="Zwiększ próg początkowy">+</button>
+      </div>
+      <span style="color:var(--text-muted);font-size:11px;font-weight:700;">–</span>
+      <div class="fret-stepper" title="Końcowy próg">
+        <button type="button" class="fret-step-btn" onclick="stepFretRangeMask('max', -1)" aria-label="Zmniejsz próg końcowy">−</button>
+        <input type="number" id="maskMaxFret" class="fret-step-input" value="${maxVal}" min="0" max="${maxDisp}" onchange="applyFretRangeMask()">
+        <button type="button" class="fret-step-btn" onclick="stepFretRangeMask('max', 1)" aria-label="Zwiększ próg końcowy">+</button>
+      </div>
+      <button type="button" class="chip-btn" style="padding:2px 8px;font-size:11px;white-space:nowrap;" onclick="resetFretMask()">${resetLabel}</button>
+    </div>`;
+}
+
+function stepFretRangeMask(which, delta) {
+  const minIn = document.getElementById('maskMinFret');
+  const maxIn = document.getElementById('maskMaxFret');
+  if (!minIn || !maxIn) return;
+  const maxDisp = Math.max(12, Math.min(24, Number(state.maxDisplayedFret) || 24));
+  let minVal = Math.max(0, Math.min(maxDisp, parseInt(minIn.value || '0', 10) || 0));
+  let maxVal = Math.max(0, Math.min(maxDisp, parseInt(maxIn.value || String(maxDisp), 10) || maxDisp));
+  const step = Math.trunc(Number(delta) || 0);
+  if (which === 'min') {
+    minVal = Math.max(0, Math.min(maxDisp, minVal + step));
+    if (minVal > maxVal) maxVal = minVal;
+  } else {
+    maxVal = Math.max(0, Math.min(maxDisp, maxVal + step));
+    if (maxVal < minVal) minVal = maxVal;
+  }
+  minIn.value = minVal;
+  maxIn.value = maxVal;
+  applyFretRangeMask();
+}
+
 function buildFretMaskToolbarControlsHtml() {
   const { left, right } = getActiveMaskArrays();
   const nStr = getActiveStringCount();
   const maxDisp = state.maxDisplayedFret || 24;
   const minVal = (left && left.length) ? Math.min(...left.slice(0, nStr)) : 0;
   const maxVal = (right && right.length) ? Math.max(...right.slice(0, nStr)) : maxDisp;
-  return `
-    <span>Aktywne progi:</span>
-    <input type="number" id="maskMinFret" value="${minVal}" min="0" max="24" style="width:48px;padding:3px 5px;" onchange="applyFretRangeMask()">
-    <span>–</span>
-    <input type="number" id="maskMaxFret" value="${maxVal}" min="0" max="24" style="width:48px;padding:3px 5px;" onchange="applyFretRangeMask()">
-    <button class="chip-btn" style="padding:3px 8px;font-size:11px;" onclick="resetFretMask()">Odmaskuj wszystko</button>`;
+  return buildFretRangeStepperHtml('Aktywne progi:', minVal, maxVal, 'Odmaskuj');
 }
 
 function getActiveMaskArrays() {
@@ -9516,6 +9743,10 @@ function drawFretboard(skipStudioRefresh = false) {
       <linearGradient id="scaleNoteGrad" x1="0" y1="0" x2="0" y2="1">
         <stop offset="0%" stop-color="${isMinimal ? (lightMode ? '#e2e8f0' : '#252a35') : '#543b26'}"/>
         <stop offset="100%" stop-color="${isMinimal ? (lightMode ? '#cbd5e1' : '#1b1f28') : '#3d2a1b'}"/>
+      </linearGradient>
+      <linearGradient id="pentatonicKeyGrad" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0%" stop-color="#fbbf24"/>
+        <stop offset="100%" stop-color="#d97706"/>
       </linearGradient>
       <linearGradient id="chordRoleGrad" x1="0" y1="0" x2="0" y2="1">
         <stop offset="0%" stop-color="#52e58b"/>
@@ -9998,6 +10229,11 @@ function drawFretboard(skipStudioRefresh = false) {
       ? `<g opacity="0.22">${octOverlay.linksSvg}</g>`
       : octOverlay.linksSvg;
   }
+  const isScaleExploreMain = (state.mainView === 'practice' && state.subtab === 'scale' && (state.scaleViewMode || 'explore') === 'explore');
+  const scalePentaCore = (isScaleExploreMain && !!state.scalePentatonicHighlight)
+    ? getScalePentatonicCore(state.rootPc, state.scaleId, getActiveScalePcsSetFromFretboard())
+    : null;
+
   const drawNowMs = performance.now();
   let chordVoicingNodesSvg = '';
   const chordVoicingPoints = [];
@@ -10014,6 +10250,8 @@ function drawFretboard(skipStudioRefresh = false) {
     const baseMaskOp = parseFloat(nodeOpacity);
     let isChordFgVoicing = false;
     let isChordBgScale = false;
+    let isPentaKeyNode = false;
+    let isPentaColorNode = false;
 
     // Okrągły obszar kliknięcia / przeciągania (łatwe celowanie po skosie, bez łapania sąsiednich nut)
     const hitR = Math.min(cellW, stringH) * 0.5;
@@ -10360,6 +10598,20 @@ function drawFretboard(skipStudioRefresh = false) {
             textColor = '#0f172a';
           }
 
+          if (scalePentaCore && inScaleOrPos && degHighlightAllowed) {
+            if (scalePentaCore.pcs.has(pc)) {
+              isPentaKeyNode = true;
+              if (!octOverlay && !cell.isRoot) {
+                fillAttr = 'url(#pentatonicKeyGrad)';
+                strokeAttr = lightMode ? '#78350f' : '#fef3c7';
+                textColor = '#14100d';
+              }
+            } else if (!scalePentaCore.alreadyPentatonic) {
+              isPentaColorNode = true;
+              customNodeOpacity = (0.62 * baseMaskOp).toFixed(2);
+            }
+          }
+
           if ((inScaleOrPos && degHighlightAllowed) && (isPrimaryDetected || isDetected || (isSameNoteDegree && !micExactOnly))) {
             detectedOverlayAlpha = isDetected ? detectAlpha : 1.0;
             detectedOverlayFill = 'url(#chordRoleGrad)';
@@ -10447,7 +10699,8 @@ function drawFretboard(skipStudioRefresh = false) {
     const isCapoOpenNode = isChordTab && activeChordCapo > 0 && f === activeChordCapo && activeChordVoicing && activeChordVoicing.frets && activeChordVoicing.frets[s] === f;
     const voicingR = +Math.min(radius * 1.14, stringH * 0.45, fretW * 0.43).toFixed(1);
     const bgScaleR = +(radius * 0.72).toFixed(1);
-    const nodeRadius = isChordFgVoicing ? voicingR : (isChordBgScale ? bgScaleR : radius);
+    const pentaColorR = +(radius * 0.80).toFixed(1);
+    const nodeRadius = isChordFgVoicing ? voicingR : (isChordBgScale ? bgScaleR : (isPentaColorNode ? pentaColorR : radius));
     let nodeSvg = `<g class="fb-node" opacity="${customNodeOpacity}" onmousedown="onFretCellMouseDown(event, ${s}, ${f})" onmouseenter="onFretCellMouseEnter(event, ${s}, ${f})">`;
     if (arpIsCurPlay) {
       nodeSvg += `<circle cx="${cx}" cy="${cy}" r="${(nodeRadius + 4.5).toFixed(1)}" fill="none" stroke="#4ade80" stroke-width="2.5" opacity="0.9"/>`;
@@ -10458,6 +10711,9 @@ function drawFretboard(skipStudioRefresh = false) {
       const obPalRing = OCTAVE_BAND_PALETTE[octOverlay.bandIdxForMidi(cell.midi) % OCTAVE_BAND_PALETTE.length];
       nodeSvg += `<circle cx="${cx}" cy="${cy}" r="${(nodeRadius + 3.2).toFixed(1)}" fill="none" stroke="${obPalRing.stroke}" stroke-width="1.8" opacity="0.92"/>`;
     }
+    if (isPentaKeyNode && !(isDetected && detectedOverlayAlpha <= 0.03)) {
+      nodeSvg += `<circle cx="${cx}" cy="${cy}" r="${(nodeRadius + 2.5).toFixed(1)}" fill="none" stroke="#fbbf24" stroke-width="1.7" opacity="${octOverlay ? '0.95' : '0.48'}" pointer-events="none"/>`;
+    }
     if (isChordFgVoicing) {
       nodeSvg += `<circle cx="${cx}" cy="${cy}" r="${(nodeRadius + 2.6).toFixed(1)}" fill="none" stroke="${lightMode ? 'rgba(255,255,255,0.92)' : 'rgba(10,8,6,0.92)'}" stroke-width="3.2" pointer-events="none"/>`;
     } else if (isDetectChordView && !detectSelectedVoicing && detectChordCellsSet && detectChordCellsSet.has(`${s}:${f}`)) {
@@ -10466,16 +10722,18 @@ function drawFretboard(skipStudioRefresh = false) {
     const isLatestHit = (detectedOverlayAlpha > 0.03 || isDetected) && isLatestDetectedNote(cell.midi);
     const drawRadius = isLatestHit ? +(nodeRadius * 1.18).toFixed(1) : nodeRadius;
     const baseRadius = (isDetected && detectedOverlayAlpha <= 0.03) ? drawRadius : nodeRadius;
-    const nodeStrokeW = isChordFgVoicing ? '2.3' : (arpIsCurPlay ? '2.5' : '1.5');
+    const nodeStrokeW = isChordFgVoicing ? '2.3' : (arpIsCurPlay ? '2.5' : (isPentaKeyNode ? '1.9' : '1.5'));
     const nodeFilter = isChordFgVoicing ? ' filter="url(#chordVoicingShadow)"' : '';
     nodeSvg += `<circle class="fb-note-dot" cx="${cx}" cy="${cy}" r="${baseRadius}" fill="${fillAttr}" stroke="${strokeAttr}" stroke-width="${nodeStrokeW}"${nodeFilter}/>`;
     const isOctAnchorText = (octOverlay && octCtx && pc === octCtx.anchorPc && state.subtab === 'scale' && activeLblType !== 'intervals' && !isTappedVoicingNode);
     const curFontSize = isChordBgScale
       ? Math.max(8.5, +(noteFontSize * 0.78).toFixed(1))
-      : (isChordFgVoicing
-          ? (isTappedVoicingNode ? Math.max(9.5, noteFontSize - 1.5) : Math.min(18.5, +(noteFontSize * 1.05).toFixed(1)))
-          : (isTappedVoicingNode ? Math.max(9.5, noteFontSize - 2) : noteFontSize));
-    const curFontWeight = isChordFgVoicing ? '800' : (isChordBgScale ? '600' : '700');
+      : (isPentaColorNode
+          ? Math.max(8.5, +(noteFontSize * 0.84).toFixed(1))
+          : (isChordFgVoicing
+              ? (isTappedVoicingNode ? Math.max(9.5, noteFontSize - 1.5) : Math.min(18.5, +(noteFontSize * 1.05).toFixed(1)))
+              : (isTappedVoicingNode ? Math.max(9.5, noteFontSize - 2) : noteFontSize)));
+    const curFontWeight = (isChordFgVoicing || isPentaKeyNode) ? '800' : ((isChordBgScale || isPentaColorNode) ? '600' : '700');
     const buildNodeTextSvg = (col) => isOctAnchorText
       ? `<text x="${cx}" y="${cy + noteFontSize * 0.34}" fill="${col}" font-family="Segoe UI, system-ui, sans-serif" font-size="${Math.max(9, noteFontSize - 2)}" font-weight="800" text-anchor="middle">${label}<tspan baseline-shift="sub" font-size="7.5" opacity="0.92">${Math.floor(cell.midi / 12) - 1}</tspan></text>`
       : `<text x="${cx}" y="${cy + curFontSize * 0.34}" fill="${col}" font-family="Segoe UI, system-ui, sans-serif" font-size="${curFontSize}" font-weight="${curFontWeight}" text-anchor="middle">${label}</text>`;
@@ -13168,7 +13426,10 @@ async function renderStageAndInspector() {
               <div class="section-label" style="margin:0;">
                 Dźwięki i funkcje stopni skali (${state.fretboardData.scaleFullName}) — kliknij i przytrzymaj (lub przeciągnij), aby usłyszeć
               </div>
-              <div id="activePlayedFunctionBadge" style="font-size:12px;color:var(--text);margin-top:4px;"></div>
+              <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-top:4px;">
+                <div id="activePlayedFunctionBadge" style="font-size:12px;color:var(--text);"></div>
+                <span id="scalePentatonicLegendInline" style="display:${state.scalePentatonicHighlight ? 'inline-flex' : 'none'};align-items:center;gap:8px;font-size:11px;color:var(--text-muted);flex-wrap:wrap;">${buildScalePentatonicLegendHtml()}</span>
+              </div>
             </div>
             <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
               <span style="font-size:11px;color:var(--text-muted);font-weight:700;">Podświetlaj podczas gry:</span>
@@ -13189,18 +13450,24 @@ async function renderStageAndInspector() {
             </div>
           </div>
           <div style="display:grid;grid-template-columns:repeat(auto-fit, minmax(162px, 1fr));gap:10px;">
-            ${degList.map((d, idx) => {
+            ${(() => {
+              const cardPentaCore = state.scalePentatonicHighlight
+                ? getScalePentatonicCore(state.rootPc, state.scaleId, getActiveScalePcsSetFromFretboard())
+                : null;
+              return degList.map((d, idx) => {
               const degPc = (d.pc !== undefined) ? (((d.pc % 12) + 12) % 12) : noteStringToPc(d.note, state.rootPc);
               const degOn = isScaleDegreeHighlightEnabled(degPc);
+              const isCardPenta = Boolean(cardPentaCore && cardPentaCore.pcs.has(degPc));
+              const cardOp = degOn ? ((cardPentaCore && !isCardPenta && !cardPentaCore.alreadyPentatonic) ? '0.78' : '1') : '0.45';
               return `
               <div class="chord-box-card scale-func-card"
-                   data-pc="${degPc}" data-deg="${d.deg}" data-octave="0"
-                   style="align-items:flex-start;padding:10px 12px;gap:4px;cursor:pointer;user-select:none;opacity:${degOn ? '1' : '0.45'};"
+                   data-pc="${degPc}" data-deg="${d.deg}" data-octave="0" data-is-root="${idx === 0 ? '1' : '0'}"
+                   style="align-items:flex-start;padding:10px 12px;gap:4px;cursor:pointer;user-select:none;opacity:${cardOp};${isCardPenta ? 'border-color:rgba(251,191,36,0.52);' : ''}"
                    onmousedown="startHoldScaleNoteChip(event, ${degPc}, false)"
                    onmouseenter="onScaleNoteChipMouseEnter(event, ${degPc}, false)">
-                <div style="display:flex;justify-content:space-between;align-items:baseline;width:100%;">
-                  <span style="font-size:20px;font-weight:800;color:${idx === 0 ? 'var(--accent)' : 'var(--text)'};">${d.note}</span>
-                  <span style="font-size:11.5px;font-weight:700;color:var(--accent);background:var(--accent-glow);padding:2px 7px;border-radius:5px;">
+                <div style="display:flex;justify-content:space-between;align-items:baseline;width:100%;gap:4px;flex-wrap:nowrap;">
+                  <span class="scale-func-note" style="font-size:20px;font-weight:800;color:${idx === 0 ? 'var(--accent)' : (isCardPenta ? '#fbbf24' : 'var(--text)')};white-space:nowrap;">${d.note}<span class="scale-func-penta-star" style="color:#fbbf24;font-size:13px;margin-left:4px;display:${isCardPenta ? 'inline' : 'none'};" title="${t('Kluczowy dźwięk pentatoniki', 'Core pentatonic note')}">★</span></span>
+                  <span style="font-size:11.5px;font-weight:700;color:var(--accent);background:var(--accent-glow);padding:2px 7px;border-radius:5px;white-space:nowrap;">
                     Stopień ${d.deg} · ${d.interval}
                   </span>
                 </div>
@@ -13215,7 +13482,8 @@ async function renderStageAndInspector() {
                   </button>
                 </div>
               </div>`;
-            }).join('')}
+            }).join('');
+            })()}
           </div>
         </div>`;
       updateScaleFunctionCardsHighlight();
@@ -14137,13 +14405,6 @@ async function renderStageAndInspector() {
               <button type="button" class="chip-btn ${effSharpness==='sharp'?'active':''}" style="padding:5px 4px;font-size:10.5px;" onclick="setChordSharpnessFilter('sharp')">Rozciągnięte</button>
             </div>
           </div>
-          <div style="display:flex;align-items:center;gap:6px;">
-            <span style="font-size:11px;color:var(--text-muted);">Kapodaster:</span>
-            <select style="flex:1;padding:4px 8px;font-size:11.5px;" onchange="setChordCapoFret(parseInt(this.value,10)||0)">
-              <option value="0" ${capoFret===0?'selected':''}>Brak (0)</option>
-              ${[1,2,3,4,5,6,7,8,9,10,11,12].map(f => `<option value="${f}" ${capoFret===f?'selected':''}>Próg ${f}</option>`).join('')}
-            </select>
-          </div>
         </div>
 
         <div class="insp-section-card">
@@ -14608,7 +14869,6 @@ async function renderStageAndInspector() {
       const matchingRootsSet = new Set(data.matchingRootPcs || [0,1,2,3,4,5,6,7,8,9,10,11]);
       const matchingChordsSet = new Set(state.chordLastMatchingIds);
       const rootLabels = getRootLabels();
-      const capoRelRootLbl = rootLabels[((state.rootPc - capoFret) % 12 + 12) % 12];
 
       const { minF: maskSpanMin, maxF: maskSpanMax } = getActiveChordMaskSpanBounds();
 
@@ -14616,11 +14876,10 @@ async function renderStageAndInspector() {
         ${buildCircleOfFifthsPanel()}
         <div style="display:flex;justify-content:space-between;align-items:center;margin:${state.chordShowCircle ? '12px' : '0'} 0 4px;flex-wrap:wrap;gap:8px;">
           <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-            <span class="section-label" style="margin:0;">CHWYTY (${state.chordVoicingsList.length})${capoFret > 0 ? ` · KAPODASTER PRÓG ${capoFret}` : ''}</span>
+            <span class="section-label" style="margin:0;">CHWYTY (${state.chordVoicingsList.length})</span>
             ${maskActive ? `<span style="display:inline-flex;align-items:center;gap:5px;font-size:11px;font-weight:700;padding:2px 8px;border-radius:6px;background:rgba(243,146,55,0.16);border:1px solid var(--accent);color:var(--accent);">Obszar: progi ${maskSpanMin}–${maskSpanMax}${disStrCount > 0 ? ` · Wyłączone struny: ${disStrCount}` : ''} <button type="button" style="background:none;border:none;color:var(--accent);cursor:pointer;font-weight:800;padding:0 2px;" onclick="resetFretMask()" title="Wyczyść filtr obszaru gryfu">✕</button></span>` : ''}
           </div>
           <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-            ${capoFret > 0 ? `<span style="font-size:11.5px;color:var(--accent);font-weight:700;">Brzmi: ${rootLabels[state.rootPc]} · Kształt przy kapodastrze: ${capoRelRootLbl} (progi fizyczne ${capoFret}–24)</span>` : ''}
             <button class="chip-btn" style="padding:4px 10px;font-size:11.5px;" onclick="addCatalogChordToComposer()" title="Dodaj ten akord i chwyt do Kompozytora progresji">+ Do progresji</button>
             <button class="chip-btn" style="padding:4px 10px;font-size:11.5px;border-color:var(--accent);color:var(--accent);" onclick="sendSelectedChordToStudioTab()" title="Wyślij zaznaczony chwyt do Studio TAB">${uiIcon('score')} Do Studia TAB</button>
           </div>
@@ -14694,25 +14953,6 @@ async function renderStageAndInspector() {
           <div style="margin-top:8px;">
             <div class="section-label" style="margin-bottom:4px;">WYŁĄCZ STRUNY (1 KLIK)</div>
             ${buildDisabledStringsChipsHtml()}
-          </div>
-        </div>
-        <div>
-          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:5px;">
-            <div class="section-label" style="margin:0;">KAPODASTER (CAPO)</div>
-            ${capoFret > 0 ? `<button class="chip-btn" style="padding:2px 7px;font-size:10.5px;color:var(--accent);border-color:var(--accent);" onclick="setChordCapoFret(0)">✕ Zdejmij</button>` : ''}
-          </div>
-          <div style="display:flex;align-items:center;gap:5px;margin-bottom:6px;">
-            <button class="chip-btn" style="padding:5px 10px;" onclick="setChordCapoFret(${Math.max(0, capoFret - 1)})">−</button>
-            <div style="flex:1;text-align:center;font-size:12px;font-weight:700;background:var(--bg-card);border:1px solid ${capoFret>0?'var(--accent)':'var(--border)'};border-radius:7px;padding:5px 6px;color:${capoFret>0?'var(--accent)':'var(--text-muted)'};">
-              ${capoFret > 0 ? `Próg ${capoFret} (kształt ${capoRelRootLbl})` : 'Brak (puste struny)'}
-            </div>
-            <button class="chip-btn" style="padding:5px 10px;" onclick="setChordCapoFret(${Math.min(12, capoFret + 1)})">+</button>
-          </div>
-          <div style="display:grid;grid-template-columns:repeat(7,1fr);gap:4px;">
-            <button class="chip-btn ${capoFret===0?'active':''}" style="padding:4px 2px;font-size:10.5px;" onclick="setChordCapoFret(0)">0</button>
-            ${[1,2,3,4,5,6,7,8,9,10,11,12].map(f => `
-              <button class="chip-btn ${capoFret===f?'active':''}" style="padding:4px 2px;font-size:10.5px;" onclick="setChordCapoFret(${f})">${f}</button>
-            `).join('')}
           </div>
         </div>
         <div>
@@ -16752,10 +16992,9 @@ async function renderStageAndInspector() {
 }
 
 function setChordCapoFret(fret) {
-  state.chordCapoFret = Math.max(0, Math.min(12, parseInt(fret, 10) || 0));
-  state.selectedChordVoicingIdx = 0;
+  void fret;
+  state.chordCapoFret = 0;
   saveSettings();
-  renderStageAndInspector();
 }
 
 function launchWorkshopSession(idx) {
@@ -18700,17 +18939,30 @@ async function sendChordComposerProgressionToStudioTab(exportWholeSong = false, 
   let prevVoicing = null;
 
   const sourceEntries = [];
+  const activeSecIdx = state.activeSongSectionIdx || 0;
+  const activeSlotIdx = Math.max(0, Math.min(Math.max(0, state.chordProgression.length - 1), state.chordProgActiveIdx || 0));
+  const curDisplayedVoicing = (Array.isArray(state.chordComposerCurrentVoicings) && state.chordComposerCurrentVoicings.length > 0)
+    ? (state.chordComposerCurrentVoicings[state.chordComposerCurrentVoicingIdx || 0] || state.chordComposerCurrentVoicings[0])
+    : null;
   if (exportWholeSong && Array.isArray(state.songSections) && state.songSections.length > 0) {
-    state.songSections.forEach(sec => {
+    state.songSections.forEach((sec, sIdx) => {
       const list = Array.isArray(sec?.chords) ? sec.chords : [];
       list.forEach((sl, idx) => {
-        sourceEntries.push({ sl, sectionName: idx === 0 ? (sec.name || '') : '' });
+        sourceEntries.push({
+          sl,
+          sectionName: idx === 0 ? (sec.name || '') : '',
+          isActiveDisplayedSlot: (sIdx === activeSecIdx && idx === activeSlotIdx)
+        });
       });
     });
   } else {
-    const curSec = state.songSections?.[state.activeSongSectionIdx || 0];
+    const curSec = state.songSections?.[activeSecIdx];
     state.chordProgression.forEach((sl, idx) => {
-      sourceEntries.push({ sl, sectionName: idx === 0 ? (curSec?.name || '') : '' });
+      sourceEntries.push({
+        sl,
+        sectionName: idx === 0 ? (curSec?.name || '') : '',
+        isActiveDisplayedSlot: (idx === activeSlotIdx)
+      });
     });
   }
 
@@ -18731,6 +18983,11 @@ async function sendChordComposerProgressionToStudioTab(exportWholeSong = false, 
         prevVoicing = savedV;
         if (window.ChordComposer) prevAnchor = window.ChordComposer.computeVoicingAvgFret(savedV);
       }
+    } else if (entry.isActiveDisplayedSlot && curDisplayedVoicing && Array.isArray(curDisplayedVoicing.frets) &&
+               curDisplayedVoicing.frets.some(f => Number.isFinite(f) && f >= 0)) {
+      frets = curDisplayedVoicing.frets.slice();
+      prevVoicing = curDisplayedVoicing;
+      if (window.ChordComposer) prevAnchor = window.ChordComposer.computeVoicingAvgFret(curDisplayedVoicing);
     }
     if (!frets) {
       const voicings = await fetchChordVoicingsCached(sl.rootPc, sl.chordId, apiSharpness, capoFret, getSlotMaskOverride(sl));
@@ -18738,7 +18995,7 @@ async function sendChordComposerProgressionToStudioTab(exportWholeSong = false, 
         ? Math.max(0, Math.min(voicings.length - 1, sl.voicingIdx))
         : pickComposerVoicingIdx(voicings, prevAnchor, prevVoicing, sl.octaveMode || 'near');
       const v = voicings[vIdx];
-      if (v && Array.isArray(v.frets)) {
+      if (v && Array.isArray(v.frets) && v.frets.some(f => Number.isFinite(f) && f >= 0)) {
         frets = v.frets;
         prevVoicing = v;
         if (window.ChordComposer) prevAnchor = window.ChordComposer.computeVoicingAvgFret(v);
@@ -18748,6 +19005,9 @@ async function sendChordComposerProgressionToStudioTab(exportWholeSong = false, 
       } else {
         frets = openMidis.map(() => -1);
       }
+    }
+    if ((!Array.isArray(frets) || !frets.some(f => Number.isFinite(f) && f >= 0)) && window.ChordComposer) {
+      frets = window.ChordComposer.buildFallbackFretsForChord(sl.rootPc, sl.chordId, openMidis, state.a4ReferenceHz || 440).frets;
     }
     chords.push({
       symbol: sl.customLabel || formatChordComposerSymbol(sl.rootPc, sl.chordId, sl.bassPc),
@@ -19152,9 +19412,7 @@ function loadProgressionIntoComposer(progId, fallbackIdx = -1) {
       state.chordComposerScaleId = secs[aSecIdx].scaleId || p.composerData.scaleId || (p.isMinor ? 'natural_minor' : 'major');
       state.chordComposerStyle = p.composerData.style || 'auto';
       state.chordProgBpm = Math.max(40, Math.min(200, Number(p.composerData.bpm || p.bpm) || 92));
-      if (Number.isInteger(p.composerData.chordCapoFret)) {
-        state.chordCapoFret = Math.max(0, Math.min(12, p.composerData.chordCapoFret));
-      }
+      state.chordCapoFret = 0;
       if (p.composerData.chordSharpness === 'mild' || p.composerData.chordSharpness === 'all' || p.composerData.chordSharpness === 'sharp') {
         state.chordSharpness = p.composerData.chordSharpness;
       }
@@ -21688,6 +21946,7 @@ function saveSettings() {
       fretboardFitWidth: state.fretboardFitWidth,
       scaleOctaveHighlight: !!state.scaleOctaveHighlight,
       scaleOctaveAnchorPc: (state.scaleOctaveAnchorPc !== null && state.scaleOctaveAnchorPc !== undefined) ? state.scaleOctaveAnchorPc : null,
+      scalePentatonicHighlight: !!state.scalePentatonicHighlight,
       lockUnmarkedNotes: state.lockUnmarkedNotes,
       guitarTonePreset: state.guitarTonePreset,
       keyboardPreset: state.keyboardPreset,
@@ -21961,7 +22220,9 @@ async function loadSettings() {
     state.uiLayout = (state.uiStyle === 'bento') ? 'topdeck' : 'sidebar';
   }
   state.bass4Mode = !!state.bass4Mode;
+  state.chordCapoFret = 0;
   state.scaleOctaveHighlight = !!state.scaleOctaveHighlight;
+  state.scalePentatonicHighlight = !!state.scalePentatonicHighlight;
   state.scaleOctaveAnchorPc = (typeof state.scaleOctaveAnchorPc === 'number' && Number.isInteger(state.scaleOctaveAnchorPc) && state.scaleOctaveAnchorPc >= 0 && state.scaleOctaveAnchorPc < 12) ? state.scaleOctaveAnchorPc : null;
   if (!state.arpDefaultDownV1) {
     state.arpDefaultDownV1 = true;
