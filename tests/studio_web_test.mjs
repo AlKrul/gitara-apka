@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import {
   DEFAULT_DSP_HIGH_THRESHOLD_ON,
   DEFAULT_DSP_THRESHOLD_ON,
@@ -3008,4 +3009,53 @@ await (async () => {
   console.log('[OK] Test 42: SVG gryfu Studio TAB wyświetla całą frazę, uchwyt drag&drop, strefy i nuty-duchy');
 }
 
-console.log('\nWszystkie testy Studio TAB (42/42) zakończone sukcesem!');
+// 43. Eksport progresji z Kompozytora (Podkład + Lead): zachowanie tied i otwarcie na ścieżce Akordy (idx 0)
+{
+  const tiedMeasures = buildMeasuresFromSteps([
+    {
+      notes: [{ string: 0, fret: 3 }, { string: 1, fret: 5 }],
+      duration: -2,
+      chordSymbol: 'G5'
+    },
+    {
+      notes: [{ string: 0, fret: 3, tied: true }, { string: 1, fret: 5, tied: true }],
+      duration: -2,
+      chordSymbol: '(G5)'
+    }
+  ], { numerator: 4, denominator: 4, defaultDuration: -2, sectionMarker: 'Intro' });
+  assert.equal(tiedMeasures.length, 2);
+  assert.equal(tiedMeasures[0].beats[0].notes.length, 2);
+  assert.equal(tiedMeasures[0].beats[0].notes[0].tied, false);
+  assert.equal(tiedMeasures[1].beats[0].notes[0].tied, true, '2-taktowy akord z Kompozytora musi zachowywać tied=true');
+
+  const studioViewSrc = fs.readFileSync(new URL('../web/js/studio/studioView.js', import.meta.url), 'utf8');
+  const importIdx = studioViewSrc.indexOf('function importChordProgression(');
+  assert.ok(importIdx >= 0);
+  const importSlice = studioViewSrc.slice(importIdx, importIdx + 4200);
+  assert.ok(importSlice.includes('studioUi.activeTrackIdx = 0;'), 'Po imporcie progresji z Kompozytora aktywna ścieżka musi wskazywać Podkład (Akordy) [idx=0]');
+  assert.ok(importSlice.includes('player.setActiveTrack(0);'), 'Odtwarzacz po imporcie progresji musi wskazywać ścieżkę 0');
+  console.log('[OK] Test 43: Eksport Kompozytor -> Studio TAB zachowuje tied i ustawia aktywną ścieżkę Podkład (Akordy)');
+}
+
+// 44. Drzewiasta struktura górnego panelu Studio TAB (sztywne BPM, Metr. ▾ z klockowym metronomem, Count-In w Opcjach nagrania)
+{
+  const studioViewSrc = fs.readFileSync(new URL('../web/js/studio/studioView.js', import.meta.url), 'utf8');
+  assert.ok(studioViewSrc.includes('data-menu="tempo"'), 'Brak menu Tempo (BPM i %) w pasku Strefa A');
+  assert.ok(studioViewSrc.includes('data-action="toolbar-song-bpm"'), 'Brak bezpośredniego pola wpisu sztywnego BPM utworu');
+  assert.ok(studioViewSrc.includes('data-action="bpm-step"'), 'Brak przycisków krokowych +/- dla sztywnego BPM');
+  assert.ok(studioViewSrc.includes('data-menu="metro"'), 'Brak podmenu Metronomu ze schowanym klockowym metronomem');
+  assert.ok(studioViewSrc.includes('Klockowy metronom (A / B / C)'), 'Brak czytelnej etykiety Klockowy metronom w menu Metr.');
+  const micIdx = studioViewSrc.indexOf('<div class="studio-mic-tuning-row">');
+  const micEnd = studioViewSrc.indexOf('const micPanelHtml =', micIdx);
+  assert.ok(micIdx >= 0 && micEnd > micIdx);
+  const micSlice = studioViewSrc.slice(micIdx, micEnd);
+  assert.ok(micSlice.includes('data-action="toggle-countin"'), 'Count-In (1-2-3-4) powinien znajdować się w Opcjach nagrania');
+  const zoneAIdx = studioViewSrc.indexOf('const zoneAHtml = isListen ? `');
+  const zoneAEnd = studioViewSrc.indexOf('stageEl.innerHTML = `<div class="studio-shell">', zoneAIdx);
+  assert.ok(zoneAIdx >= 0 && zoneAEnd > zoneAIdx);
+  const zoneASlice = studioViewSrc.slice(zoneAIdx, zoneAEnd);
+  assert.equal(zoneASlice.includes('data-action="toggle-countin"'), false, 'Count-In nie powinien zaśmiecać bezpośrednio głównego paska transportu');
+  console.log('[OK] Test 44: Struktura panelu Strefa A (sztywne BPM, Metr. ▾ z klockowym metronomem, Count-In w Opcjach nagrania)');
+}
+
+console.log('\nWszystkie testy Studio TAB (44/44) zakończone sukcesem!');

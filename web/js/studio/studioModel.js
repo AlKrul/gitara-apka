@@ -2906,6 +2906,7 @@ export function buildMeasuresFromSteps(steps, opts = {}) {
         fret: f,
         midi: Number.isFinite(Number(n.midi)) ? Math.round(Number(n.midi)) : undefined,
         velocity: Number(n.velocity) || 96,
+        tied: Boolean(n.tied),
         tap: Boolean(n.tapped || n.tap),
         hammerOn: Boolean(n.hammerOn),
         slide: Boolean(n.slide),

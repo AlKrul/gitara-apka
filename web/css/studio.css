@@ -2856,3 +2856,98 @@
   stroke: var(--accent);
   fill: rgba(243, 146, 55, 0.09);
 }
+
+/* Popover Tempo (sztywne BPM + skalowanie % + Auto-Tempo) */
+.studio-bpm-trigger {
+  font-variant-numeric: tabular-nums;
+}
+
+.studio-tb-popover.is-tempo {
+  min-width: 274px;
+  padding: 10px 12px;
+  gap: 8px;
+}
+
+.studio-tempo-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.studio-bpm-stepper {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 3px 4px;
+}
+
+.studio-bpm-stepper button {
+  background: var(--bg-panel);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 4px 7px;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+  line-height: 1.1;
+}
+
+.studio-bpm-stepper button:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.studio-bpm-stepper input {
+  flex: 1 1 0;
+  min-width: 52px;
+  width: 56px;
+  background: transparent;
+  color: var(--accent);
+  border: none;
+  outline: none;
+  text-align: center;
+  font-size: 15px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  -moz-appearance: textfield;
+  appearance: textfield;
+}
+
+.studio-bpm-stepper input::-webkit-outer-spin-button,
+.studio-bpm-stepper input::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+
+.studio-bpm-presets {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.studio-bpm-presets .studio-btn.sm {
+  flex: 1 1 0;
+  justify-content: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.studio-tempo-speed-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.studio-tempo-speed-row .studio-btn.sm {
+  flex: 1 1 0;
+  justify-content: center;
+}

@@ -773,7 +773,13 @@ const player = createStudioPlayer({
     }
     const bpmBadge = document.getElementById('studioEffectiveBpmLabel');
     if (bpmBadge) {
-      bpmBadge.textContent = `${snap.effectiveBpm} BPM (${snap.speedPercent}%)`;
+      bpmBadge.textContent = snap.speedPercent === 100
+        ? `${snap.effectiveBpm} BPM`
+        : `${snap.effectiveBpm} BPM (${snap.speedPercent}%)`;
+    }
+    const popEff = document.getElementById('studioPopoverEffBpm');
+    if (popEff) {
+      popEff.textContent = `Efektywnie: ${snap.effectiveBpm} BPM (${snap.speedPercent}%)`;
     }
     if (!snap.isPlaying) {
       studioUi.lastPlayPos.active = false;
@@ -1159,6 +1165,7 @@ function renderAllStudio() {
            <option value="2" ${gridVal === 2 ? 'selected' : ''}>Siatka 1/16</option>
            <option value="3" ${gridVal === 3 ? 'selected' : ''}>Siatka 1/32</option>
          </select>
+         <button type="button" class="studio-btn sm ${studioUi.countInEnabled ? 'active' : ''}" data-action="toggle-countin" data-tip-name="Odliczanie przed nagraniem (Count-In 1-2-3-4)" data-tip-desc="Odlicza jeden pełny takt metronomem przed rozpoczęciem nagrywania lub odtwarzania." data-tip-kbd="${STUDIO_ACTION_SHORTCUTS['toggle-countin']}">${uiIcon('clock')} Count-In (1-2-3-4)</button>
          <button type="button" class="studio-btn sm" data-action="mic-recompute" ${micCtrl.hasLastRecording() ? '' : 'disabled'} data-tip-name="Przelicz nagranie" data-tip-desc="Ponownie przelicza ostatnie nagranie Offline z aktualną czułością, bramką ms i siatką bez ponownego grania.">↻ Przelicz</button>
        </div>`
     : '';
@@ -1300,15 +1307,84 @@ function renderAllStudio() {
     <button type="button" class="studio-btn sm" data-action="set-loop-a" data-tip-name="Początek pętli" data-tip-desc="Ustawia start pętli na bieżącym takcie." data-tip-kbd="${STUDIO_ACTION_SHORTCUTS['set-loop-a']}" title="Początek pętli (${STUDIO_ACTION_SHORTCUTS['set-loop-a']})">${uiIcon('flag-start')} T.${studioUi.loopStart + 1}</button>
     <button type="button" class="studio-btn sm" data-action="set-loop-b" data-tip-name="Koniec pętli" data-tip-desc="Ustawia koniec pętli na bieżącym takcie." data-tip-kbd="${STUDIO_ACTION_SHORTCUTS['set-loop-b']}" title="Koniec pętli (${STUDIO_ACTION_SHORTCUTS['set-loop-b']})">${uiIcon('flag-end')} T.${studioUi.loopEnd + 1}</button>
   </div>`;
-  const speedQuickPcts = [50, 75, 100];
-  const speedControlsHtml = `<div class="studio-tb-cluster">
-    ${speedQuickPcts.map(pct =>
-      `<button type="button" class="studio-btn sm studio-speed-pill ${studioUi.speedPercent === pct ? 'active' : ''}" data-action="set-speed" data-speed="${pct}" data-tip-name="Prędkość ${pct}%" data-tip-desc="Skaluje tempo ćwiczenia do ${pct}% wartości bazowej.">${pct}%</button>`
-    ).join('')}
-    <input id="studioSpeedSlider" type="range" min="25" max="150" step="5" value="${studioUi.speedPercent}" data-action="speed-slider" data-tip-name="Suwak tempa (25–150%)" data-tip-desc="Płynna zmiana prędkości odtwarzania bez zmiany wysokości dźwięku." style="width:68px;">
-    <span id="studioEffectiveBpmLabel" class="studio-pill-badge" style="padding:3px 7px;font-size:11px;font-variant-numeric:tabular-nums;"><strong>${snap.effectiveBpm} BPM (${studioUi.speedPercent}%)</strong></span>
-    <button type="button" class="studio-btn sm ${studioUi.autoTempoEnabled ? 'active' : ''}" data-action="toggle-autotempo" data-tip-name="Auto-Tempo pętli" data-tip-desc="Automatycznie zwiększa tempo o +${studioUi.autoTempoStep} BPM po każdym przejściu pętli A–B.">${uiIcon('bolt')} Auto</button>
+  const songBpmVal = Math.max(30, Math.min(280, Math.round(Number(studioUi.song.tempoBpm) || 120)));
+  const bpmBadgeText = studioUi.speedPercent === 100
+    ? `${snap.effectiveBpm} BPM`
+    : `${snap.effectiveBpm} BPM (${studioUi.speedPercent}%)`;
+  const speedQuickPcts = [50, 75, 100, 125];
+  const bpmPresets = [60, 80, 100, 120, 140];
+  const tempoMenuPopover = openMenu === 'tempo'
+    ? `<div class="studio-tb-popover is-tempo">
+         <div class="studio-tempo-section-head">
+           <span>Tempo utworu (sztywne BPM)</span>
+           <span style="color:var(--accent);">${songBpmVal} BPM</span>
+         </div>
+         <div class="studio-bpm-stepper">
+           <button type="button" data-action="bpm-step" data-delta="-5" title="Zmniejsz o 5 BPM">−5</button>
+           <button type="button" data-action="bpm-step" data-delta="-1" title="Zmniejsz o 1 BPM">−1</button>
+           <input id="studioToolbarBpmInput" type="number" min="30" max="280" step="1" value="${songBpmVal}" data-action="toolbar-song-bpm" aria-label="Tempo utworu w BPM">
+           <button type="button" data-action="bpm-step" data-delta="1" title="Zwiększ o 1 BPM">+1</button>
+           <button type="button" data-action="bpm-step" data-delta="5" title="Zwiększ o 5 BPM">+5</button>
+         </div>
+         <div class="studio-bpm-presets">
+           ${bpmPresets.map(bpm =>
+             `<button type="button" class="studio-btn sm ${songBpmVal === bpm ? 'active' : ''}" data-action="set-bpm-preset" data-bpm="${bpm}">${bpm}</button>`
+           ).join('')}
+         </div>
+         <div class="studio-tb-menu-sep"></div>
+         <div class="studio-tempo-section-head">
+           <span>Prędkość ćwiczenia (%)</span>
+           <span id="studioPopoverEffBpm" style="color:var(--accent);text-transform:none;letter-spacing:0;">Efektywnie: ${snap.effectiveBpm} BPM (${studioUi.speedPercent}%)</span>
+         </div>
+         <div class="studio-tempo-speed-row">
+           ${speedQuickPcts.map(pct =>
+             `<button type="button" class="studio-btn sm studio-speed-pill ${studioUi.speedPercent === pct ? 'active' : ''}" data-action="set-speed" data-speed="${pct}">${pct}%</button>`
+           ).join('')}
+         </div>
+         <input id="studioSpeedSlider" type="range" min="25" max="150" step="5" value="${studioUi.speedPercent}" data-action="speed-slider" style="width:100%;">
+         <div class="studio-tb-menu-sep"></div>
+         <button type="button" class="studio-tb-menu-item ${studioUi.autoTempoEnabled ? 'active' : ''}" data-action="toggle-autotempo">
+           <span>${uiIcon('bolt')} Auto-Tempo w pętli (+${studioUi.autoTempoStep} BPM)</span>
+           <span>${studioUi.autoTempoEnabled ? 'Wł.' : 'Wył.'}</span>
+         </button>
+       </div>`
+    : '';
+  const tempoControlsHtml = `<div class="studio-tb-dropdown">
+    <button type="button" class="studio-btn sm studio-bpm-trigger ${openMenu === 'tempo' ? 'active' : ''}" data-action="toggle-tb-menu" data-menu="tempo" data-tip-name="Tempo utworu (BPM) i prędkość (%)" data-tip-desc="Kliknij, aby wpisać sztywne BPM utworu, wybrać skalowanie % (25–150%) lub włączyć Auto-Tempo.">
+      ${uiIcon('clock')} <strong id="studioEffectiveBpmLabel">${bpmBadgeText}</strong>${studioUi.autoTempoEnabled ? ' <span style="color:var(--accent);">⚡</span>' : ''} ▾
+    </button>
+    ${tempoMenuPopover}
   </div>`;
+
+  const metroMenuPopover = openMenu === 'metro'
+    ? `<div class="studio-tb-popover">
+         <button type="button" class="studio-tb-menu-item ${studioUi.metroPanelOpen ? 'active' : ''}" data-action="toggle-metro-panel">
+           <span>${uiIcon('grid')} Klockowy metronom (A / B / C)</span>
+           <span>${studioUi.metroPanelOpen ? 'Otwarty' : 'Otwórz'}</span>
+         </button>
+         <button type="button" class="studio-tb-menu-item ${studioUi.countInEnabled ? 'active' : ''}" data-action="toggle-countin">
+           <span>${uiIcon('clock')} Odliczanie Count-In (1-2-3-4)</span>
+           <span>${studioUi.countInEnabled ? 'Wł.' : 'Wył.'}</span>
+         </button>
+       </div>`
+    : '';
+  const metroSplitHtml = `<div class="studio-tb-dropdown">
+    <button type="button" class="studio-btn sm studio-tb-split-main ${studioUi.metronomeEnabled ? 'active' : ''}" data-action="toggle-metronome" data-tip-name="Metronom" data-tip-desc="Włącza lub wyłącza klik metronomu podczas odtwarzania." data-tip-kbd="${STUDIO_ACTION_SHORTCUTS['toggle-metronome']}" title="Metronom (${STUDIO_ACTION_SHORTCUTS['toggle-metronome']})">${uiIcon('metronome')} Metr.</button>
+    <button type="button" class="studio-btn sm studio-tb-split-caret ${(openMenu === 'metro' || studioUi.metroPanelOpen) ? 'active' : ''}" data-action="toggle-tb-menu" data-menu="metro" data-tip-name="Klockowy metronom i Count-In" data-tip-desc="Rozwija siatkę akcentów klockowego metronomu (A / B / C) oraz opcję odliczania 1-2-3-4.">▾</button>
+    ${metroMenuPopover}
+  </div>`;
+
+  const fileMenuPopover = openMenu === 'file'
+    ? `<div class="studio-tb-popover">
+         <button type="button" class="studio-tb-menu-item" data-action="new-song"><span>${uiIcon('file-plus')} Nowy projekt (1 takt)</span></button>
+         <button type="button" class="studio-tb-menu-item" data-action="import-json-trigger"><span>${uiIcon('folder')} Wczytaj z pliku (.JSON / .MID)</span><span style="font-size:10px;color:var(--text-muted);">${STUDIO_ACTION_SHORTCUTS['import-json-trigger']}</span></button>
+         <button type="button" class="studio-tb-menu-item" data-action="save-project-as-new"><span>${uiIcon('copy')} Zapisz jako nowy projekt</span></button>
+         <div class="studio-tb-menu-sep"></div>
+         <button type="button" class="studio-tb-menu-item" data-action="export-gp5"><span>${uiIcon('download')} Eksport Guitar Pro 5 (.GP5)</span></button>
+         <button type="button" class="studio-tb-menu-item" data-action="export-mid"><span>${uiIcon('download')} Eksport Standard MIDI (.MID)</span></button>
+         <button type="button" class="studio-tb-menu-item" data-action="export-json"><span>${uiIcon('upload')} Eksport Projekt (.JSON)</span></button>
+       </div>`
+    : '';
   const hasBeatSelNow = Boolean(activeSel && activeSel.beatCount > 1);
   const clearBtnLabel = hasBeatSelNow ? 'Wyczyść zazn.' : `Wyczyść T.${studioUi.cursor.measureIdx + 1}`;
   const clearMenuPopover = openMenu === 'clear'
@@ -1324,13 +1400,6 @@ function renderAllStudio() {
          <button type="button" class="studio-tb-menu-item danger" data-action="clear-whole-song">
            <span>${uiIcon('trash')} Wyczyść cały utwór (1 pusty takt)</span>
          </button>
-       </div>`
-    : '';
-  const exportMenuPopover = openMenu === 'export'
-    ? `<div class="studio-tb-popover">
-         <button type="button" class="studio-tb-menu-item" data-action="export-gp5"><span>${uiIcon('download')} Guitar Pro 5 (.GP5)</span></button>
-         <button type="button" class="studio-tb-menu-item" data-action="export-mid"><span>${uiIcon('download')} Standard MIDI (.MID)</span></button>
-         <button type="button" class="studio-tb-menu-item" data-action="export-json"><span>${uiIcon('upload')} Projekt Studia (.JSON)</span></button>
        </div>`
     : '';
   const viewMenuPopover = openMenu === 'view'
@@ -1374,12 +1443,11 @@ function renderAllStudio() {
           ${dualSwitchHtml}
           <button id="studioPlayToggleBtn" type="button" class="studio-btn sm primary" data-action="play-toggle" title="Odtwarzanie / Pauza (${STUDIO_ACTION_SHORTCUTS['play-toggle']})">${playingNow ? `${uiIcon('pause')} Pauza` : `${uiIcon('play')} Start`}</button>
           <button type="button" class="studio-btn sm" data-action="stop" title="Stop / Początek (${STUDIO_ACTION_SHORTCUTS.stop})">${uiIcon('stop')} Stop</button>
-          <button type="button" class="studio-btn sm ${studioUi.countInEnabled ? 'active' : ''}" data-action="toggle-countin" title="Count-In (${STUDIO_ACTION_SHORTCUTS['toggle-countin']})">${uiIcon('clock')} 1-2-3-4</button>
-          <button type="button" class="studio-btn sm ${studioUi.metronomeEnabled ? 'active' : ''}" data-action="toggle-metronome" title="Metronom (${STUDIO_ACTION_SHORTCUTS['toggle-metronome']})">${uiIcon('metronome')} Metr.</button>
+          ${tempoControlsHtml}
+          ${metroSplitHtml}
           <span id="studioCountInBadge" class="studio-countin-badge" style="display:none;"></span>
         </div>
         ${loopControlsHtml}
-        ${speedControlsHtml}
         <div class="studio-tb-cluster" style="margin-left:auto;">
           <button type="button" class="studio-btn sm ${studioUi.viewMode === 'tab' ? 'active' : ''}" data-action="set-view-mode" data-mode="tab">TAB</button>
           <button type="button" class="studio-btn sm ${studioUi.viewMode === 'staff' ? 'active' : ''}" data-action="set-view-mode" data-mode="staff">Nuty</button>
@@ -1399,14 +1467,12 @@ function renderAllStudio() {
           ${dualSwitchHtml}
           <button id="studioPlayToggleBtn" type="button" class="studio-btn sm primary" data-action="play-toggle" data-tip-name="Odtwarzanie" data-tip-desc="Uruchamia lub zatrzymuje (pauza) odtwarzanie wszystkich słyszalnych ścieżek." data-tip-kbd="${STUDIO_ACTION_SHORTCUTS['play-toggle']}" title="Odtwarzanie / Pauza (${STUDIO_ACTION_SHORTCUTS['play-toggle']})">${playingNow ? `${uiIcon('pause')} Pauza` : `${uiIcon('play')} Start`}</button>
           <button type="button" class="studio-btn sm" data-action="stop" data-tip-name="Stop" data-tip-desc="Zatrzymuje odtwarzanie i cofa kursor na początek pętli lub utworu." data-tip-kbd="${STUDIO_ACTION_SHORTCUTS.stop}" title="Stop / Początek (${STUDIO_ACTION_SHORTCUTS.stop})">${uiIcon('stop')} Stop</button>
-          <button type="button" class="studio-btn sm ${studioUi.metronomeEnabled ? 'active' : ''}" data-action="toggle-metronome" data-tip-name="Metronom" data-tip-desc="Włącza lub wyłącza klik metronomu podczas odtwarzania." data-tip-kbd="${STUDIO_ACTION_SHORTCUTS['toggle-metronome']}" title="Metronom (${STUDIO_ACTION_SHORTCUTS['toggle-metronome']})">${uiIcon('metronome')} Metr.</button>
-          <button type="button" class="studio-btn sm ${studioUi.countInEnabled ? 'active' : ''}" data-action="toggle-countin" data-tip-name="Count-In (1-2-3-4)" data-tip-desc="Odlicza jeden pełny takt metronomem przed rozpoczęciem odtwarzania lub nagrywania." data-tip-kbd="${STUDIO_ACTION_SHORTCUTS['toggle-countin']}" title="Count-In (${STUDIO_ACTION_SHORTCUTS['toggle-countin']})">${uiIcon('clock')} 1-2-3-4</button>
-          <button type="button" class="studio-btn sm ${studioUi.metroPanelOpen ? 'active' : ''}" data-action="toggle-metro-panel" data-tip-name="Klockowy metronom akcentów (A / B / C)" data-tip-desc="Rozwija siatkę ustawiania akcentów A/B/C dla każdej miary taktu oraz podpodziałów ×1–×4.">${uiIcon('grid')}</button>
+          ${tempoControlsHtml}
+          ${metroSplitHtml}
           <span id="studioCountInBadge" class="studio-countin-badge" style="display:none;"></span>
         </div>
 
         ${loopControlsHtml}
-        ${speedControlsHtml}
 
         <div class="studio-tb-cluster">
           <button type="button" class="studio-btn sm" data-action="undo" ${studioUi.history.canUndo() ? '' : 'disabled'} data-tip-name="Cofnij" data-tip-desc="Cofa ostatnią operację edycji (historia 50 kroków)." data-tip-kbd="${STUDIO_ACTION_SHORTCUTS.undo}" title="Cofnij (${STUDIO_ACTION_SHORTCUTS.undo})">↩</button>
@@ -1427,14 +1493,12 @@ function renderAllStudio() {
 
       <div class="studio-zone-a-row">
         <div class="studio-tb-cluster">
-          <button type="button" class="studio-btn sm" data-action="new-song" data-tip-name="Nowy projekt (1 takt)" data-tip-desc="Tworzy czysty projekt zaczynający się od 1 pustego taktu.">${uiIcon('file-plus')} Nowy</button>
-          <button type="button" class="studio-btn sm primary" data-action="save-project-local" data-tip-name="Zapisz w bibliotece lokalnej" data-tip-desc="Zapisuje ten utwór trwale w lokalnym folderze user_library/studio/." data-tip-kbd="${STUDIO_ACTION_SHORTCUTS['save-project-local']}" title="Zapisz projekt (${STUDIO_ACTION_SHORTCUTS['save-project-local']})">${uiIcon('save')} Zapisz</button>
-          <button type="button" class="studio-btn sm" data-action="import-json-trigger" data-tip-name="Wczytaj z pliku" data-tip-desc="Wczytuje pliki (.gitara-studio.json, .gitara-tab.json, .mid) na stałe do biblioteki." data-tip-kbd="${STUDIO_ACTION_SHORTCUTS['import-json-trigger']}" title="Importuj pliki (${STUDIO_ACTION_SHORTCUTS['import-json-trigger']})">${uiIcon('folder')} Wczytaj</button>
-          ${projectSelectHtml}
           <div class="studio-tb-dropdown">
-            <button type="button" class="studio-btn sm ${openMenu === 'export' ? 'active' : ''}" data-action="toggle-tb-menu" data-menu="export" data-tip-name="Eksport pliku" data-tip-desc="Pobierz projekt jako .GP5, .MID lub .JSON.">${uiIcon('upload')} Eksport ▾</button>
-            ${exportMenuPopover}
+            <button type="button" class="studio-btn sm ${openMenu === 'file' ? 'active' : ''}" data-action="toggle-tb-menu" data-menu="file" data-tip-name="Plik i Eksport" data-tip-desc="Nowy projekt, Wczytaj (.JSON / .MID), Zapisz jako nowy oraz Eksport (.GP5, .MID, .JSON).">${uiIcon('folder')} Plik ▾</button>
+            ${fileMenuPopover}
           </div>
+          <button type="button" class="studio-btn sm primary" data-action="save-project-local" data-tip-name="Zapisz w bibliotece lokalnej" data-tip-desc="Zapisuje ten utwór trwale w lokalnym folderze user_library/studio/." data-tip-kbd="${STUDIO_ACTION_SHORTCUTS['save-project-local']}" title="Zapisz projekt (${STUDIO_ACTION_SHORTCUTS['save-project-local']})">${uiIcon('save')} Zapisz</button>
+          ${projectSelectHtml}
         </div>
 
         <div class="studio-tb-cluster">
@@ -2163,7 +2227,12 @@ function handleStageAction(target, eventType, origEvent = null) {
     return;
   }
   const action = actionEl.getAttribute('data-action');
-  if (eventType === 'click' && action !== 'toggle-tb-menu' && studioUi.toolbarMenu) {
+  const KEEP_MENU_OPEN_ACTIONS = new Set([
+    'toggle-tb-menu', 'toolbar-song-bpm', 'bpm-step', 'set-bpm-preset',
+    'set-speed', 'speed-slider', 'toggle-autotempo', 'toggle-countin',
+    'set-bars-per-row', 'set-sound-mode', 'toggle-score-note-names', 'toggle-auto-chords'
+  ]);
+  if (eventType === 'click' && !KEEP_MENU_OPEN_ACTIONS.has(action) && studioUi.toolbarMenu) {
     studioUi.toolbarMenu = null;
   }
 
@@ -2366,6 +2435,23 @@ function handleStageAction(target, eventType, origEvent = null) {
         player.setLoop({ enabled: true, start: studioUi.loopStart, end: studioUi.loopEnd });
         showToast(`Pętla B = takt ${studioUi.loopEnd + 1}`);
         renderAllStudio();
+        return;
+      case 'bpm-step': {
+        const delta = Number(actionEl.getAttribute('data-delta')) || 0;
+        const curBpm = Number(studioUi.song.tempoBpm) || 120;
+        studioUi.song.tempoBpm = Math.max(30, Math.min(280, Math.round(curBpm + delta)));
+        reloadPlayerFromSong();
+        renderAllStudio();
+        return;
+      }
+      case 'set-bpm-preset': {
+        const bpm = Number(actionEl.getAttribute('data-bpm')) || 120;
+        studioUi.song.tempoBpm = Math.max(30, Math.min(280, Math.round(bpm)));
+        reloadPlayerFromSong();
+        renderAllStudio();
+        return;
+      }
+      case 'toolbar-song-bpm':
         return;
       case 'set-speed': {
         const pct = Number(actionEl.getAttribute('data-speed')) || 100;
@@ -3360,8 +3446,11 @@ function handleStageAction(target, eventType, origEvent = null) {
       const pct = Number(actionEl.value) || 100;
       studioUi.speedPercent = pct;
       player.setSpeedPercent(pct);
+      const effBpm = player.getEffectiveBpm();
       const lbl = document.getElementById('studioEffectiveBpmLabel');
-      if (lbl) lbl.textContent = `${player.getEffectiveBpm()} BPM (${pct}%)`;
+      if (lbl) lbl.textContent = pct === 100 ? `${effBpm} BPM` : `${effBpm} BPM (${pct}%)`;
+      const popEff = document.getElementById('studioPopoverEffBpm');
+      if (popEff) popEff.textContent = `Efektywnie: ${effBpm} BPM (${pct}%)`;
       document.querySelectorAll('.studio-speed-pill').forEach(btn => {
         btn.classList.toggle('active', Number(btn.getAttribute('data-speed')) === pct);
       });
@@ -3659,7 +3748,7 @@ function handleStageAction(target, eventType, origEvent = null) {
       studioUi.song.artist = actionEl.value || '';
       return;
     }
-    if (action === 'insp-song-bpm') {
+    if (action === 'insp-song-bpm' || action === 'toolbar-song-bpm') {
       studioUi.song.tempoBpm = Math.max(30, Math.min(280, Math.round(Number(actionEl.value) || 120)));
       reloadPlayerFromSong();
       renderAllStudio();
@@ -3869,6 +3958,20 @@ function bindContainerDelegates(el) {
   });
   el.addEventListener('keydown', e => {
     if (!isStudioActive()) return;
+    const bpmInp = e.target?.closest?.('[data-action="toolbar-song-bpm"]');
+    if (bpmInp) {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        studioUi.song.tempoBpm = Math.max(30, Math.min(280, Math.round(Number(bpmInp.value) || 120)));
+        reloadPlayerFromSong();
+        renderAllStudio();
+      } else if (e.key === 'Escape') {
+        e.preventDefault();
+        studioUi.toolbarMenu = null;
+        renderAllStudio();
+      }
+      return;
+    }
     const renameInp = e.target?.closest?.('[data-action="lib-rename-folder-input"]');
     if (!renameInp) return;
     if (e.key === 'Enter') {
@@ -4605,14 +4708,20 @@ function importChordProgression(chords, opts = {}) {
         }
       });
       studioUi.song.tracks.splice(1, 0, leadTrack);
-      studioUi.activeTrackIdx = 1;
+      studioUi.activeTrackIdx = 0;
+      studioUi.scoreAllTracks = false;
       studioUi.showScaleHints = true;
       studioUi.workMode = 'edit';
       studioUi.cursor = { measureIdx: 0, beatIdx: 0, stringIdx: 0 };
-      player.setActiveTrack(1);
+      studioUi.proBackup = null;
+      if (studioUi.studioPrefs?.uiMode !== 'pro') enterSimpleModeProjection();
+      player.setActiveTrack(0);
       reloadPlayerFromSong();
       if (studioUi.lastStageEl && studioUi.lastStageEl.isConnected) renderAllStudio();
-      showToast(`Gotowe: Podkład akordowy + aktywna ścieżka Lead w skali (${mCount} t.)`);
+      showToast(`Zaimportowano podkład akordowy (${mCount} t.) + ścieżkę Lead / Melodia`);
+    } else {
+      studioUi.proBackup = null;
+      if (studioUi.studioPrefs?.uiMode !== 'pro') enterSimpleModeProjection();
     }
   }
 }
