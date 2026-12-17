@@ -1517,6 +1517,8 @@ function renderAllStudio() {
         </div>
 
         <div style="display:flex;align-items:center;gap:5px;margin-left:auto;">
+          <button type="button" class="studio-btn sm" data-action="open-sweep-from-studio" data-tip-name="Ułóż Sweep do utworu" data-tip-desc="Otwiera Sweep Picking w tonacji i tempie tego utworu, aby ułożyć sweep i wstawić go wprost na ścieżkę.">${uiIcon('bolt')} Sweep</button>
+          <button type="button" class="studio-btn sm" data-action="send-studio-to-composer" data-tip-name="Prześlij do Kompozytora" data-tip-desc="Rozpoznaje lub pobiera akordy z tego utworu i otwiera je w Kompozytorze Progresji.">→ Kompozytor</button>
           ${hasLabViz ? `<button type="button" class="studio-btn sm" data-action="open-lab-visualizer" style="border-color:rgba(243,146,55,0.48);color:var(--accent);">Wizualizer 3D</button>` : ''}
           <button type="button" class="studio-btn sm ${studioUi.shortcutsModalOpen ? 'active' : ''}" data-action="open-shortcuts" data-tip-name="Skróty klawiszowe (styl Guitar Pro 8)" data-tip-desc="Pokazuje zsynchronizowaną listę skrótów dla każdego przycisku Studia TAB." data-tip-kbd="${STUDIO_ACTION_SHORTCUTS['open-shortcuts']}" title="Skróty (${STUDIO_ACTION_SHORTCUTS['open-shortcuts']})">?</button>
         </div>
@@ -2512,6 +2514,14 @@ function handleStageAction(target, eventType, origEvent = null) {
       }
       case 'open-lab-visualizer': {
         getHost()?.openLabVisualizer?.({ source: 'studio_song' });
+        return;
+      }
+      case 'open-sweep-from-studio': {
+        getHost()?.openSweepFromStudioTab?.();
+        return;
+      }
+      case 'send-studio-to-composer': {
+        getHost()?.sendStudioTabToComposer?.();
         return;
       }
       case 'toggle-simple-staff': {
@@ -4726,6 +4736,123 @@ function importChordProgression(chords, opts = {}) {
   }
 }
 
+function isStudioMeasureEmpty(m) {
+  if (!m || !Array.isArray(m.beats) || m.beats.length === 0) return true;
+  return m.beats.every(b => !b || b.isRest || !Array.isArray(b.notes) || b.notes.length === 0);
+}
+
+function insertStepsIntoCurrentSong(steps, opts = {}) {
+  if (!studioUi.song || !Array.isArray(studioUi.song.tracks) || !studioUi.song.tracks.length) {
+    importSteps(steps, { ...opts, replaceSong: true });
+    return { ok: true, measureIdx: 0, count: 1 };
+  }
+  const num = Math.max(1, Math.min(16, Number(opts.numerator || studioUi.song.tracks[0]?.measures?.[0]?.timeSignature?.numerator) || 4));
+  const den = [1, 2, 4, 8, 16].includes(Number(opts.denominator || studioUi.song.tracks[0]?.measures?.[0]?.timeSignature?.denominator))
+    ? Number(opts.denominator || studioUi.song.tracks[0]?.measures?.[0]?.timeSignature?.denominator)
+    : 4;
+  const newMeasures = buildMeasuresFromSteps(steps, {
+    numerator: num,
+    denominator: den,
+    defaultDuration: opts.defaultDuration ?? 2,
+    sectionMarker: opts.sectionMarker || opts.title || ''
+  });
+  if (!newMeasures.length) return { ok: false, count: 0 };
+
+  let targetTrackIdx = studioUi.activeTrackIdx || 0;
+  let tr = studioUi.song.tracks[targetTrackIdx];
+  if (!tr || tr.instrumentType === 'drums' || tr.isPercussion || tr.instrumentType === 'keys') {
+    const leadIdx = studioUi.song.tracks.findIndex(t => t && /lead/i.test(t.name || '') && t.instrumentType !== 'drums' && t.instrumentType !== 'keys');
+    const firstGuitarIdx = studioUi.song.tracks.findIndex(t => t && t.instrumentType !== 'drums' && !t.isPercussion && t.instrumentType !== 'keys');
+    targetTrackIdx = leadIdx >= 0 ? leadIdx : (firstGuitarIdx >= 0 ? firstGuitarIdx : -1);
+    if (targetTrackIdx < 0) return { ok: false, count: 0 };
+    tr = studioUi.song.tracks[targetTrackIdx];
+  }
+
+  pushUndoSnapshot();
+  studioUi.proBackup = null;
+  studioUi.selPosAnalysis = null;
+  studioUi.savedPositionAreaRange = null;
+
+  if (!Array.isArray(tr.measures)) tr.measures = [];
+  const rawCursor = Math.max(0, Math.min(Math.max(0, tr.measures.length - 1), Number(opts.measureIdx ?? studioUi.cursor?.measureIdx) || 0));
+  let insertedAt = rawCursor;
+
+  if (opts.insertMode === 'append' || tr.measures.length === 0) {
+    insertedAt = tr.measures.length;
+    tr.measures.push(...newMeasures);
+  } else if (isStudioMeasureEmpty(tr.measures[rawCursor])) {
+    let emptySpan = 0;
+    while (rawCursor + emptySpan < tr.measures.length &&
+           emptySpan < newMeasures.length &&
+           isStudioMeasureEmpty(tr.measures[rawCursor + emptySpan])) {
+      emptySpan++;
+    }
+    tr.measures.splice(rawCursor, emptySpan, ...newMeasures);
+    insertedAt = rawCursor;
+  } else {
+    insertedAt = rawCursor + 1;
+    tr.measures.splice(insertedAt, 0, ...newMeasures);
+  }
+
+  for (let t = 0; t < studioUi.song.tracks.length; t++) {
+    if (t === targetTrackIdx) continue;
+    const other = studioUi.song.tracks[t];
+    if (!Array.isArray(other.measures)) other.measures = [];
+    while (other.measures.length < tr.measures.length) {
+      other.measures.push(createEmptyMeasure(num, den, 'rock_8th', other.instrumentType === 'drums'));
+    }
+  }
+
+  studioUi.activeTrackIdx = targetTrackIdx;
+  studioUi.cursor = { measureIdx: insertedAt, beatIdx: 0, stringIdx: 0 };
+  studioUi.positionAreaRange = null;
+  if (studioUi.studioPrefs?.uiMode !== 'pro') enterSimpleModeProjection();
+  micCtrl.refreshPhrasePositions();
+  reloadPlayerFromSong();
+  if (studioUi.lastStageEl && studioUi.lastStageEl.isConnected) renderAllStudio();
+  showToast(`Wstawiono ${newMeasures.length} t. do „${tr.name}” (T.${insertedAt + 1}) — Ctrl+Z cofa`);
+  return { ok: true, measureIdx: insertedAt, count: newMeasures.length, trackIdx: targetTrackIdx };
+}
+
+function openProjectById(id) {
+  const found = (getHost()?.getLibraryItems?.('studio') || []).find(it => it.id === id);
+  if (!found) return false;
+  applyLoadedStudioItem(found, { savedId: found.id });
+  studioUi.libraryOpen = false;
+  getHost()?.setStudioSubtab?.('editor');
+  showToast(`Otwarto „${studioUi.song.title}”`);
+  if (studioUi.lastStageEl && studioUi.lastStageEl.isConnected) renderAllStudio();
+  return true;
+}
+
+function openDemoByKey(demoKey = 'rock_riff_em') {
+  player.stop();
+  pushUndoSnapshot();
+  studioUi.savedProjectId = null;
+  studioUi.proBackup = null;
+  studioUi.selPosAnalysis = null;
+  studioUi.savedPositionAreaRange = null;
+  studioUi.demoId = demoKey;
+  studioUi.song = createDemoSong(demoKey);
+  studioUi.activeTrackIdx = 0;
+  studioUi.cursor = { measureIdx: 0, beatIdx: 0, stringIdx: 0 };
+  studioUi.beatSelection = null;
+  studioUi.selectionStart = null;
+  studioUi.selectionEnd = null;
+  studioUi.lastPlacedNote = null;
+  studioUi.positionAreaRange = null;
+  studioUi.phrasePositions = [];
+  studioUi.selectedPhrasePosIdx = -1;
+  if (studioUi.studioPrefs?.uiMode !== 'pro') enterSimpleModeProjection();
+  studioUi.loopEnd = Math.min(3, Math.max(0, getMasterMeasureCount(studioUi.song) - 1));
+  reloadPlayerFromSong();
+  studioUi.libraryOpen = false;
+  getHost()?.setStudioSubtab?.('editor');
+  showToast(`Otwarto przykład „${studioUi.song.title}”`);
+  if (studioUi.lastStageEl && studioUi.lastStageEl.isConnected) renderAllStudio();
+  return true;
+}
+
 function copyStepsToClipboard(steps, opts = {}) {
   const clip = buildBeatsClipboardFromSteps(steps, opts);
   if (!clip || clip.beatCount === 0) return { ok: false, beatCount: 0 };
@@ -4747,8 +4874,12 @@ if (typeof window !== 'undefined') {
     onPitchFrame,
     onDetectorReady,
     importSteps,
+    insertStepsIntoCurrentSong,
     importChordProgression,
     copyStepsToClipboard,
+    openProjectById,
+    openDemoByKey,
+    getBuiltinDemoSongs: () => buildBuiltinDemoLibraryItems(),
     onLayoutResize: () => {
       if (studioUi.lastStageEl && studioUi.lastStageEl.isConnected &&
           getHost()?.getState?.()?.mainView === 'studio' &&
@@ -4758,11 +4889,29 @@ if (typeof window !== 'undefined') {
     },
     setWorkMode: (mode) => setStudioWorkMode(mode),
     getWorkMode: () => studioUi.workMode,
-    getCurrentSongSnapshot: () => ({
-      song: studioUi.song ? cloneSong(studioUi.song) : null,
-      activeTrackIdx: studioUi.activeTrackIdx || 0,
-      bpm: studioUi.song?.tempoBpm || 110
-    }),
+    getCurrentSongSnapshot: () => {
+      const tracks = studioUi.song?.tracks || [];
+      const tr = tracks[studioUi.activeTrackIdx || 0] || tracks[0];
+      const mIdx = Math.max(0, studioUi.cursor?.measureIdx || 0);
+      const bIdx = Math.max(0, studioUi.cursor?.beatIdx || 0);
+      const curBeat = tr?.measures?.[mIdx]?.beats?.[bIdx] || tr?.measures?.[mIdx]?.beats?.[0];
+      const chordTrack = tracks.find(t => t && Array.isArray(t.measures) && t.measures[mIdx]?.beats?.some(b => b?.chordSymbol));
+      const chordSym = curBeat?.chordSymbol
+        || tr?.measures?.[mIdx]?.sectionMarker
+        || chordTrack?.measures?.[mIdx]?.beats?.find(b => b?.chordSymbol)?.chordSymbol
+        || '';
+      const hasNotes = tracks.some(t => t && t.instrumentType !== 'drums' && !t.isPercussion && !t.instrumentType?.includes('key') &&
+        Array.isArray(t.measures) && t.measures.some(m => !isStudioMeasureEmpty(m)));
+      return {
+        song: studioUi.song ? cloneSong(studioUi.song) : null,
+        activeTrackIdx: studioUi.activeTrackIdx || 0,
+        activeTrackName: tr?.name || 'Ścieżka 1',
+        cursorMeasureIdx: mIdx,
+        currentChordSymbol: chordSym,
+        hasNotes,
+        bpm: studioUi.song?.tempoBpm || 110
+      };
+    },
     getState: () => studioUi
   };
 }

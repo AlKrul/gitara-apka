@@ -1639,6 +1639,31 @@ void testPlatformUpdaterAndEmbeddedAssets() {
     CHECK(devPaths.settingsFile == fakeDevCwd / ".apka_gitara_settings.json");
     CHECK(devPaths.userLibraryDir == fakeDevCwd / "user_library");
 #endif
+
+    // 7. Maksymalizacja profilu przegladarki na starcie
+    CHECK(!prepareBrowserProfileMaximized(std::filesystem::path{}));
+    const std::filesystem::path edgeProfile = tmpBase / "edge_profile";
+    CHECK(!prepareBrowserProfileMaximized(edgeProfile));
+    CHECK(!std::filesystem::exists(edgeProfile / "Default" / "Preferences", ec));
+
+    std::filesystem::create_directories(edgeProfile / "Default", ec);
+    const std::filesystem::path prefsPath = edgeProfile / "Default" / "Preferences";
+    {
+        std::ofstream ofs(prefsPath, std::ios::binary | std::ios::trunc);
+        ofs << "{\"browser\":{\"window_placement\":{\"bottom\":860,\"maximized\":false,\"right\":1360},\"other\":false},\"window_placement_popup\":{\"maximized\" : false}}";
+    }
+    CHECK(prepareBrowserProfileMaximized(edgeProfile));
+    {
+        std::ifstream ifs(prefsPath, std::ios::binary);
+        std::string updatedPrefs((std::istreambuf_iterator<char>(ifs)), std::istreambuf_iterator<char>());
+        CHECK(updatedPrefs.find("\"maximized\":true") != std::string::npos);
+        CHECK(updatedPrefs.find("\"maximized\" : true") != std::string::npos);
+        CHECK(updatedPrefs.find("\"other\":false") != std::string::npos);
+        CHECK(updatedPrefs.find("\"maximized\":false") == std::string::npos);
+        CHECK(updatedPrefs.find("\"maximized\" : false") == std::string::npos);
+    }
+    CHECK(!prepareBrowserProfileMaximized(edgeProfile));
+
     std::filesystem::remove_all(tmpBase, ec);
 }
 

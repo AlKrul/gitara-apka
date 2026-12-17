@@ -80,23 +80,28 @@ function buildScaleRoleSets(rootPc = 4, scaleId = 'natural_minor') {
   const scalePcs = new Set(intervals.map(iv => (root + iv) % 12));
   const thirdPc = intervals.includes(3) ? (root + 3) % 12 : (intervals.includes(4) ? (root + 4) % 12 : -1);
   const fifthPc = intervals.includes(7) ? (root + 7) % 12 : (intervals.includes(6) ? (root + 6) % 12 : -1);
+  const thirdPcs = new Set(thirdPc >= 0 ? [thirdPc] : []);
+  const fifthPcs = new Set(fifthPc >= 0 ? [fifthPc] : []);
   const triadPcs = new Set([root]);
   if (thirdPc >= 0) triadPcs.add(thirdPc);
   if (fifthPc >= 0) triadPcs.add(fifthPc);
-  return { rootPc: root, scalePcs, triadPcs };
+  return { rootPc: root, scalePcs, thirdPcs, fifthPcs, triadPcs };
 }
 
 function resolveFretboardRoleStyle(pc, roles) {
   if (pc === roles.rootPc) {
-    return { fill: '#f39237', glow: 'rgba(243, 146, 55, 0.35)', stroke: '#fff5eb', text: '#fff5eb' };
+    return { fillTop: '#f59e0b', fillBottom: '#c2410c', fill: '#f39237', glow: 'rgba(243, 146, 55, 0.35)', stroke: '#fff7ed', text: '#ffffff' };
   }
-  if (roles.triadPcs.has(pc)) {
-    return { fill: '#22c55e', glow: 'rgba(34, 197, 94, 0.32)', stroke: '#bbf7d0', text: '#ecfdf5' };
+  if (roles.thirdPcs && roles.thirdPcs.has(pc)) {
+    return { fillTop: '#4ade80', fillBottom: '#15803d', fill: '#22c55e', glow: 'rgba(34, 197, 94, 0.32)', stroke: '#dcfce7', text: '#ffffff' };
+  }
+  if (roles.fifthPcs && roles.fifthPcs.has(pc)) {
+    return { fillTop: '#38bdf8', fillBottom: '#0284c7', fill: '#0ea5e9', glow: 'rgba(56, 189, 248, 0.32)', stroke: '#e0f2fe', text: '#ffffff' };
   }
   if (roles.scalePcs.has(pc)) {
-    return { fill: '#eab308', glow: 'rgba(234, 179, 8, 0.30)', stroke: '#fef08a', text: '#fefce8' };
+    return { fillTop: '#facc15', fillBottom: '#ca8a04', fill: '#eab308', glow: 'rgba(234, 179, 8, 0.30)', stroke: '#fef08a', text: '#171206' };
   }
-  return { fill: '#a855f7', glow: 'rgba(168, 85, 247, 0.32)', stroke: '#e9d5ff', text: '#faf5ff' };
+  return { fillTop: '#c084fc', fillBottom: '#7e22ce', fill: '#a855f7', glow: 'rgba(168, 85, 247, 0.32)', stroke: '#f3e8ff', text: '#ffffff' };
 }
 
 function buildBuiltinLessons() {
@@ -161,6 +166,63 @@ function buildBuiltinLessons() {
         { timeBeats: 5.5, durationBeats: 0.5, measureIdx: 1, notes: [{ string: 2, fret: 7, slurToNext: 'P' }], anchorFret: 5 },
         { timeBeats: 6.0, durationBeats: 0.5, measureIdx: 1, notes: [{ string: 2, fret: 5, techFromPrev: 'P' }], anchorFret: 5 },
         { timeBeats: 6.5, durationBeats: 1.5, measureIdx: 1, notes: [{ string: 1, fret: 7, vibrato: true }, { string: 2, fret: 7 }], anchorFret: 5 }
+      ]
+    },
+    {
+      id: 'lesson_sweep_neoclassical',
+      title: 'Gotowa melodia: Neoklasyczny Sweep (Am → F → Dm → E)',
+      bpm: 96,
+      keyRootPc: 9,
+      keyScaleId: 'harmonic_minor',
+      openMidis: DEFAULT_OPEN_MIDIS.slice(),
+      events: [
+        { timeBeats: 0.0, durationBeats: 0.33, measureIdx: 0, chordLabel: 'Am', notes: [{ string: 2, fret: 14 }], anchorFret: 12 },
+        { timeBeats: 0.33, durationBeats: 0.33, measureIdx: 0, notes: [{ string: 3, fret: 14 }], anchorFret: 12 },
+        { timeBeats: 0.66, durationBeats: 0.34, measureIdx: 0, notes: [{ string: 4, fret: 13 }], anchorFret: 12 },
+        { timeBeats: 1.0, durationBeats: 0.33, measureIdx: 0, notes: [{ string: 5, fret: 12, slurToNext: 'H' }], anchorFret: 12 },
+        { timeBeats: 1.33, durationBeats: 0.33, measureIdx: 0, notes: [{ string: 5, fret: 17, techFromPrev: 'H', slurToNext: 'P' }], anchorFret: 12 },
+        { timeBeats: 1.66, durationBeats: 0.34, measureIdx: 0, notes: [{ string: 5, fret: 12, techFromPrev: 'P' }], anchorFret: 12 },
+        { timeBeats: 2.0, durationBeats: 0.5, measureIdx: 0, notes: [{ string: 4, fret: 13 }], anchorFret: 12 },
+        { timeBeats: 2.5, durationBeats: 0.5, measureIdx: 0, notes: [{ string: 3, fret: 14 }], anchorFret: 12 },
+        { timeBeats: 3.0, durationBeats: 0.33, measureIdx: 1, chordLabel: 'F', notes: [{ string: 2, fret: 10 }], anchorFret: 8 },
+        { timeBeats: 3.33, durationBeats: 0.33, measureIdx: 1, notes: [{ string: 3, fret: 10 }], anchorFret: 8 },
+        { timeBeats: 3.66, durationBeats: 0.34, measureIdx: 1, notes: [{ string: 4, fret: 10 }], anchorFret: 8 },
+        { timeBeats: 4.0, durationBeats: 0.33, measureIdx: 1, notes: [{ string: 5, fret: 8, slurToNext: 'H' }], anchorFret: 8 },
+        { timeBeats: 4.33, durationBeats: 0.33, measureIdx: 1, notes: [{ string: 5, fret: 13, techFromPrev: 'H', slurToNext: 'P' }], anchorFret: 8 },
+        { timeBeats: 4.66, durationBeats: 0.34, measureIdx: 1, notes: [{ string: 5, fret: 8, techFromPrev: 'P' }], anchorFret: 8 },
+        { timeBeats: 5.0, durationBeats: 0.5, measureIdx: 1, notes: [{ string: 4, fret: 10 }], anchorFret: 8 },
+        { timeBeats: 5.5, durationBeats: 0.5, measureIdx: 1, notes: [{ string: 3, fret: 10 }], anchorFret: 8 },
+        { timeBeats: 6.0, durationBeats: 0.33, measureIdx: 2, chordLabel: 'E', notes: [{ string: 2, fret: 9 }], anchorFret: 7 },
+        { timeBeats: 6.33, durationBeats: 0.33, measureIdx: 2, notes: [{ string: 3, fret: 9 }], anchorFret: 7 },
+        { timeBeats: 6.66, durationBeats: 0.34, measureIdx: 2, notes: [{ string: 4, fret: 9 }], anchorFret: 7 },
+        { timeBeats: 7.0, durationBeats: 0.5, measureIdx: 2, notes: [{ string: 5, fret: 7, slurToNext: 'H' }], anchorFret: 7 },
+        { timeBeats: 7.5, durationBeats: 1.5, measureIdx: 2, notes: [{ string: 5, fret: 12, techFromPrev: 'H', vibrato: true }], anchorFret: 7 }
+      ]
+    },
+    {
+      id: 'lesson_arp_ballad',
+      title: 'Gotowa melodia: Ballada Arpeggio (Em – C – G – D)',
+      bpm: 78,
+      keyRootPc: 4,
+      keyScaleId: 'natural_minor',
+      openMidis: DEFAULT_OPEN_MIDIS.slice(),
+      events: [
+        { timeBeats: 0.0, durationBeats: 0.5, measureIdx: 0, chordLabel: 'Em', notes: [{ string: 0, fret: 0 }], anchorFret: 2 },
+        { timeBeats: 0.5, durationBeats: 0.5, measureIdx: 0, notes: [{ string: 1, fret: 2 }], anchorFret: 2 },
+        { timeBeats: 1.0, durationBeats: 0.5, measureIdx: 0, notes: [{ string: 2, fret: 2 }], anchorFret: 2 },
+        { timeBeats: 1.5, durationBeats: 0.5, measureIdx: 0, notes: [{ string: 3, fret: 0 }], anchorFret: 2 },
+        { timeBeats: 2.0, durationBeats: 0.5, measureIdx: 0, notes: [{ string: 4, fret: 0 }], anchorFret: 2 },
+        { timeBeats: 2.5, durationBeats: 1.5, measureIdx: 0, notes: [{ string: 5, fret: 3, vibrato: true }], anchorFret: 2 },
+        { timeBeats: 4.0, durationBeats: 0.5, measureIdx: 1, chordLabel: 'C', notes: [{ string: 1, fret: 3 }], anchorFret: 2 },
+        { timeBeats: 4.5, durationBeats: 0.5, measureIdx: 1, notes: [{ string: 2, fret: 2 }], anchorFret: 2 },
+        { timeBeats: 5.0, durationBeats: 0.5, measureIdx: 1, notes: [{ string: 3, fret: 0 }], anchorFret: 2 },
+        { timeBeats: 5.5, durationBeats: 0.5, measureIdx: 1, notes: [{ string: 4, fret: 1 }], anchorFret: 2 },
+        { timeBeats: 6.0, durationBeats: 2.0, measureIdx: 1, notes: [{ string: 5, fret: 0, vibrato: true }], anchorFret: 2 },
+        { timeBeats: 8.0, durationBeats: 0.5, measureIdx: 2, chordLabel: 'D', notes: [{ string: 2, fret: 0 }], anchorFret: 2 },
+        { timeBeats: 8.5, durationBeats: 0.5, measureIdx: 2, notes: [{ string: 3, fret: 2 }], anchorFret: 2 },
+        { timeBeats: 9.0, durationBeats: 0.5, measureIdx: 2, notes: [{ string: 4, fret: 3 }], anchorFret: 2 },
+        { timeBeats: 9.5, durationBeats: 0.5, measureIdx: 2, notes: [{ string: 5, fret: 2 }], anchorFret: 2 },
+        { timeBeats: 10.0, durationBeats: 2.0, measureIdx: 2, notes: [{ string: 5, fret: 3, vibrato: true }], anchorFret: 2 }
       ]
     }
   ];
@@ -308,7 +370,7 @@ function buildEventsFromComposerSnapshot(snap) {
 
   if (events.length === 0) return null;
   return {
-    id: 'composer_prog',
+    id: snap.id || 'composer_prog',
     title: snap.title ? `Kompozytor: ${snap.title}` : 'Kompozytor: progresja akordów',
     bpm: Math.max(45, Math.min(200, Number(snap.bpm) || 92)),
     keyRootPc: Number.isInteger(snap.keyRootPc) ? snap.keyRootPc : 4,
@@ -317,6 +379,65 @@ function buildEventsFromComposerSnapshot(snap) {
     isBass: openMidis.length === 4,
     events,
     totalBeats: cursorBeat
+  };
+}
+
+function buildEventsFromRawSteps(rawSteps, opts = {}) {
+  const list = Array.isArray(rawSteps) ? rawSteps : [];
+  if (list.length === 0) return null;
+  const openMidis = Array.isArray(opts.openMidis) && opts.openMidis.length >= 4
+    ? opts.openMidis.slice()
+    : DEFAULT_OPEN_MIDIS.slice();
+  const nStr = openMidis.length;
+  const events = [];
+  let cursorBeat = 0;
+
+  for (let idx = 0; idx < list.length; idx++) {
+    const st = list[idx];
+    if (!st) continue;
+    const isSweep = Boolean(opts.isSweep);
+    const durCode = st.duration !== undefined ? st.duration : (st.dur !== undefined ? st.dur : (isSweep ? 2 : 1));
+    let durBeats = durationCodeToBeats(durCode, Boolean(st.dotted), st.tuplet ? { enter: st.tuplet, times: st.tuplet === 6 ? 4 : 2 } : null);
+    if (isSweep && !st.tuplet && list.length % 6 === 0) {
+      durBeats = 0.25;
+    }
+    const isRest = Boolean(st.rest) || !(Number(st.f) >= 0) || !(Number(st.s) >= 0);
+    if (!isRest) {
+      const s = Math.max(0, Math.min(nStr - 1, Math.round(Number(st.s))));
+      const f = Math.max(0, Math.min(24, Math.round(Number(st.f))));
+      const tech = String(st.tech || '-');
+      const techFromPrev = (tech === 'H' || tech === 'P' || tech === '/' || tech === '\\') ? tech : '';
+      const barIdx = Number.isInteger(st.segIdx) ? st.segIdx : Math.floor(cursorBeat / 4);
+      events.push({
+        timeBeats: cursorBeat,
+        durationBeats: durBeats,
+        measureIdx: barIdx,
+        chordLabel: st.chordSymbol || st.symbol || '',
+        notes: [{
+          string: s,
+          fret: f,
+          vibrato: tech === '~',
+          bend: tech === 'B' ? 1 : 0,
+          techFromPrev,
+          slurToNext: '',
+          slideOut: ''
+        }],
+        anchorFret: Math.max(1, f)
+      });
+    }
+    cursorBeat += durBeats;
+  }
+  if (events.length === 0) return null;
+  return {
+    id: opts.id || 'custom_steps',
+    title: opts.title || 'Sekwencja',
+    bpm: Math.max(40, Math.min(240, Number(opts.bpm) || 110)),
+    keyRootPc: Number.isInteger(opts.keyRootPc) ? opts.keyRootPc : 4,
+    keyScaleId: opts.keyScaleId || 'natural_minor',
+    openMidis,
+    isBass: nStr === 4,
+    events,
+    totalBeats: Math.max(cursorBeat, events[events.length - 1].timeBeats + events[events.length - 1].durationBeats)
   };
 }
 
@@ -349,6 +470,7 @@ export function mount(stageEl, hostApi = null, mountOpts = {}) {
     sourceId: defaultSource,
     studioTrackIdx: 0,
     studioTracks: [],
+    loadedStudioSong: null,
     modelId: 'superstrat',
     vizStyle: 'pro',
     manualModelChosen: false,
@@ -379,14 +501,11 @@ export function mount(stageEl, hostApi = null, mountOpts = {}) {
   stageEl.innerHTML = `
     <div id="labVizRoot" style="display:flex;flex-direction:column;height:calc(100vh - 86px);min-height:460px;max-height:calc(100vh - 72px);background:var(--bg-main, #110e0c);border:1px solid var(--border, #332b24);border-radius:12px;overflow:hidden;color:var(--text, #f5f2eb);user-select:none;">
       <div style="display:flex;flex-wrap:wrap;align-items:center;gap:7px;padding:9px 13px;background:var(--bg-panel, #181411);border-bottom:1px solid var(--border, #332b24);flex:0 0 auto;">
-        <span style="font-size:11px;font-weight:800;letter-spacing:.05em;text-transform:uppercase;color:var(--accent, #f39237);background:rgba(243,146,55,0.12);border:1px solid rgba(243,146,55,0.38);border-radius:999px;padding:3px 9px;flex:0 0 auto;">Wizualizer 3D · Lab</span>
-        <select id="labVizSourceSelect" style="width:auto;flex:0 0 auto;background:var(--bg-card, #211c18);color:var(--text, #f5f2eb);border:1px solid var(--border, #332b24);border-radius:7px;padding:5px 9px;font-size:12px;font-weight:600;max-width:250px;">
-          <option value="studio_song">Studio TAB: bieżący utwór</option>
-          <option value="composer_prog">Kompozytor: bieżąca progresja</option>
-          ${lessons.map(l => `<option value="${l.id}">${l.title}</option>`).join('')}
+        <span style="font-size:11px;font-weight:800;letter-spacing:.05em;text-transform:uppercase;color:var(--accent, #f39237);background:rgba(243,146,55,0.12);border:1px solid rgba(243,146,55,0.38);border-radius:999px;padding:3px 9px;flex:0 0 auto;">Wizualizer 3D</span>
+        <select id="labVizSourceSelect" style="width:auto;flex:0 0 auto;background:var(--bg-card, #211c18);color:var(--text, #f5f2eb);border:1px solid var(--border, #332b24);border-radius:7px;padding:5px 9px;font-size:12px;font-weight:600;max-width:290px;">
         </select>
         <select id="labVizTrackSelect" style="display:none;width:auto;flex:0 0 auto;background:var(--bg-card, #211c18);color:var(--text, #f5f2eb);border:1px solid var(--border, #332b24);border-radius:7px;padding:5px 8px;font-size:12px;max-width:165px;"></select>
-        <button id="labVizRefreshBtn" type="button" title="Pobierz aktualny utwór ze Studio TAB / Kompozytora" style="background:var(--bg-card, #211c18);color:var(--text, #f5f2eb);border:1px solid var(--border, #332b24);border-radius:7px;padding:5px 9px;font-size:11.5px;font-weight:700;cursor:pointer;flex:0 0 auto;">↻ Odśwież</button>
+        <button id="labVizRefreshBtn" type="button" title="Odśwież źródła z bibliotek, Studio TAB, Kompozytora i Sweep Picking" style="background:var(--bg-card, #211c18);color:var(--text, #f5f2eb);border:1px solid var(--border, #332b24);border-radius:7px;padding:5px 9px;font-size:11.5px;font-weight:700;cursor:pointer;flex:0 0 auto;">↻ Odśwież</button>
         <select id="labVizModelSelect" title="Model gitary 3D" style="width:auto;flex:0 0 auto;background:var(--bg-card, #211c18);color:var(--accent, #f39237);border:1px solid rgba(243,146,55,0.36);border-radius:7px;padding:5px 8px;font-size:12px;font-weight:700;">
           ${Object.values(GUITAR_MODELS).map(m => `<option value="${m.id}">${m.label}</option>`).join('')}
         </select>
@@ -477,7 +596,62 @@ export function mount(stageEl, hostApi = null, mountOpts = {}) {
   const ctx = canvas.getContext('2d');
   const webgl = createGuitarWebGLRenderer(glCanvas);
 
-  sourceSelect.value = state.sourceId;
+  function escOpt(str) {
+    return String(str || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  }
+
+  function rebuildSourceOptions(selectedVal = state.sourceId) {
+    const studioDemos = hostApi && typeof hostApi.getStudioDemoSongs === 'function'
+      ? (hostApi.getStudioDemoSongs() || [])
+      : [];
+    const studioLib = hostApi && typeof hostApi.getLibraryItems === 'function'
+      ? (hostApi.getLibraryItems('studio') || [])
+      : [];
+    const progLib = hostApi && typeof hostApi.getLibraryItems === 'function'
+      ? (hostApi.getLibraryItems('progressions') || [])
+      : [];
+    const sweepLib = hostApi && typeof hostApi.getLibraryItems === 'function'
+      ? (hostApi.getLibraryItems('sweeps') || [])
+      : [];
+    const tabLib = hostApi && typeof hostApi.getLibraryItems === 'function'
+      ? (hostApi.getLibraryItems('tabs') || [])
+      : [];
+
+    const groups = [];
+    groups.push(`<optgroup label="Bieżące (otwarte teraz)">
+      <option value="studio_song">Studio TAB: bieżący utwór</option>
+      <option value="composer_prog">Kompozytor: bieżąca progresja</option>
+      <option value="sweep_current">Sweep Picking: bieżący układ</option>
+      <option value="exercise_current">Własne ćwiczenie: bieżąca tabulatura</option>
+    </optgroup>`);
+
+    const demoOpts = [
+      ...studioDemos.map(d => `<option value="demo:${escOpt(d.demoKey)}">Demo TAB: ${escOpt(d.name)}</option>`),
+      ...lessons.map(l => `<option value="${escOpt(l.id)}">${escOpt(l.title)}</option>`)
+    ];
+    groups.push(`<optgroup label="Gotowe melodie i Demo (${demoOpts.length})">${demoOpts.join('')}</optgroup>`);
+
+    if (studioLib.length > 0) {
+      groups.push(`<optgroup label="Biblioteka Studio TAB (${studioLib.length})">${studioLib.map(it => `<option value="studio_lib:${escOpt(it.id)}">${escOpt(it.song?.title || it.name || it.id)}</option>`).join('')}</optgroup>`);
+    }
+    if (progLib.length > 0) {
+      groups.push(`<optgroup label="Biblioteka Kompozytora (${progLib.length})">${progLib.map(it => `<option value="prog_lib:${escOpt(it.id)}">${escOpt(it.title || it.name || it.id)}</option>`).join('')}</optgroup>`);
+    }
+    if (sweepLib.length > 0) {
+      groups.push(`<optgroup label="Biblioteka Sweep Picking (${sweepLib.length})">${sweepLib.map(it => `<option value="sweep_lib:${escOpt(it.id)}">${escOpt(it.name || it.title || it.id)}</option>`).join('')}</optgroup>`);
+    }
+    if (tabLib.length > 0) {
+      groups.push(`<optgroup label="Biblioteka Własnych ćwiczeń (${tabLib.length})">${tabLib.map(it => `<option value="tab_lib:${escOpt(it.id)}">${escOpt(it.title || it.name || it.id)}</option>`).join('')}</optgroup>`);
+    }
+
+    sourceSelect.innerHTML = groups.join('');
+    const targetVal = selectedVal || state.sourceId || 'studio_song';
+    const hasOpt = Array.from(sourceSelect.options).some(o => o.value === targetVal);
+    sourceSelect.value = hasOpt ? targetVal : 'lesson_pulloff';
+    state.sourceId = sourceSelect.value;
+  }
+
+  rebuildSourceOptions(state.sourceId);
 
   function updateToolbarLabels() {
     const seq = state.sequence;
@@ -512,7 +686,7 @@ export function mount(stageEl, hostApi = null, mountOpts = {}) {
     if (legendStrip) {
       legendStrip.innerHTML = state.vizStyle === 'pro'
         ? '<span><b style="color:#f5c56b;">●</b> Aktywny próg</span><span><b style="color:#eab308;">◌</b> Przyszły (przerywany)</span><span><b style="color:#fffbeb;">—</b> Drgająca struna</span>'
-        : '<span><b style="color:#f39237;">●</b> Tonika</span><span><b style="color:#22c55e;">●</b> Tercja/Kwinta</span><span><b style="color:#eab308;">●</b> Skala</span><span><b style="color:#a855f7;">●</b> Spoza</span><span><b style="color:#7dd3fc;">◌</b> Za chwilę (przerywana)</span>';
+        : '<span><b style="color:#f39237;">●</b> Pryma</span><span><b style="color:#22c55e;">●</b> Tercja</span><span><b style="color:#38bdf8;">●</b> Kwinta</span><span><b style="color:#eab308;">●</b> Skala</span><span><b style="color:#38bdf8;">◌</b> Następny (#2)</span>';
     }
     if (upcomingBtn) {
       upcomingBtn.style.background = state.showUpcoming ? 'rgba(56,189,248,0.18)' : 'var(--bg-card, #211c18)';
@@ -592,41 +766,67 @@ export function mount(stageEl, hostApi = null, mountOpts = {}) {
     updateToolbarLabels();
   }
 
+  function loadStudioSongObject(song, preferredTrackIdx = 0, labelPrefix = 'Studio TAB') {
+    if (!song || !Array.isArray(song.tracks)) return false;
+    const playable = song.tracks
+      .map((t, idx) => ({ t, idx }))
+      .filter(x => x.t && x.t.instrumentType !== 'drums' && !x.t.isPercussion && x.t.instrumentType !== 'keys');
+    state.loadedStudioSong = song;
+    state.studioTracks = playable;
+    if (playable.length === 0) return false;
+    trackSelect.innerHTML = playable
+      .map(x => `<option value="${x.idx}">${x.t.name || `Ścieżka ${x.idx + 1}`}</option>`)
+      .join('');
+    const preferred = playable.some(x => x.idx === preferredTrackIdx) ? preferredTrackIdx : playable[0].idx;
+    state.studioTrackIdx = preferred;
+    trackSelect.value = String(preferred);
+    trackSelect.style.display = '';
+    const parsed = buildEventsFromStudioTrack(song, preferred);
+    if (!parsed) return false;
+    applySequence(parsed);
+    readoutText.textContent = `Wczytano ${parsed.events.length} zdarzeń (${labelPrefix})`;
+    return true;
+  }
+
   async function loadSource(srcId) {
-    state.sourceId = srcId;
-    sourceSelect.value = srcId;
+    rebuildSourceOptions(srcId);
+    srcId = state.sourceId;
     state.isPlaying = false;
     trackSelect.style.display = 'none';
+    state.loadedStudioSong = null;
 
     if (srcId === 'studio_song') {
       const snap = hostApi && typeof hostApi.getStudioSongSnapshot === 'function'
         ? hostApi.getStudioSongSnapshot()
         : null;
-      const song = snap?.song;
-      if (song && Array.isArray(song.tracks)) {
-        const playable = song.tracks
-          .map((t, idx) => ({ t, idx }))
-          .filter(x => x.t && x.t.instrumentType !== 'drums' && !x.t.isPercussion && x.t.instrumentType !== 'keys');
-        state.studioTracks = playable;
-        if (playable.length > 0) {
-          trackSelect.innerHTML = playable
-            .map(x => `<option value="${x.idx}">${x.t.name || `Ścieżka ${x.idx + 1}`}</option>`)
-            .join('');
-          const preferred = playable.some(x => x.idx === snap.activeTrackIdx) ? snap.activeTrackIdx : playable[0].idx;
-          state.studioTrackIdx = preferred;
-          trackSelect.value = String(preferred);
-          trackSelect.style.display = '';
-          const parsed = buildEventsFromStudioTrack(song, preferred);
-          if (parsed) {
-            applySequence(parsed);
-            readoutText.textContent = `Wczytano ${parsed.events.length} zdarzeń ze Studio TAB`;
-            return;
-          }
-        }
+      if (snap?.song && loadStudioSongObject(snap.song, snap.activeTrackIdx || 0, 'Studio TAB')) {
+        return;
       }
       readoutText.textContent = 'Brak nut gitarowych/basowych w Studio TAB — podgląd Lekcji 1';
       applySequence(lessons[0]);
       return;
+    }
+
+    if (srcId.startsWith('demo:')) {
+      const demoKey = srcId.slice(5);
+      const demos = hostApi && typeof hostApi.getStudioDemoSongs === 'function'
+        ? (hostApi.getStudioDemoSongs() || [])
+        : [];
+      const foundDemo = demos.find(d => d.demoKey === demoKey || d.id === srcId);
+      if (foundDemo?.song && loadStudioSongObject(foundDemo.song, 0, foundDemo.name || 'Demo TAB')) {
+        return;
+      }
+    }
+
+    if (srcId.startsWith('studio_lib:')) {
+      const libId = srcId.slice(11);
+      const items = hostApi && typeof hostApi.getLibraryItems === 'function'
+        ? (hostApi.getLibraryItems('studio') || [])
+        : [];
+      const found = items.find(it => it.id === libId);
+      if (found?.song && loadStudioSongObject(found.song, 0, found.name || found.song.title || 'Biblioteka TAB')) {
+        return;
+      }
     }
 
     if (srcId === 'composer_prog') {
@@ -646,6 +846,110 @@ export function mount(stageEl, hostApi = null, mountOpts = {}) {
       readoutText.textContent = 'Brak progresji w Kompozytorze — podgląd Lekcji 1';
       applySequence(lessons[0]);
       return;
+    }
+
+    if (srcId.startsWith('prog_lib:')) {
+      const progId = srcId.slice(9);
+      const items = hostApi && typeof hostApi.getLibraryItems === 'function'
+        ? (hostApi.getLibraryItems('progressions') || [])
+        : [];
+      const found = items.find(it => it.id === progId);
+      if (found && hostApi && typeof hostApi.buildComposerSnapshotFromLibraryItem === 'function') {
+        try {
+          const snap = await hostApi.buildComposerSnapshotFromLibraryItem(found);
+          const parsed = buildEventsFromComposerSnapshot(snap);
+          if (parsed) {
+            applySequence(parsed);
+            readoutText.textContent = `Wczytano z biblioteki: ${parsed.title}`;
+            return;
+          }
+        } catch (err) {
+          console.warn('Composer library visualizer load error:', err);
+        }
+      }
+    }
+
+    if (srcId === 'sweep_current') {
+      const snap = hostApi && typeof hostApi.getSweepCurrentSnapshot === 'function'
+        ? await hostApi.getSweepCurrentSnapshot()
+        : null;
+      const parsed = snap ? buildEventsFromRawSteps(snap.steps, { ...snap, id: 'sweep_current', isSweep: true }) : null;
+      if (parsed) {
+        applySequence(parsed);
+        readoutText.textContent = `Wczytano Sweep: ${parsed.events.length} nut`;
+        return;
+      }
+      readoutText.textContent = 'Brak aktywnego układu Sweep — podgląd Lekcji Sweep';
+      applySequence(lessons.find(l => l.id === 'lesson_sweep_neoclassical') || lessons[0]);
+      return;
+    }
+
+    if (srcId.startsWith('sweep_lib:')) {
+      const swId = srcId.slice(10);
+      const items = hostApi && typeof hostApi.getLibraryItems === 'function'
+        ? (hostApi.getLibraryItems('sweeps') || [])
+        : [];
+      const found = items.find(it => it.id === swId);
+      if (found && Array.isArray(found.items)) {
+        const flatSteps = [];
+        found.items.forEach((seg, segIdx) => {
+          (seg.steps || []).forEach((st, stIdx) => {
+            flatSteps.push({
+              ...st,
+              segIdx,
+              chordSymbol: stIdx === 0 ? (seg.symbol || '') : ''
+            });
+          });
+        });
+        const parsed = buildEventsFromRawSteps(flatSteps, {
+          id: srcId,
+          title: `Sweep: ${found.name || 'Zapisany układ'}`,
+          bpm: 120,
+          isSweep: true
+        });
+        if (parsed) {
+          applySequence(parsed);
+          readoutText.textContent = `Wczytano Sweep z biblioteki (${parsed.events.length} nut)`;
+          return;
+        }
+      }
+    }
+
+    if (srcId === 'exercise_current') {
+      const snap = hostApi && typeof hostApi.getExerciseCurrentSnapshot === 'function'
+        ? hostApi.getExerciseCurrentSnapshot()
+        : null;
+      const parsed = snap ? buildEventsFromRawSteps(snap.recordedEvents, { ...snap, id: 'exercise_current' }) : null;
+      if (parsed) {
+        applySequence(parsed);
+        readoutText.textContent = `Wczytano Własne ćwiczenie (${parsed.events.length} nut)`;
+        return;
+      }
+      readoutText.textContent = 'Własne ćwiczenie jest puste — podgląd Lekcji 1';
+      applySequence(lessons[0]);
+      return;
+    }
+
+    if (srcId.startsWith('tab_lib:')) {
+      const tabId = srcId.slice(8);
+      const items = hostApi && typeof hostApi.getLibraryItems === 'function'
+        ? (hostApi.getLibraryItems('tabs') || [])
+        : [];
+      const found = items.find(it => it.id === tabId);
+      if (found && Array.isArray(found.recordedEvents)) {
+        const parsed = buildEventsFromRawSteps(found.recordedEvents, {
+          id: srcId,
+          title: `Ćwiczenie: ${found.title || found.name || 'TAB'}`,
+          bpm: found.bpm || 110,
+          keyRootPc: found.rootPc,
+          openMidis: found.customStringMidis
+        });
+        if (parsed) {
+          applySequence(parsed);
+          readoutText.textContent = `Wczytano z biblioteki: ${found.title || found.name}`;
+          return;
+        }
+      }
     }
 
     const found = lessons.find(l => l.id === srcId) || lessons[0];
@@ -1148,6 +1452,7 @@ export function mount(stageEl, hostApi = null, mountOpts = {}) {
       const isStrActive = Boolean(activeNote);
       const activeFret = activeNote ? activeNote.fret : 0;
       const xPress = (isStrActive && activeFret > 0) ? fretToMm(activeFret) : 0;
+      const xNote = (isStrActive && activeFret > 0) ? fretToMm(activeFret - 0.48) : 0;
 
       const bendDelta = (activeNote && activeNote.bend > 0)
         ? Math.min(0.65, activeNote.bend * 0.32) * (s < nStr / 2 ? -1 : 1)
@@ -1160,7 +1465,9 @@ export function mount(stageEl, hostApi = null, mountOpts = {}) {
         if (xMm <= nutEndX) {
           let z = getFretboardSurfaceZ(model, xMm, yMm, nStr) + 2.15;
           if (isStrActive && xPress > 0) {
-            const distFromWire = Math.abs(xMm - xPress);
+            const distFromWire = xMm < xNote
+              ? (xNote - xMm)
+              : (xMm > xPress ? (xMm - xPress) : 0);
             if (distFromWire < 26) {
               const tDip = smoothstep(distFromWire / 26);
               const zPress = getFretboardSurfaceZ(model, xMm, yMm, nStr) + 1.34;
@@ -1183,18 +1490,23 @@ export function mount(stageEl, hostApi = null, mountOpts = {}) {
           const xMm = xStart + (xEnd - xStart) * xFrac;
           let sFloat = s;
           if (isStrActive && xPress > 0) {
-            if (xMm <= xPress) {
-              const frac = xMm / Math.max(1, xPress);
+            if (xMm < xNote) {
+              const frac = xMm / Math.max(1, xNote);
               sFloat = s + pressStrDelta * frac;
+            } else if (xMm <= xPress) {
+              sFloat = s + pressStrDelta;
             } else {
               const frac = 1 - (xMm - xPress) / Math.max(1, bridgeX - xPress);
               sFloat = s + pressStrDelta * frac;
             }
           }
           if (isSoundingSegment && !isShadow && pluckFade > 0.01) {
-            const env = Math.pow(Math.sin(Math.PI * xFrac), 0.55);
-            const standing = env * pluckFade * 0.16 * phaseSign * Math.sin(nowSec * 46 + s * 1.4);
-            sFloat += standing;
+            const vibFrac = (xMm - xPress) / Math.max(1, bridgeX - xPress);
+            if (vibFrac > 0) {
+              const env = Math.pow(Math.sin(Math.PI * vibFrac), 0.55);
+              const standing = env * pluckFade * 0.16 * phaseSign * Math.sin(nowSec * 46 + s * 1.4);
+              sFloat += standing;
+            }
           }
           const yMm = getStringYMm(model, Math.min(nutEndX, xMm), sFloat, nStr);
           const zMm = evalStringZ(xMm, yMm) - (isShadow ? 2.0 : 0);
@@ -1232,9 +1544,9 @@ export function mount(stageEl, hostApi = null, mountOpts = {}) {
         const isProStyle = (state.vizStyle === 'pro');
         const strAccent = isProStyle ? '#f5bd4b' : roleSt.fill;
 
-        // Odcinek wytłumiony za palcem (0 .. xPress — dokładnie do progu docisku!)
-        if (xPress > 2) {
-          const mutedPts = sampleStringSpan(0, xPress, 12, false, false);
+        // Odcinek wytłumiony za palcem (0 .. xNote — dokładnie do aktywnej nuty)
+        if (xNote > 2) {
+          const mutedPts = sampleStringSpan(0, xNote, 12, false, false);
           ctx.save();
           ctx.strokeStyle = 'rgba(110, 102, 94, 0.42)';
           ctx.lineWidth = Math.max(0.9, baseThick * 0.80);
@@ -1242,8 +1554,8 @@ export function mount(stageEl, hostApi = null, mountOpts = {}) {
           ctx.restore();
         }
 
-        // Odcinek brzmiący i drgający (od dokładnego drutu progu xPress .. bridgeX)
-        const soundPts = sampleStringSpan(xPress, bridgeX, 48, true, false, 1);
+        // Odcinek brzmiący i drgający przedłużony płynnie do samej nuty (xNote .. bridgeX)
+        const soundPts = sampleStringSpan(xNote, bridgeX, 48, true, false, 1);
         ctx.save();
         ctx.lineCap = 'round';
         ctx.lineJoin = 'round';
@@ -1267,8 +1579,8 @@ export function mount(stageEl, hostApi = null, mountOpts = {}) {
         }
 
         if (pluckFade > 0.04) {
-          const vibGhostA = sampleStringSpan(xPress, bridgeX, 48, true, false, 1.35);
-          const vibGhostB = sampleStringSpan(xPress, bridgeX, 48, true, false, -1.35);
+          const vibGhostA = sampleStringSpan(xNote, bridgeX, 48, true, false, 1.35);
+          const vibGhostB = sampleStringSpan(xNote, bridgeX, 48, true, false, -1.35);
           ctx.globalAlpha = (isProStyle ? 0.32 : 0.34) * pluckFade;
           ctx.strokeStyle = isProStyle ? '#fde68a' : strAccent;
           ctx.lineWidth = Math.max(1.0, baseThick * 0.85);
@@ -1404,6 +1716,80 @@ export function mount(stageEl, hostApi = null, mountOpts = {}) {
     };
     const nextApproach = computeUpcomingApproach();
 
+    if (!isProStyle) {
+      const projectNotePt = (nn) => {
+        const isOpen = (nn.fret === 0);
+        const xMm = isOpen ? -3.8 : fretToMm(nn.fret - 0.48);
+        const yMm = getStringYMm(model, Math.max(0, xMm), nn.string, nStr);
+        const zMm = isOpen
+          ? getFretboardSurfaceZ(model, 0, yMm, nStr) + 2.4
+          : getFretboardSurfaceZ(model, xMm, yMm, nStr) + 2.55;
+        return projectWorldPoint(camState, xMm, yMm, zMm);
+      };
+      if (state.showUpcoming && nextEv1 && Array.isArray(nextEv1.notes) && nextEv1.notes.length > 0) {
+        const next1Pts = nextEv1.notes.slice().sort((a, b) => a.string - b.string).map(projectNotePt).filter(p => !p.behind);
+        if (next1Pts.length >= 2) {
+          ctx.save();
+          ctx.setLineDash([4, 4]);
+          ctx.strokeStyle = 'rgba(56, 189, 248, 0.54)';
+          ctx.lineWidth = 2.0;
+          ctx.lineCap = 'round';
+          ctx.lineJoin = 'round';
+          ctx.beginPath();
+          next1Pts.forEach((p, idx) => (idx === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y)));
+          ctx.stroke();
+          ctx.restore();
+        }
+        if (activeEv && Array.isArray(activeEv.notes) && activeEv.notes.length > 0 && next1Pts.length > 0) {
+          const actLast = activeEv.notes[activeEv.notes.length - 1];
+          const pA = projectNotePt(actLast);
+          const pB = next1Pts[0];
+          if (!pA.behind && !pB.behind) {
+            ctx.save();
+            ctx.setLineDash([4, 4]);
+            ctx.strokeStyle = 'rgba(56, 189, 248, 0.42)';
+            ctx.lineWidth = 1.8;
+            ctx.lineCap = 'round';
+            ctx.beginPath();
+            ctx.moveTo(pA.x, pA.y);
+            ctx.lineTo(pB.x, pB.y);
+            ctx.stroke();
+            ctx.restore();
+          }
+        }
+        if (nextEv2 && Array.isArray(nextEv2.notes) && nextEv2.notes.length > 0 && next1Pts.length > 0) {
+          const pN1 = next1Pts[next1Pts.length - 1];
+          const pN2 = projectNotePt(nextEv2.notes[0]);
+          if (!pN2.behind) {
+            ctx.save();
+            ctx.setLineDash([4, 4]);
+            ctx.strokeStyle = 'rgba(56, 189, 248, 0.24)';
+            ctx.lineWidth = 1.4;
+            ctx.beginPath();
+            ctx.moveTo(pN1.x, pN1.y);
+            ctx.lineTo(pN2.x, pN2.y);
+            ctx.stroke();
+            ctx.restore();
+          }
+        }
+      }
+      if (activeEv && Array.isArray(activeEv.notes) && activeEv.notes.length >= 2) {
+        const actPts = activeEv.notes.slice().sort((a, b) => a.string - b.string).map(projectNotePt).filter(p => !p.behind);
+        if (actPts.length >= 2) {
+          ctx.save();
+          ctx.setLineDash([6, 4]);
+          ctx.strokeStyle = 'rgba(243, 146, 55, 0.68)';
+          ctx.lineWidth = 2.4;
+          ctx.lineCap = 'round';
+          ctx.lineJoin = 'round';
+          ctx.beginPath();
+          actPts.forEach((p, idx) => (idx === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y)));
+          ctx.stroke();
+          ctx.restore();
+        }
+      }
+    }
+
     if (state.showUpcoming) {
       if (nextEv2 && Array.isArray(nextEv2.notes)) {
         nextEv2.notes.forEach((nn) => {
@@ -1427,36 +1813,36 @@ export function mount(stageEl, hostApi = null, mountOpts = {}) {
           if (isProStyle) {
             const discRMm = Math.min(strGapMm * 0.39, 3.8);
             drawFretboardDisc3D(xMm, yMm, isOpen ? 2.1 : 1.55, discRMm, {
-              fillStyle: 'rgba(18, 11, 7, 0.32)',
-              strokeStyle: 'rgba(245, 198, 114, 0.28)',
-              lineWidth: 1.15,
+              fillStyle: 'rgba(18, 11, 7, 0.64)',
+              strokeStyle: 'rgba(245, 198, 114, 0.48)',
+              lineWidth: 1.3,
               lineDash: [4, 3]
             });
             const fontPx = Math.max(7.5, Math.round(discRMm * pt.pxPerMm * 0.92));
             ctx.save();
-            ctx.fillStyle = 'rgba(255, 246, 224, 0.38)';
+            ctx.fillStyle = 'rgba(255, 246, 224, 0.62)';
             ctx.font = `700 ${fontPx}px Inter, system-ui, sans-serif`;
             ctx.textAlign = 'center';
             ctx.textBaseline = 'middle';
             ctx.fillText(labelTxt, pt.x, pt.y + 0.4);
             ctx.restore();
           } else {
-            const badgeR = Math.min(strGapMm * 0.36 * pt.pxPerMm, Math.max(8.0, 3.8 * pt.pxPerMm));
-            const r2 = badgeR * 0.76;
+            const badgeR = Math.min(strGapMm * 0.40 * pt.pxPerMm, Math.max(8.5, 4.1 * pt.pxPerMm));
+            const r2 = badgeR * 0.80;
             ctx.save();
             ctx.shadowBlur = 0;
             ctx.beginPath();
             ctx.arc(pt.x, pt.y, r2, 0, Math.PI * 2);
-            ctx.fillStyle = 'rgba(12, 18, 26, 0.34)';
+            ctx.fillStyle = 'rgba(12, 20, 30, 0.84)';
             ctx.fill();
             ctx.setLineDash([4, 3]);
-            ctx.lineWidth = 1.15;
-            ctx.strokeStyle = 'rgba(125, 211, 252, 0.26)';
+            ctx.lineWidth = 1.6;
+            ctx.strokeStyle = 'rgba(56, 189, 248, 0.56)';
             ctx.stroke();
             ctx.setLineDash([]);
 
-            ctx.fillStyle = 'rgba(186, 230, 253, 0.42)';
-            ctx.font = `700 ${Math.max(7.5, Math.round(r2 * 0.88))}px Inter, system-ui, sans-serif`;
+            ctx.fillStyle = '#bae6fd';
+            ctx.font = `800 ${Math.max(8, Math.round(r2 * 0.90))}px Inter, system-ui, sans-serif`;
             ctx.textAlign = 'center';
             ctx.textBaseline = 'middle';
             ctx.fillText(labelTxt, pt.x, pt.y + 0.5);
@@ -1487,53 +1873,53 @@ export function mount(stageEl, hostApi = null, mountOpts = {}) {
           if (isProStyle) {
             const discRMm = Math.min(strGapMm * 0.42, 4.1);
             drawFretboardDisc3D(xMm, yMm, isOpen ? 2.15 : 1.65, discRMm, {
-              fillStyle: 'rgba(16, 11, 8, 0.45)',
-              strokeStyle: 'rgba(245, 198, 114, 0.46)',
-              lineWidth: 1.35,
+              fillStyle: 'rgba(16, 11, 8, 0.78)',
+              strokeStyle: 'rgba(245, 198, 114, 0.76)',
+              lineWidth: 1.55,
               lineDash: [4, 3]
             });
             if (nextApproach > 0.04) {
               drawFretboardDisc3D(xMm, yMm, isOpen ? 2.20 : 1.70, discRMm + 0.55, {
-                strokeStyle: 'rgba(245, 198, 114, 0.56)',
-                lineWidth: 1.25,
+                strokeStyle: 'rgba(245, 198, 114, 0.78)',
+                lineWidth: 1.45,
                 lineDash: [3, 3],
                 arcFrac: nextApproach
               });
             }
             const fontPx = Math.max(8, Math.round(discRMm * pt.pxPerMm * 0.94));
             ctx.save();
-            ctx.fillStyle = 'rgba(255, 246, 224, 0.56)';
+            ctx.fillStyle = 'rgba(255, 246, 224, 0.86)';
             ctx.font = `700 ${fontPx}px Inter, system-ui, sans-serif`;
             ctx.textAlign = 'center';
             ctx.textBaseline = 'middle';
             ctx.fillText(labelTxt, pt.x, pt.y + 0.4);
             ctx.restore();
           } else {
-            const badgeR = Math.min(strGapMm * 0.36 * pt.pxPerMm, Math.max(8.0, 3.8 * pt.pxPerMm));
-            const rNext = badgeR * (0.84 + nextApproach * 0.10);
+            const badgeR = Math.min(strGapMm * 0.42 * pt.pxPerMm, Math.max(9.0, 4.3 * pt.pxPerMm));
+            const rNext = badgeR * (0.90 + nextApproach * 0.06);
             ctx.save();
             ctx.shadowBlur = 0;
             ctx.beginPath();
             ctx.arc(pt.x, pt.y, rNext, 0, Math.PI * 2);
-            ctx.fillStyle = 'rgba(12, 18, 26, 0.46)';
+            ctx.fillStyle = 'rgba(12, 20, 30, 0.92)';
             ctx.fill();
             ctx.setLineDash([4, 3]);
-            ctx.lineWidth = 1.45;
-            ctx.strokeStyle = 'rgba(125, 211, 252, 0.48)';
+            ctx.lineWidth = 2.2;
+            ctx.strokeStyle = '#38bdf8';
             ctx.stroke();
             ctx.setLineDash([]);
 
             if (nextApproach > 0.02) {
               ctx.beginPath();
-              ctx.arc(pt.x, pt.y, rNext + 2.0, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * nextApproach);
-              ctx.strokeStyle = 'rgba(125, 211, 252, 0.56)';
-              ctx.lineWidth = 1.5;
+              ctx.arc(pt.x, pt.y, rNext + 2.8, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * nextApproach);
+              ctx.strokeStyle = 'rgba(125, 211, 252, 0.86)';
+              ctx.lineWidth = 1.9;
               ctx.lineCap = 'round';
               ctx.stroke();
             }
 
-            ctx.fillStyle = 'rgba(203, 232, 248, 0.66)';
-            ctx.font = `700 ${Math.max(8, Math.round(rNext * 0.90))}px Inter, system-ui, sans-serif`;
+            ctx.fillStyle = '#bae6fd';
+            ctx.font = `800 ${Math.max(8.5, Math.round(rNext * 0.94))}px Inter, system-ui, sans-serif`;
             ctx.textAlign = 'center';
             ctx.textBaseline = 'middle';
             ctx.fillText(labelTxt, pt.x, pt.y + 0.5);
@@ -1614,53 +2000,66 @@ export function mount(stageEl, hostApi = null, mountOpts = {}) {
           ctx.fillText(labelTxt, 0, 0.4);
           ctx.restore();
         } else {
+          const solidR = Math.min(strGapPx * 0.44, Math.max(10.5, 4.7 * pt.pxPerMm));
           // Krótki pierścień uderzenia (0.26 s) od ataku
           if (timeSinceHit < 0.26) {
             const rt = timeSinceHit / 0.26;
-            const rippleR = badgeR + rt * Math.max(7, badgeR * 0.80);
+            const rippleR = solidR + rt * Math.max(6, solidR * 0.65);
             ctx.save();
             ctx.beginPath();
             ctx.arc(pt.x, pt.y, rippleR, 0, Math.PI * 2);
             ctx.strokeStyle = roleSt.fill;
-            ctx.globalAlpha = (1 - rt) * 0.65;
-            ctx.lineWidth = 1.9 * (1 - rt * 0.5);
+            ctx.globalAlpha = (1 - rt) * 0.55;
+            ctx.lineWidth = 1.8 * (1 - rt * 0.5);
             ctx.stroke();
             ctx.restore();
           }
 
-          // Gdy ten sam dźwięk na tym samym progu powtarza się za chwilę — subtelny przerywany łuk odliczania
-          if (state.showUpcoming && nextCellMap.has(`${cn.string}:${cn.fret}`) && nextApproach > 0.02) {
+          // Wspólny dźwięk (#1 + #2): zewnętrzny przerywany pierścień #38bdf8 wokół pełnego dysku (jak w 2D Sweep)
+          if (state.showUpcoming && nextCellMap.has(`${cn.string}:${cn.fret}`)) {
             ctx.save();
             ctx.beginPath();
-            ctx.arc(pt.x, pt.y, badgeR + 3.0, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * nextApproach);
-            ctx.setLineDash([3, 2]);
-            ctx.strokeStyle = 'rgba(125, 211, 252, 0.72)';
-            ctx.lineWidth = 1.7;
+            ctx.arc(pt.x, pt.y, solidR + 3.4, 0, Math.PI * 2);
+            ctx.setLineDash([4, 3]);
+            ctx.strokeStyle = '#38bdf8';
+            ctx.lineWidth = 2.1;
             ctx.lineCap = 'round';
             ctx.stroke();
             ctx.setLineDash([]);
+            if (nextApproach > 0.02) {
+              ctx.beginPath();
+              ctx.arc(pt.x, pt.y, solidR + 5.6, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * nextApproach);
+              ctx.strokeStyle = 'rgba(125, 211, 252, 0.72)';
+              ctx.lineWidth = 1.4;
+              ctx.stroke();
+            }
             ctx.restore();
           }
 
-          // Wyraźny kontrastowy znacznik w trybie 1: Nuty -> czytelny podczas szybkiego grania
+          // Pełny, czytelny gradientowy dysk jak na gryfie 2D Sweep Picking
           ctx.save();
-          ctx.shadowColor = roleSt.fill;
-          ctx.shadowBlur = 9;
+          ctx.shadowColor = 'rgba(0, 0, 0, 0.58)';
+          ctx.shadowBlur = 6;
+          ctx.shadowOffsetY = 1.5;
+          const ballGrad = ctx.createLinearGradient(pt.x, pt.y - solidR, pt.x, pt.y + solidR);
+          ballGrad.addColorStop(0, roleSt.fillTop || roleSt.fill);
+          ballGrad.addColorStop(1, roleSt.fillBottom || roleSt.fill);
           ctx.beginPath();
-          ctx.arc(pt.x, pt.y, badgeR, 0, Math.PI * 2);
-          ctx.fillStyle = isOpen ? 'rgba(14, 11, 9, 0.88)' : 'rgba(12, 10, 8, 0.94)';
+          ctx.arc(pt.x, pt.y, solidR, 0, Math.PI * 2);
+          ctx.fillStyle = ballGrad;
           ctx.fill();
           ctx.shadowBlur = 0;
+          ctx.shadowOffsetY = 0;
 
-          ctx.lineWidth = isOpen ? 2.5 : 2.8;
-          ctx.strokeStyle = roleSt.fill;
+          ctx.lineWidth = isOpen ? 2.2 : 2.0;
+          ctx.strokeStyle = roleSt.stroke || '#fff7ed';
           ctx.stroke();
 
           const labelTxt = state.showFingers
             ? String(1 + Math.max(0, Math.min(3, cn.fret - (activeEv.anchorFret || 1))))
             : midiToNoteNameOnly(midi, accMode);
-          const fontPx = Math.max(9.0, Math.round(badgeR * (labelTxt.length >= 2 ? 0.94 : 1.08)));
-          ctx.fillStyle = '#ffffff';
+          const fontPx = Math.max(9.5, Math.round(solidR * (labelTxt.length >= 2 ? 0.96 : 1.10)));
+          ctx.fillStyle = roleSt.text || '#ffffff';
           ctx.font = `900 ${fontPx}px Inter, system-ui, sans-serif`;
           ctx.textAlign = 'center';
           ctx.textBaseline = 'middle';
@@ -1756,9 +2155,9 @@ export function mount(stageEl, hostApi = null, mountOpts = {}) {
     updateToolbarLabels();
   };
   const onTrackChange = () => {
-    const snap = hostApi?.getStudioSongSnapshot?.();
+    const srcSong = state.loadedStudioSong || hostApi?.getStudioSongSnapshot?.()?.song;
     const idx = parseInt(trackSelect.value, 10) || 0;
-    const parsed = snap?.song ? buildEventsFromStudioTrack(snap.song, idx) : null;
+    const parsed = srcSong ? buildEventsFromStudioTrack(srcSong, idx) : null;
     if (parsed) {
       state.studioTrackIdx = idx;
       applySequence(parsed);

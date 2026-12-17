@@ -187,7 +187,7 @@ console.log(`[OK] Visualizer 3D Test 1: Triangulacja i generowanie siatek 3D dla
   console.log('[OK] Visualizer 3D Test 6: Czyste UI, brak podświetlonego pola progu i domyślny cameraTilt=0.0');
 
   // 7. Kontrola dokładnego podświetlenia struny do progu docisku, usunięcia chaotycznych komet/migotania i zapowiedzi nut
-  assert.ok(src.includes('sampleStringSpan(xPress, bridgeX, 48'), 'Brzmiący odcinek struny powinien mieć gęste próbkowanie (48 kroków) od xPress');
+  assert.ok(src.includes('sampleStringSpan(xNote, bridgeX, 48'), 'Brzmiący odcinek struny powinien mieć gęste próbkowanie (48 kroków) od aktywnej nuty xNote');
   assert.ok(src.includes('pPress'), 'Punkt docisku na drucie progu f powinien być wyraźnie podświetlony');
   assert.equal(src.includes('phraseCellMap'), false, 'Chaotyczna warstwa phraseCellMap pod strunami powinna być usunięta');
   assert.equal(src.includes('prevFade'), false, 'Chaotyczne wygaszanie prevFade powinno być usunięte');
@@ -199,5 +199,10 @@ console.log(`[OK] Visualizer 3D Test 1: Triangulacja i generowanie siatek 3D dla
   assert.ok(src.includes('data-viz-style="pro"'), 'Brak przełącznika stylu 2: Progi (Pro)');
   assert.ok(src.includes('setLineDash([4, 3])'), 'Nadchodzące dźwięki powinny mieć przerywaną obwódkę');
   assert.ok(src.includes('drawFretboardDisc3D'), 'Styl Pro powinien rzutować 3D dyski na płaszczyznę podstrunnicy');
-  console.log('[OK] Visualizer 3D Test 7: Dokładne podświetlenie struny do progu f, 2 style widoku i przerywana zapowiedź nut');
+  assert.ok(src.includes('fillTop:') && src.includes('fillBottom:'), 'Styl 1: Nuty powinien używać gradientowych pełnych kul jak 2D Sweep');
+  assert.ok(src.includes('lesson_sweep_neoclassical') && src.includes('lesson_arp_ballad'), 'Brak gotowych melodii w źródłach Wizualizera 3D');
+  for (const prefix of ['sweep_current', 'exercise_current', 'demo:', 'studio_lib:', 'prog_lib:', 'sweep_lib:', 'tab_lib:']) {
+    assert.ok(src.includes(prefix), `Brak obsługi źródła ${prefix} w Wizualizerze 3D`);
+  }
+  console.log('[OK] Visualizer 3D Test 7: Dokładne podświetlenie struny do progu f, styl 2D Sweep i pełne biblioteki w 3D');
 }

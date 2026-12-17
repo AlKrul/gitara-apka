@@ -12,6 +12,7 @@
 #include <shellapi.h>
 
 #include <cstdio>
+#include <cwchar>
 #include <filesystem>
 #include <ios>
 #include <string>
@@ -92,6 +93,74 @@ std::filesystem::path findChromiumAppBrowser() {
     return {};
 }
 
+struct FindWindowCtx {
+    DWORD targetPid = 0;
+    bool allowTitleFallback = false;
+    HWND found = nullptr;
+};
+
+BOOL CALLBACK enumAppWindowProc(HWND hwnd, LPARAM lParam) {
+    auto* ctx = reinterpret_cast<FindWindowCtx*>(lParam);
+    if (ctx == nullptr || !::IsWindowVisible(hwnd)) {
+        return TRUE;
+    }
+    if (::GetWindow(hwnd, GW_OWNER) != nullptr) {
+        return TRUE;
+    }
+    const LONG_PTR style = ::GetWindowLongPtrW(hwnd, GWL_STYLE);
+    if ((style & WS_CAPTION) != WS_CAPTION || (style & WS_MAXIMIZEBOX) == 0) {
+        return TRUE;
+    }
+
+    DWORD pid = 0;
+    ::GetWindowThreadProcessId(hwnd, &pid);
+    if (pid != 0 && pid == ctx->targetPid) {
+        ctx->found = hwnd;
+        return FALSE;
+    }
+
+    if (ctx->allowTitleFallback) {
+        wchar_t cls[64]{};
+        ::GetClassNameW(hwnd, cls, static_cast<int>(sizeof(cls) / sizeof(cls[0])));
+        if (std::wcsncmp(cls, L"Chrome_WidgetWin_", 17) == 0) {
+            wchar_t title[128]{};
+            const int len = ::GetWindowTextW(hwnd, title, static_cast<int>(sizeof(title) / sizeof(title[0])));
+            if (len >= 13 && std::wcsncmp(title, L"Apka Gitarowa", 13) == 0) {
+                ctx->found = hwnd;
+                return FALSE;
+            }
+        }
+    }
+    return TRUE;
+}
+
+DWORD WINAPI maximizeAppWindowThreadProc(LPVOID param) {
+    const DWORD targetPid = static_cast<DWORD>(reinterpret_cast<std::uintptr_t>(param));
+    HWND targetHwnd = nullptr;
+    for (int attempt = 0; attempt < 120; ++attempt) {
+        FindWindowCtx ctx{};
+        ctx.targetPid = targetPid;
+        ctx.allowTitleFallback = (attempt >= 10);
+        ::EnumWindows(&enumAppWindowProc, reinterpret_cast<LPARAM>(&ctx));
+        if (ctx.found != nullptr) {
+            targetHwnd = ctx.found;
+            break;
+        }
+        ::Sleep(50);
+    }
+
+    if (targetHwnd != nullptr) {
+        if (!::IsZoomed(targetHwnd)) {
+            ::ShowWindowAsync(targetHwnd, SW_SHOWMAXIMIZED);
+        }
+        ::Sleep(250);
+        if (::IsWindow(targetHwnd) && !::IsZoomed(targetHwnd)) {
+            ::ShowWindowAsync(targetHwnd, SW_SHOWMAXIMIZED);
+        }
+    }
+    return 0;
+}
+
 } // namespace
 
 SingleInstanceLock::~SingleInstanceLock() {
@@ -136,19 +205,22 @@ BrowserLaunchResult launchAppWindow(int port, const AppPaths& paths) {
         std::error_code ec;
         if (!paths.edgeProfileDir.empty()) {
             std::filesystem::create_directories(paths.edgeProfileDir, ec);
+            prepareBrowserProfileMaximized(paths.edgeProfileDir);
         }
 
         std::wstring cmdLine = L"\"" + browserExe.wstring() + L"\" --app=" + url;
         if (!paths.edgeProfileDir.empty()) {
             cmdLine += L" --user-data-dir=\"" + paths.edgeProfileDir.wstring() + L"\"";
         }
-        cmdLine += L" --no-first-run --no-default-browser-check --window-size=1360,860";
+        cmdLine += L" --no-first-run --no-default-browser-check --start-maximized";
 
         std::vector<wchar_t> cmdBuf(cmdLine.begin(), cmdLine.end());
         cmdBuf.push_back(L'\0');
 
         STARTUPINFOW si{};
         si.cb = sizeof(si);
+        si.dwFlags = STARTF_USESHOWWINDOW;
+        si.wShowWindow = SW_SHOWMAXIMIZED;
         PROCESS_INFORMATION pi{};
         if (::CreateProcessW(
                 browserExe.c_str(),
@@ -162,6 +234,16 @@ BrowserLaunchResult launchAppWindow(int port, const AppPaths& paths) {
                 &si,
                 &pi)) {
             ::CloseHandle(pi.hThread);
+            HANDLE hMaxThread = ::CreateThread(
+                nullptr,
+                0,
+                &maximizeAppWindowThreadProc,
+                reinterpret_cast<LPVOID>(static_cast<std::uintptr_t>(pi.dwProcessId)),
+                0,
+                nullptr);
+            if (hMaxThread != nullptr) {
+                ::CloseHandle(hMaxThread);
+            }
             result.launched = true;
             result.dedicatedProcess = true;
             result.nativeHandle = reinterpret_cast<std::uintptr_t>(pi.hProcess);
@@ -170,7 +252,7 @@ BrowserLaunchResult launchAppWindow(int port, const AppPaths& paths) {
     }
 
     const HINSTANCE execRes = ::ShellExecuteW(
-        nullptr, L"open", url.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
+        nullptr, L"open", url.c_str(), nullptr, nullptr, SW_SHOWMAXIMIZED);
     if (reinterpret_cast<std::uintptr_t>(execRes) > 32) {
         result.launched = true;
         result.dedicatedProcess = false;
@@ -209,9 +291,29 @@ void attachConsoleIfPresent() noexcept {
 #else
 
 #include <cstdlib>
+#include <filesystem>
 #include <string>
+#include <system_error>
 
 namespace gitara::platform {
+namespace {
+
+std::string shellSingleQuote(const std::string& s) {
+    std::string out;
+    out.reserve(s.size() + 2);
+    out.push_back('\'');
+    for (char c : s) {
+        if (c == '\'') {
+            out += "'\\''";
+        } else {
+            out.push_back(c);
+        }
+    }
+    out.push_back('\'');
+    return out;
+}
+
+} // namespace
 
 SingleInstanceLock::~SingleInstanceLock() = default;
 
@@ -223,12 +325,42 @@ bool SingleInstanceLock::acquire(int retryMs) {
 void SingleInstanceLock::release() noexcept {}
 
 BrowserLaunchResult launchAppWindow(int port, const AppPaths& paths) {
-    (void)paths;
+    if (!paths.edgeProfileDir.empty()) {
+        std::error_code ec;
+        std::filesystem::create_directories(paths.edgeProfileDir, ec);
+        prepareBrowserProfileMaximized(paths.edgeProfileDir);
+    }
+
     const std::string url = "http://127.0.0.1:" + std::to_string(port);
+    const std::string profileArg = paths.edgeProfileDir.empty()
+        ? std::string{}
+        : (" --user-data-dir=" + shellSingleQuote(paths.edgeProfileDir.string()));
+    const std::string appFlags =
+        " --app=" + url + " --no-first-run --no-default-browser-check --start-maximized";
+    const std::string linuxFlags =
+        " --app=" + url + profileArg + " --no-first-run --no-default-browser-check --start-maximized";
+
+    const std::string wslEdge86 = "/mnt/c/Program Files (x86)/Microsoft/Edge/Application/msedge.exe";
+    const std::string wslEdge64 = "/mnt/c/Program Files/Microsoft/Edge/Application/msedge.exe";
+
     const std::string cmd =
-        "( \"/mnt/c/Program Files (x86)/Microsoft/Edge/Application/msedge.exe\" --app=" + url +
-        " >/dev/null 2>&1 || cmd.exe /c start " + url +
-        " >/dev/null 2>&1 || xdg-open " + url + " >/dev/null 2>&1 ) &";
+        "( if [ -x " + shellSingleQuote(wslEdge86) + " ]; then " +
+        shellSingleQuote(wslEdge86) + appFlags + " >/dev/null 2>&1; " +
+        "elif [ -x " + shellSingleQuote(wslEdge64) + " ]; then " +
+        shellSingleQuote(wslEdge64) + appFlags + " >/dev/null 2>&1; " +
+        "elif command -v cmd.exe >/dev/null 2>&1; then " +
+        "cmd.exe /c start \"\" /max " + url + " >/dev/null 2>&1; " +
+        "elif command -v google-chrome >/dev/null 2>&1; then " +
+        "google-chrome" + linuxFlags + " >/dev/null 2>&1; " +
+        "elif command -v chromium >/dev/null 2>&1; then " +
+        "chromium" + linuxFlags + " >/dev/null 2>&1; " +
+        "elif command -v chromium-browser >/dev/null 2>&1; then " +
+        "chromium-browser" + linuxFlags + " >/dev/null 2>&1; " +
+        "elif command -v microsoft-edge >/dev/null 2>&1; then " +
+        "microsoft-edge" + linuxFlags + " >/dev/null 2>&1; " +
+        "else " +
+        "xdg-open " + url + " >/dev/null 2>&1; " +
+        "fi ) &";
     const int rc = std::system(cmd.c_str());
     (void)rc;
     return BrowserLaunchResult{true, false, 0};

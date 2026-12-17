@@ -23,5 +23,6 @@ struct AppPaths {
     const std::filesystem::path& cwdOverride = {});
 
 bool ensureAppDirectories(const AppPaths& paths) noexcept;
+bool prepareBrowserProfileMaximized(const std::filesystem::path& profileDir) noexcept;
 
 } // namespace gitara::platform

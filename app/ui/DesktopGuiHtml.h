@@ -2720,6 +2720,92 @@ body.resizing-inspector * {
   max-width: 100%;
 }
 
+/* --- Struktura drzewiasta (Sweep Picking) --- */
+details.sweep-tree {
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: 9px;
+}
+details.sweep-tree > summary {
+  list-style: none;
+  cursor: pointer;
+  padding: 8px 10px;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.45px;
+  text-transform: uppercase;
+  color: var(--text-muted);
+  user-select: none;
+}
+details.sweep-tree > summary::-webkit-details-marker {
+  display: none;
+}
+details.sweep-tree > summary:hover {
+  color: var(--text);
+}
+.sweep-tree-arrow {
+  display: inline-block;
+  font-size: 11px;
+  color: var(--accent);
+  transition: transform 0.14s ease;
+}
+details.sweep-tree[open] > summary .sweep-tree-arrow {
+  transform: rotate(90deg);
+}
+.sweep-tree-meta {
+  margin-left: auto;
+  font-size: 10.5px;
+  font-weight: 700;
+  color: var(--accent);
+  text-transform: none;
+  letter-spacing: 0;
+  background: rgba(243, 146, 55, 0.12);
+  border: 1px solid rgba(243, 146, 55, 0.28);
+  border-radius: 5px;
+  padding: 1px 7px;
+  white-space: nowrap;
+  max-width: 58%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.sweep-tree-body {
+  padding: 8px 10px 10px;
+  border-top: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+details.sweep-menu-wrap {
+  position: relative;
+  display: inline-block;
+}
+details.sweep-menu-wrap > summary {
+  list-style: none;
+  cursor: pointer;
+  user-select: none;
+}
+details.sweep-menu-wrap > summary::-webkit-details-marker {
+  display: none;
+}
+.sweep-menu-panel {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 5px);
+  z-index: 45;
+  min-width: 220px;
+  background: var(--bg-panel);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 10px;
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.45);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
 /* --- STYL 1 (ALTERNATYWA): NEO-GLASS STUDIO --- */
 :root[data-ui-style="modern"] {
   --bg-main: #090d16;
@@ -3824,12 +3910,12 @@ button:focus-visible, select:focus-visible, input:focus-visible {
       </div>
       <div id="trainingSubtabs" class="subtabs" style="display:none;">
         <button class="subtab-btn" data-training="scale_practice" onclick="switchTrainingTab('scale_practice')">Praktyka skal</button>
-        <button class="subtab-btn" data-training="exercise" onclick="switchTrainingTab('exercise')">Ćwiczenie TAB</button>
         <button class="subtab-btn" data-training="harmonics_practice" onclick="switchTrainingTab('harmonics_practice')">Flażolety</button>
         <button class="subtab-btn" data-training="sweep" onclick="switchTrainingTab('sweep')">Sweep Picking</button>
         <button class="subtab-btn" data-training="ear" onclick="switchTrainingTab('ear')">Kształcenie słuchu</button>
         <button class="subtab-btn" data-training="changes" onclick="switchTrainingTab('changes')">Zmiany akordów</button>
-        <button class="subtab-btn" data-training="workshop" onclick="switchTrainingTab('workshop')">Warsztat</button>
+        <button class="subtab-btn" data-training="exercise" onclick="switchTrainingTab('exercise')">Własne ćwiczenie</button>
+        <button class="subtab-btn" data-training="workshop" onclick="switchTrainingTab('workshop')">Biblioteka</button>
       </div>
       <div id="composerSubtabs" class="subtabs" style="display:none;">
         <button class="subtab-btn active" data-composer-subtab="composer" onclick="switchComposerSubtab('composer')">Kompozytor</button>
@@ -4369,6 +4455,7 @@ const state = {
   sweepCompShowFullOnFretboard: true,
   sweepCompactTabs: false, // Zmniejsza rozmiar tabulatur, by obie mieściły się jednocześnie
   sweepPlaybackTarget: 'single', // 'single' | 'comp'
+  sweepTreeOpen: { picking: false, scale: false, diatonic: false, library: false },
   arpDirection: 1, // Domyślnie w Arpeggio: 1 = ↓ W dół (od grubej do cienkiej bez powrotu); 0 = ↕ Dół-góra, 2 = ↑ W górę
   arpDefaultDownV1: false,
   sweepDirection: 0, // Domyślnie w Sweep Picking: 0 = ↕ Pełny (Dół-Góra); 1 = ↓ Tylko w dół, 2 = ↑ Tylko w górę
@@ -4386,6 +4473,9 @@ const state = {
   savedSweepCompositions: [],
   sweepToastMsg: '',
   tabToastMsg: '',
+  libraryActiveFolder: 'all',
+  librarySearchQuery: '',
+  sweepStudioReturnCtx: null,
   arpDiatonicScaleId: 'major',
   arpDiatonicScaleRootPc: 0,
   arpBpm: 90,
@@ -6683,12 +6773,12 @@ function applyUiLanguage() {
   });
   const trainingSubtabMap = {
     scale_practice: [`${uiIcon('target')} Praktyka skal`, `${uiIcon('target')} Scale Practice`],
-    exercise:       [`${uiIcon('edit')} Ćwiczenie TAB`, `${uiIcon('edit')} Practice TAB`],
     harmonics_practice: [`${uiIcon('sparkle')} Flażolety`, `${uiIcon('sparkle')} Harmonics`],
     sweep:          [`${uiIcon('bolt')} Sweep Picking`, `${uiIcon('bolt')} Sweep Picking`],
     ear:            [`${uiIcon('ear')} Kształcenie słuchu`, `${uiIcon('ear')} Ear Training`],
     changes:        [`${uiIcon('refresh')} Zmiany akordów`, `${uiIcon('refresh')} Chord Changes`],
-    workshop:       [`${uiIcon('wrench')} Warsztat`, `${uiIcon('wrench')} Workshop`]
+    exercise:       [`${uiIcon('edit')} Własne ćwiczenie`, `${uiIcon('edit')} Custom Exercise`],
+    workshop:       [`${uiIcon('folder')} Biblioteka`, `${uiIcon('folder')} Library`]
   };
   document.querySelectorAll('#trainingSubtabs .subtab-btn').forEach(btn => {
     const key = btn.getAttribute('data-training');
@@ -6768,7 +6858,7 @@ function getViewDisplayName(mainView, subtab) {
       arpeggio: 'Arpeggio',
       sweep: 'Sweep Picking',
       scale_practice: t('Praktyka skal', 'Scale Practice'),
-      exercise: t('Ćwiczenie TAB', 'Practice TAB'),
+      exercise: t('Własne ćwiczenie', 'Custom Exercise'),
       harmonics_practice: t('Flażolety (Trening)', 'Harmonics (Training)')
     };
     return map[subtab] || t('Gryf i Teoria', 'Fretboard & Theory');
@@ -6776,7 +6866,7 @@ function getViewDisplayName(mainView, subtab) {
   const mainMap = {
     ear: t('Kształcenie słuchu', 'Ear Training'),
     changes: t('Zmiany akordów', 'Chord Changes'),
-    workshop: t('Warsztat', 'Workshop'),
+    workshop: t('Biblioteka', 'Library'),
     studio: t('Studio TAB', 'TAB Studio'),
     tuner: t('Stroik', 'Tuner')
   };
@@ -9108,22 +9198,24 @@ function renderFretboardToolbarForActiveTab() {
       : (isSweepTab ? `${uiIcon('bolt')} Sweep (${state.arpSweepStrings} str.): ${arpSym}` : `Arpeggio: ${arpSym}`);
     let subBadge = '';
     if (isSweepTrans && transSegs && transSegs.length > 0) {
-      if (state.sweepIsolatedSegIdx !== null && !state.arpPlaying && state.arpPlayStepIdx < 0 && curSeg) {
-        subBadge = `<span style="background:rgba(243,146,55,0.16);border:1px solid rgba(243,146,55,0.48);color:var(--accent);border-radius:6px;padding:1px 8px;font-size:11.5px;font-weight:700;">Takt ${curTransIdx + 1}/${transSegs.length}: ${curSeg.symbol} (${curSeg.roman})</span>` +
-          `<button class="chip-btn" style="padding:3px 9px;font-size:11px;border-color:rgba(243,146,55,0.45);color:var(--accent);" onclick="clearSweepIsolatedSegment()">↺ Cała kolejność</button>`;
-      } else if ((state.arpPlaying || state.arpPlayStepIdx >= 0) && curSeg) {
-        subBadge = `<span style="background:rgba(243,146,55,0.14);border:1px solid rgba(243,146,55,0.42);color:var(--accent);border-radius:6px;padding:1px 7px;font-size:11.5px;font-weight:700;">${curSeg.symbol} (${curSeg.roman})</span>`;
-      } else if (state.sweepSequential && transSegs.length > 1) {
-        subBadge = `<span style="background:rgba(56,189,248,0.12);border:1px solid rgba(56,189,248,0.38);color:#7dd3fc;border-radius:6px;padding:1px 8px;font-size:11.5px;font-weight:700;">Cała kolejność (${transSegs.length} taktów)</span>`;
-      } else if (curSeg) {
-        subBadge = `<span style="background:rgba(243,146,55,0.14);border:1px solid rgba(243,146,55,0.42);color:var(--accent);border-radius:6px;padding:1px 7px;font-size:11.5px;font-weight:700;">${curSeg.symbol} (${curSeg.roman})</span>`;
+      const nextTransIdx = (transSegs.length > 1) ? ((curTransIdx + 1) % transSegs.length) : -1;
+      const nextTransSeg = (nextTransIdx >= 0) ? transSegs[nextTransIdx] : null;
+      if (curSeg) {
+        subBadge = `<span style="background:rgba(243,146,55,0.16);border:1px solid rgba(243,146,55,0.52);color:var(--accent);border-radius:6px;padding:2px 8px;font-size:11.5px;font-weight:800;">1/${transSegs.length}: ${curSeg.symbol} (${curSeg.roman})</span>` +
+          (nextTransSeg ? `<span style="color:var(--text-muted);font-weight:800;">→</span><span style="background:rgba(56,189,248,0.10);border:1px dashed rgba(56,189,248,0.55);color:#7dd3fc;border-radius:6px;padding:2px 8px;font-size:11.5px;font-weight:700;">2/${transSegs.length}: ${nextTransSeg.symbol}</span>` : '');
+        if (state.sweepIsolatedSegIdx !== null && !state.arpPlaying && state.arpPlayStepIdx < 0) {
+          subBadge += `<button class="chip-btn" style="padding:3px 9px;font-size:11px;border-color:rgba(243,146,55,0.45);color:var(--accent);" onclick="clearSweepIsolatedSegment()">↺ Cała kolejność</button>`;
+        }
       }
-    } else if (isSweepTab && compSegs && compSegs.length > 0) {
-      if (state.sweepCompIsolatedIdx !== null && !state.arpPlaying && state.arpPlayStepIdx < 0 && curCompSeg) {
-        subBadge = `<span style="background:rgba(243,146,55,0.16);border:1px solid rgba(243,146,55,0.48);color:var(--accent);border-radius:6px;padding:1px 8px;font-size:11.5px;font-weight:700;">Takt ${curCompIdx + 1}/${compSegs.length}: ${curCompSeg.symbol}</span>` +
-          `<button class="chip-btn" style="padding:3px 9px;font-size:11px;border-color:rgba(243,146,55,0.45);color:var(--accent);" onclick="clearSweepIsolatedSegment()">↺ Cała kolejność</button>`;
-      } else if (!state.arpPlaying && state.arpPlayStepIdx < 0 && state.sweepSequential && state.sweepCompShowFullOnFretboard !== false && compSegs.length > 1) {
-        subBadge = `<span style="background:rgba(56,189,248,0.12);border:1px solid rgba(56,189,248,0.38);color:#7dd3fc;border-radius:6px;padding:1px 8px;font-size:11.5px;font-weight:700;">Cała kolejność (${compSegs.length} taktów)</span>`;
+    } else if (isSweepTab && compSegs && compSegs.length > 0 && (state.sweepCompShowFullOnFretboard !== false || state.sweepCompIsolatedIdx !== null || state.arpPlaying || state.arpPlayStepIdx >= 0)) {
+      const nextCompIdx = (compSegs.length > 1) ? ((curCompIdx + 1) % compSegs.length) : -1;
+      const nextCompSeg = (nextCompIdx >= 0) ? compSegs[nextCompIdx] : null;
+      if (curCompSeg) {
+        subBadge = `<span style="background:rgba(243,146,55,0.16);border:1px solid rgba(243,146,55,0.52);color:var(--accent);border-radius:6px;padding:2px 8px;font-size:11.5px;font-weight:800;">1/${compSegs.length}: ${curCompSeg.symbol}</span>` +
+          (nextCompSeg ? `<span style="color:var(--text-muted);font-weight:800;">→</span><span style="background:rgba(56,189,248,0.10);border:1px dashed rgba(56,189,248,0.55);color:#7dd3fc;border-radius:6px;padding:2px 8px;font-size:11.5px;font-weight:700;">2/${compSegs.length}: ${nextCompSeg.symbol}</span>` : '');
+        if (state.sweepCompIsolatedIdx !== null && !state.arpPlaying && state.arpPlayStepIdx < 0) {
+          subBadge += `<button class="chip-btn" style="padding:3px 9px;font-size:11px;border-color:rgba(243,146,55,0.45);color:var(--accent);" onclick="clearSweepIsolatedSegment()">↺ Cała kolejność</button>`;
+        }
       }
     } else if (!isSweepTab) {
       subBadge = `<span style="color:var(--text-muted);font-size:12px;">${patNames[state.arpPattern] || 'Arpeggio'}</span>`;
@@ -9711,7 +9803,7 @@ function drawFretboard(skipStudioRefresh = false) {
   const leftNutX = hasMaskRail ? 80 : 62;
   const openFretX = hasMaskRail ? (leftNutX - 24) : (leftNutX * 0.48);
   const rightPad = 22;
-  const topPad = 30;
+  const topPad = isSweepTab ? 52 : 30;
   const bottomPad = hasMaskRail ? 76 : 44;
   const boardW = W - leftNutX - rightPad;
   const boardH = (nStrings === 4 ? Math.round((H - topPad - bottomPad) * 0.84) : (H - topPad - bottomPad));
@@ -9995,41 +10087,13 @@ function drawFretboard(skipStudioRefresh = false) {
       ? state.sweepComposition
       : null;
     const isSweepCompPlay = !!(compSegs && state.sweepPlaybackTarget === 'comp' && (state.arpPlaying || state.arpPlayStepIdx >= 0));
-    const showAllTransSeq = !!(transSegs && transSegs.length > 1 && state.sweepSequential && state.sweepIsolatedSegIdx === null && !state.arpPlaying && state.arpPlayStepIdx < 0);
-    const showAllCompSeq = !!(compSegs && compSegs.length > 1 && state.sweepSequential && state.sweepCompIsolatedIdx === null && state.sweepCompShowFullOnFretboard !== false && !state.arpPlaying && state.arpPlayStepIdx < 0);
-    const isSweepCompIsolated = !!(compSegs && state.sweepCompIsolatedIdx !== null && compSegs[state.sweepCompIsolatedIdx] && !state.arpPlaying && state.arpPlayStepIdx < 0);
-    let sweepMultiSeqSegs = null;
+    const isSweepCompActiveView = !!(compSegs && (isSweepCompPlay || state.sweepCompIsolatedIdx !== null || state.sweepCompShowFullOnFretboard !== false));
+    let arpPrimaryLabel = '';
+    let arpNextLabel = '';
+    let arpNextNodes = [];
 
     if (state.arpData.rootPc !== undefined) arpActiveRootPc = state.arpData.rootPc;
-    if (showAllTransSeq || showAllCompSeq) {
-      const seqList = showAllTransSeq ? transSegs : compSegs;
-      const mergedMap = new Map();
-      sweepMultiSeqSegs = [];
-      seqList.forEach((seg, sIdx) => {
-        let segNodes = Array.isArray(seg.nodes) ? seg.nodes : [];
-        if (!showAllTransSeq && Array.isArray(seg.steps) && seg.steps.length > 0) {
-          const playedKeys = new Set(seg.steps.map(st => `${st.s}:${st.f}`));
-          segNodes = segNodes.filter(n => playedKeys.has(`${n.s}:${n.f}`));
-        }
-        const visSegNodes = segNodes.filter(n => n && n.s < nStrings);
-        sweepMultiSeqSegs.push({
-          idx: sIdx,
-          symbol: seg.symbol || `#${sIdx + 1}`,
-          nodes: visSegNodes
-        });
-        visSegNodes.forEach(n => {
-          const k = `${n.s}:${n.f}`;
-          const prev = mergedMap.get(k);
-          if (!prev) {
-            mergedMap.set(k, Object.assign({}, n));
-          } else if (n.isRoot && !prev.isRoot) {
-            mergedMap.set(k, Object.assign({}, prev, { isRoot: true, interval: n.interval || prev.interval }));
-          }
-        });
-      });
-      activeNodes = Array.from(mergedMap.values());
-      activeSteps = [];
-    } else if (transSegs && transSegs.length > 0) {
+    if (transSegs && transSegs.length > 0) {
       const segs = transSegs;
       const targetSegIdx = (state.sweepIsolatedSegIdx !== null && !state.arpPlaying && state.arpPlayStepIdx < 0)
         ? state.sweepIsolatedSegIdx
@@ -10039,35 +10103,43 @@ function drawFretboard(skipStudioRefresh = false) {
       activeNodes = curSeg.nodes || [];
       activeSteps = curSeg.steps || [];
       if (curSeg.rootPc !== undefined) arpActiveRootPc = curSeg.rootPc;
-      if (state.arpPlaying && state.sweepSequential && state.sweepIsolatedSegIdx === null) {
+      arpPrimaryLabel = `1. ${curSeg.symbol}`;
+      if (segs.length > 1) {
         const nextSeg = segs[(segIdx + 1) % segs.length];
         if (nextSeg && nextSeg !== curSeg) {
           arpNextRootPc = (nextSeg.rootPc !== undefined) ? nextSeg.rootPc : arpActiveRootPc;
-          for (const nn of (nextSeg.nodes || [])) arpNextSegMap.set(`${nn.s}:${nn.f}`, nn);
+          arpNextLabel = `2. ${nextSeg.symbol}`;
+          arpNextNodes = (nextSeg.nodes || []).filter(n => n && n.s < nStrings);
+          for (const nn of arpNextNodes) arpNextSegMap.set(`${nn.s}:${nn.f}`, nn);
         }
       }
       const allSteps = getActiveArpeggioSteps();
       if (state.arpPlayStepIdx >= 0 && allSteps[state.arpPlayStepIdx]) {
         arpActiveStepObj = allSteps[state.arpPlayStepIdx];
       }
-    } else if (isSweepCompPlay || isSweepCompIsolated) {
+    } else if (isSweepCompActiveView) {
       const segs = compSegs;
-      const targetSegIdx = isSweepCompIsolated ? state.sweepCompIsolatedIdx : (state.sweepCompActiveIdx || 0);
+      const targetSegIdx = (state.sweepCompIsolatedIdx !== null && !state.arpPlaying && state.arpPlayStepIdx < 0)
+        ? state.sweepCompIsolatedIdx
+        : (state.sweepCompActiveIdx || 0);
       const segIdx = Math.max(0, Math.min(targetSegIdx, segs.length - 1));
       const curSeg = segs[segIdx];
       activeSteps = curSeg.steps || [];
       const playedKeys = new Set(activeSteps.map(st => `${st.s}:${st.f}`));
       activeNodes = (curSeg.nodes || []).filter(n => playedKeys.has(`${n.s}:${n.f}`));
       if (curSeg.rootPc !== undefined) arpActiveRootPc = curSeg.rootPc;
-      if (state.arpPlaying) {
-        const nextSeg = (segIdx + 1 < segs.length) ? segs[segIdx + 1] : null;
+      arpPrimaryLabel = `1. ${curSeg.symbol}`;
+      if (segs.length > 1) {
+        const nextSeg = segs[(segIdx + 1) % segs.length];
         if (nextSeg && nextSeg !== curSeg) {
           const nextPlayed = new Set((nextSeg.steps || []).map(st => `${st.s}:${st.f}`));
           arpNextRootPc = (nextSeg.rootPc !== undefined) ? nextSeg.rootPc : arpActiveRootPc;
-          for (const nn of (nextSeg.nodes || [])) {
-            if (nextPlayed.has(`${nn.s}:${nn.f}`)) arpNextSegMap.set(`${nn.s}:${nn.f}`, nn);
-          }
+          arpNextLabel = `2. ${nextSeg.symbol}`;
+          arpNextNodes = (nextSeg.nodes || []).filter(nn => nn && nn.s < nStrings && nextPlayed.has(`${nn.s}:${nn.f}`));
+          for (const nn of arpNextNodes) arpNextSegMap.set(`${nn.s}:${nn.f}`, nn);
         }
+      }
+      if (state.arpPlaying) {
         const allSteps = getSweepCompositionSteps();
         if (state.arpPlayStepIdx >= 0 && allSteps[state.arpPlayStepIdx]) {
           arpActiveStepObj = allSteps[state.arpPlayStepIdx];
@@ -10115,46 +10187,45 @@ function drawFretboard(skipStudioRefresh = false) {
       if (!arpTechMap.has(key)) arpTechMap.set(key, st);
     }
 
-    // Trajektoria kostkowania: w widoku całej kolejności rysujemy osobne ścieżki i etykiety każdego taktu!
+    // Trajektoria kostkowania: wyłącznie #1 (aktywny) + wyraźne przerywane podświetlenie #2 (następny)
+    const drawSweepLabelPill = (node, lblTxt, col, dyOff = 0) => {
+      if (!node || !lblTxt) return '';
+      const rawX = (node.f === 0) ? openFretX : (leftNutX + (node.f - 0.5) * fretW);
+      const rawY = topPad + (nStrings - 1 - node.s) * stringH;
+      const pillW = Math.max(40, lblTxt.length * 6.4 + 12);
+      const pillX = Math.max(leftNutX + 4, Math.min(W - rightPad - pillW - 2, rawX - pillW * 0.5));
+      const pillY = Math.max(3, Math.min(H - bottomPad - 16, rawY - radius - 26 + dyOff));
+      return `<g pointer-events="none">
+        <rect x="${pillX.toFixed(1)}" y="${pillY.toFixed(1)}" width="${pillW.toFixed(1)}" height="14" rx="4" fill="rgba(18,14,10,0.94)" stroke="${col}" stroke-width="1.1"/>
+        <text x="${(pillX + pillW * 0.5).toFixed(1)}" y="${(pillY + 10.2).toFixed(1)}" fill="${col}" font-family="Segoe UI, sans-serif" font-size="9.5" font-weight="800" text-anchor="middle">${escapeHtmlText(lblTxt)}</text>
+      </g>`;
+    };
     const visArpNodes = activeNodes.filter(n => n.s < nStrings);
-    if (sweepMultiSeqSegs && sweepMultiSeqSegs.length > 0) {
-      const pal = typeof SWEEP_SEG_PALETTE !== 'undefined'
-        ? SWEEP_SEG_PALETTE
-        : ['#f39237', '#38bdf8', '#4ade80', '#facc15', '#c084fc', '#fb7185'];
-      sweepMultiSeqSegs.forEach(ms => {
-        if (!ms.nodes || ms.nodes.length === 0) return;
-        const col = pal[ms.idx % pal.length];
-        const ordered = ms.nodes.slice().sort((a, b) => (a.midi - b.midi) || (a.s - b.s));
-        if (ordered.length >= 2) {
-          const pts = ordered.map(n => {
-            const px = (n.f === 0) ? openFretX : (leftNutX + (n.f - 0.5) * fretW);
-            const py = topPad + (nStrings - 1 - n.s) * stringH;
-            return `${px.toFixed(1)},${py.toFixed(1)}`;
-          }).join(' ');
-          svg += `<polyline points="${pts}" fill="none" stroke="${col}" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="5,4" opacity="0.78" pointer-events="none"/>`;
-        }
-        const topNode = ordered[ordered.length - 1] || ordered[0];
-        if (topNode) {
-          const rawX = (topNode.f === 0) ? openFretX : (leftNutX + (topNode.f - 0.5) * fretW);
-          const rawY = topPad + (nStrings - 1 - topNode.s) * stringH;
-          const lblTxt = `${ms.idx + 1}. ${ms.symbol}`;
-          const pillW = Math.max(38, lblTxt.length * 6.4 + 12);
-          const pillX = Math.max(leftNutX + 4, Math.min(W - rightPad - pillW - 2, rawX - pillW * 0.5));
-          const pillY = Math.max(4, Math.min(H - bottomPad - 16, rawY - radius - 18));
-          svg += `<g pointer-events="none">
-            <rect x="${pillX.toFixed(1)}" y="${pillY.toFixed(1)}" width="${pillW.toFixed(1)}" height="14" rx="4" fill="rgba(18,14,10,0.92)" stroke="${col}" stroke-width="1"/>
-            <text x="${(pillX + pillW * 0.5).toFixed(1)}" y="${(pillY + 10.2).toFixed(1)}" fill="${col}" font-family="Segoe UI, sans-serif" font-size="9.5" font-weight="800" text-anchor="middle">${escapeHtmlText(lblTxt)}</text>
-          </g>`;
-        }
-      });
-    } else if ((isSweepTab || state.arpPattern === 5 || state.arpPattern === 6) && visArpNodes.length >= 2) {
+    if (arpNextNodes.length > 0) {
+      const nextOrdered = arpNextNodes.slice().sort((a, b) => (a.midi - b.midi) || (a.s - b.s));
+      if (nextOrdered.length >= 2) {
+        const nextPts = nextOrdered.map(n => {
+          const px = (n.f === 0) ? openFretX : (leftNutX + (n.f - 0.5) * fretW);
+          const py = topPad + (nStrings - 1 - n.s) * stringH;
+          return `${px.toFixed(1)},${py.toFixed(1)}`;
+        }).join(' ');
+        svg += `<polyline points="${nextPts}" fill="none" stroke="rgba(56,189,248,0.46)" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="4,4" pointer-events="none"/>`;
+      }
+      svg += drawSweepLabelPill(nextOrdered[nextOrdered.length - 1] || nextOrdered[0], arpNextLabel, '#38bdf8', 0);
+    }
+    if ((isSweepTab || state.arpPattern === 5 || state.arpPattern === 6) && visArpNodes.length >= 2) {
       const ordered = visArpNodes.slice().sort((a, b) => (a.midi - b.midi) || (a.s - b.s));
       const pts = ordered.map(n => {
         const px = (n.f === 0) ? openFretX : (leftNutX + (n.f - 0.5) * fretW);
         const py = topPad + (nStrings - 1 - n.s) * stringH;
         return `${px.toFixed(1)},${py.toFixed(1)}`;
       }).join(' ');
-      svg += `<polyline points="${pts}" fill="none" stroke="${isMinimal ? 'rgba(56,189,248,0.45)' : 'rgba(243,146,55,0.42)'}" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="6,4" pointer-events="none"/>`;
+      svg += `<polyline points="${pts}" fill="none" stroke="${isMinimal ? 'rgba(56,189,248,0.55)' : 'rgba(243,146,55,0.62)'}" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="6,4" pointer-events="none"/>`;
+      if (arpPrimaryLabel) {
+        svg += drawSweepLabelPill(ordered[ordered.length - 1] || ordered[0], arpPrimaryLabel, '#f39237', 0);
+      }
+    } else if (arpPrimaryLabel && visArpNodes.length === 1) {
+      svg += drawSweepLabelPill(visArpNodes[0], arpPrimaryLabel, '#f39237', 0);
     }
   }
   if (isSearchTab && state.searchData) {
@@ -10415,13 +10486,13 @@ function drawFretboard(skipStudioRefresh = false) {
           textColor = '#171206';
         }
       } else if (nextNode) {
-        // Podgląd pozycji kolejnego akordu w przejściu sweep (przerywany kontur) — continue zapobiega zakryciu tekstu tłem!
+        // Podgląd pozycji kolejnego kształtu (#2 w przejściu sweep — czytelny przerywany kontur)
         const nextLbl = (state.labelType === 'intervals')
           ? (nextNode.interval || computeIntervalLabel(pc, arpNextRootPc, false))
           : nextNode.note;
-        svg += `<g opacity="0.72" pointer-events="none">
-          <circle cx="${cx}" cy="${cy}" r="${(radius * 0.84).toFixed(1)}" fill="rgba(20,16,13,0.88)" stroke="#38bdf8" stroke-width="1.5" stroke-dasharray="3,2"/>
-          <text x="${cx}" y="${cy + 3.8}" fill="#7dd3fc" font-family="Segoe UI, sans-serif" font-size="10.5" font-weight="700" text-anchor="middle">${nextLbl}</text>
+        svg += `<g opacity="0.88" pointer-events="none">
+          <circle cx="${cx}" cy="${cy}" r="${(radius * 0.88).toFixed(1)}" fill="rgba(12,20,30,0.90)" stroke="#38bdf8" stroke-width="1.8" stroke-dasharray="4,3"/>
+          <text x="${cx}" y="${cy + 3.8}" fill="#bae6fd" font-family="Segoe UI, sans-serif" font-size="10.5" font-weight="800" text-anchor="middle">${nextLbl}</text>
         </g>`;
         continue;
       } else if (micStream && !state.arpPlaying && state.arpPlayStepIdx < 0 && isDetected) {
@@ -10745,6 +10816,9 @@ function drawFretboard(skipStudioRefresh = false) {
       nodeSvg += `</g>`;
     }
     if (isSweepTab && arpTechMap) {
+      if (arpNextSegMap && arpNextSegMap.has(`${s}:${f}`) && arpNodeMap && arpNodeMap.has(`${s}:${f}`)) {
+        nodeSvg += `<circle cx="${cx}" cy="${cy}" r="${(drawRadius + 3.2).toFixed(1)}" fill="none" stroke="#38bdf8" stroke-width="1.6" stroke-dasharray="3,2" pointer-events="none"/>`;
+      }
       const stInfo = arpTechMap.get(`${s}:${f}`);
       if (stInfo && arpNodeMap && arpNodeMap.has(`${s}:${f}`)) {
         const symMap = { D: '↓', U: '↑', H: 'H', P: 'P', S: 'S' };
@@ -11331,7 +11405,7 @@ function playCurrentScalePreview() {
 }
 
 const THEORY_SUBTABS = ['scale', 'chord', 'arpeggio', 'harmonics'];
-const TRAINING_SUBTABS = ['scale_practice', 'exercise', 'harmonics_practice', 'sweep'];
+const TRAINING_SUBTABS = ['scale_practice', 'harmonics_practice', 'sweep', 'exercise'];
 const TRAINING_MAIN_VIEWS = ['ear', 'changes', 'workshop'];
 
 function syncNavigationChrome() {
@@ -11515,6 +11589,10 @@ function switchMainView(view, btn) {
   if (view === 'lab_visualizer' && !state.labVisualizerInitialSource) {
     if (state.mainView === 'studio') {
       state.labVisualizerInitialSource = 'studio_song';
+    } else if (state.mainView === 'practice' && state.subtab === 'sweep') {
+      state.labVisualizerInitialSource = 'sweep_current';
+    } else if (state.mainView === 'practice' && state.subtab === 'exercise') {
+      state.labVisualizerInitialSource = 'exercise_current';
     } else if (state.mainView === 'practice' && state.subtab === 'chord' && state.chordViewMode === 'composer') {
       state.labVisualizerInitialSource = 'composer_prog';
     }
@@ -12844,50 +12922,280 @@ async function renderStageAndInspector() {
       return;
     }
 
-    // EKRAN C: Główna lista Sesji i Ćwiczeń w Warsztacie
-    stage.innerHTML = `
-      <div class="fretboard-card" style="padding:20px;gap:14px;">
-        <div style="display:flex;justify-content:space-between;align-items:center;">
-          <div style="display:flex;gap:8px;align-items:center;">
-            <h2 style="font-size:22px;font-weight:800;">Warsztat</h2>
-            <div class="subtabs" style="margin-left:10px;">
-              <button class="subtab-btn active">Sesje</button>
-              <button class="subtab-btn" onclick="state.workshopSubView='new_session';renderStageAndInspector()">Ćwiczenia (${state.customWorkshopExercises.length})</button>
+    // EKRAN C: Centralna Biblioteka ćwiczeń, układów Sweep, Progresji, Studio TAB i Sesji
+    syncAllUserLibrariesIntoState();
+    const libSweepItems = window.userLibraryStore ? (window.userLibraryStore.getItems('sweeps') || []) : (state.savedSweepCompositions || []);
+    const libTabItems = window.userLibraryStore ? (window.userLibraryStore.getItems('tabs') || []) : [];
+    const libProgItems = window.userLibraryStore ? (window.userLibraryStore.getItems('progressions') || []) : [];
+    const libStudioItems = window.userLibraryStore ? (window.userLibraryStore.getItems('studio') || []) : [];
+    const libDemoItems = (window.StudioTab && typeof window.StudioTab.getBuiltinDemoSongs === 'function')
+      ? (window.StudioTab.getBuiltinDemoSongs() || [])
+      : [];
+    const libSessions = Array.isArray(state.initData?.sessions) ? state.initData.sessions : [];
+    const libWorkshops = Array.isArray(state.customWorkshopExercises) ? state.customWorkshopExercises : [];
+
+    const activeFolder = ['all', 'sweeps', 'tabs', 'progressions', 'studio', 'sessions'].includes(state.libraryActiveFolder)
+      ? state.libraryActiveFolder
+      : 'all';
+    const qNorm = String(state.librarySearchQuery || '').trim().toLowerCase();
+    const matchesLibSearch = (...parts) => !qNorm || parts.some(p => String(p || '').toLowerCase().includes(qNorm));
+
+    const folderTabs = [
+      { id: 'all', label: 'Wszystkie', count: libSweepItems.length + libTabItems.length + libWorkshops.length + libProgItems.length + libStudioItems.length + libDemoItems.length + libSessions.length },
+      { id: 'sweeps', label: 'Sweepy', count: libSweepItems.length },
+      { id: 'tabs', label: 'Własne ćwiczenia', count: libTabItems.length + libWorkshops.length },
+      { id: 'progressions', label: 'Progresje', count: libProgItems.length },
+      { id: 'studio', label: 'Studio TAB', count: libStudioItems.length + libDemoItems.length },
+      { id: 'sessions', label: 'Sesje', count: libSessions.length }
+    ];
+
+    const showFolder = (f) => (activeFolder === 'all' || activeFolder === f);
+
+    const sweepsCardHtml = showFolder('sweeps') ? (() => {
+      const filtered = libSweepItems
+        .map((it, idx) => ({ it, idx }))
+        .filter(({ it }) => matchesLibSearch(it.name, (it.items || []).map(s => s.symbol).join(' ')));
+      return `
+        <div style="background:var(--bg-card);border:1px solid var(--border);border-radius:10px;padding:13px 15px;display:flex;flex-direction:column;gap:8px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
+            <div style="display:flex;align-items:center;gap:8px;">
+              <strong style="font-size:15px;">${uiIcon('bolt')} Sweepy (${filtered.length})</strong>
+              <span style="font-size:11.5px;color:var(--text-muted);">Zapisane układy z zakładki Sweep Picking</span>
+            </div>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;">
+              <button class="chip-btn" style="padding:4px 10px;font-size:11.5px;" onclick="importSweepFilePermanently()">${uiIcon('folder')} Wczytaj plik Sweep</button>
+              <button class="chip-btn" style="padding:4px 10px;font-size:11.5px;border-color:var(--accent);color:var(--accent);" onclick="switchTrainingTab('sweep')">+ Otwórz Sweep Picking</button>
             </div>
           </div>
-          <div style="display:flex;gap:8px;flex-wrap:wrap;">
-            <button class="chip-btn" style="padding:8px 12px;" onclick="importAnyLibraryPackOrFile()" title="Wczytaj pojedynczy plik (.json) lub paczkę (.gitara-pack.json) na stałe">${uiIcon('folder')} Wczytaj plik / paczkę</button>
-            <button class="chip-btn" style="padding:8px 12px;" onclick="exportAllUserLibraryPack()" title="Eksportuj wszystkie własne Sweepy, Progresje, TAB-y i projekty Studia TAB w jednym pliku">${uiIcon('layers')} Eksportuj paczkę</button>
-            <button class="chip-btn" style="padding:8px 14px;" onclick="state.workshopSubView='add_exercise';renderStageAndInspector()">+ Dodaj ćwiczenie (Skala)</button>
-            <button class="action-btn" onclick="state.newSessionName='';state.newSessionItems=[];state.workshopSubView='new_session';renderStageAndInspector()">+ Nowa sesja</button>
+          ${filtered.length === 0 ? `<div style="font-size:12px;color:var(--text-muted);">Brak zapisanych układów Sweep${qNorm ? ' dla filtra' : ''}. Zapisz układ w Sweep Picking lub wczytaj plik .gitara-sweep.json.</div>` : `
+            <div style="display:flex;flex-direction:column;gap:6px;">
+              ${filtered.map(({ it, idx }) => {
+                const segSummary = (it.items || []).map(s => s.symbol).filter(Boolean).join(' → ');
+                return `
+                  <div class="list-row" style="padding:9px 12px;background:var(--bg-panel);">
+                    <div style="min-width:0;">
+                      <div style="font-weight:700;font-size:13.5px;">${escapeHtmlText(it.name || 'Układ Sweep')}</div>
+                      <div style="font-size:11.5px;color:var(--text-muted);">${(it.items || []).length} ogniw${segSummary ? ` · ${escapeHtmlText(segSummary)}` : ''}</div>
+                    </div>
+                    <div style="display:flex;gap:5px;flex-wrap:wrap;align-items:center;">
+                      <button class="action-btn" style="padding:5px 10px;font-size:11.5px;" onclick="openSavedSweepFromLibrary(${idx})">▶ Otwórz w Sweep</button>
+                      <button class="chip-btn" style="padding:4px 9px;font-size:11px;" onclick="sendSavedSweepPresetToStudio(${idx})">→ Studio TAB</button>
+                      <button class="chip-btn" style="padding:4px 9px;font-size:11px;" onclick="sendSavedSweepPresetToComposer(${idx})">→ Kompozytor</button>
+                      <button class="chip-btn" style="padding:4px 9px;font-size:11px;border-color:rgba(243,146,55,0.45);color:var(--accent);" onclick="openItemInVisualizer3D('sweep_lib:${escapeHtmlText(it.id)}')">Wizualizer 3D</button>
+                      <button class="chip-btn" style="padding:4px 8px;font-size:11px;" onclick="exportSavedSweepPreset(${idx})" title="Eksportuj do pliku">${uiIcon('upload')}</button>
+                      <button class="chip-btn" style="padding:4px 8px;font-size:11px;color:#f87171;" onclick="deleteSweepCompositionPreset(${idx})" title="Usuń trwale">${uiIcon('trash')}</button>
+                    </div>
+                  </div>`;
+              }).join('')}
+            </div>`}
+        </div>`;
+    })() : '';
+
+    const tabsCardHtml = showFolder('tabs') ? (() => {
+      const filteredSaved = libTabItems
+        .map((tb, idx) => ({ tb, idx }))
+        .filter(({ tb }) => matchesLibSearch(tb.title, tb.name, tb.category));
+      const filteredWorkshops = libWorkshops
+        .filter(ex => matchesLibSearch(ex.title, ex.category, ex.level));
+      return `
+        <div style="background:var(--bg-card);border:1px solid var(--border);border-radius:10px;padding:13px 15px;display:flex;flex-direction:column;gap:8px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
+            <div style="display:flex;align-items:center;gap:8px;">
+              <strong style="font-size:15px;">${uiIcon('edit')} Własne ćwiczenia TAB (${filteredSaved.length + filteredWorkshops.length})</strong>
+              <span style="font-size:11.5px;color:var(--text-muted);">Zapisane tabulatury i generatory skali</span>
+            </div>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;">
+              <button class="chip-btn" style="padding:4px 10px;font-size:11.5px;" onclick="importTabFilePermanently()">${uiIcon('folder')} Wczytaj plik TAB</button>
+              <button class="chip-btn" style="padding:4px 10px;font-size:11.5px;border-color:var(--accent);color:var(--accent);" onclick="switchTrainingTab('exercise')">+ Edytor Własnego ćwiczenia</button>
+            </div>
+          </div>
+          ${(filteredSaved.length === 0 && filteredWorkshops.length === 0) ? `<div style="font-size:12px;color:var(--text-muted);">Brak zapisanych własnych ćwiczeń${qNorm ? ' dla filtra' : ''}. Stwórz własną zagrywkę w zakładce „Własne ćwiczenie”.</div>` : `
+            <div style="display:flex;flex-direction:column;gap:6px;">
+              ${filteredSaved.map(({ tb, idx }) => `
+                <div class="list-row" style="padding:9px 12px;background:var(--bg-panel);">
+                  <div>
+                    <div style="font-weight:700;font-size:13.5px;">${escapeHtmlText(tb.title || tb.name || 'Ćwiczenie TAB')}</div>
+                    <div style="font-size:11.5px;color:var(--text-muted);">${(tb.recordedEvents || []).length} zdarzeń · ${tb.bpm || 120} BPM</div>
+                  </div>
+                  <div style="display:flex;gap:5px;flex-wrap:wrap;align-items:center;">
+                    <button class="action-btn" style="padding:5px 10px;font-size:11.5px;" onclick="openSavedTabFromLibrary(${idx})">▶ Ćwicz / Edytuj</button>
+                    <button class="chip-btn" style="padding:4px 9px;font-size:11px;" onclick="sendSavedTabToStudio(${idx})">→ Studio TAB</button>
+                    <button class="chip-btn" style="padding:4px 9px;font-size:11px;border-color:rgba(243,146,55,0.45);color:var(--accent);" onclick="openItemInVisualizer3D('tab_lib:${escapeHtmlText(tb.id)}')">Wizualizer 3D</button>
+                    <button class="chip-btn" style="padding:4px 8px;font-size:11px;" onclick="exportSavedTabFromLibrary(${idx})" title="Eksportuj do pliku">${uiIcon('upload')}</button>
+                    <button class="chip-btn" style="padding:4px 8px;font-size:11px;color:#f87171;" onclick="deleteSavedTabFromLibrary(${idx})" title="Usuń trwale">${uiIcon('trash')}</button>
+                  </div>
+                </div>
+              `).join('')}
+              ${filteredWorkshops.map(ex => `
+                <div class="list-row" style="padding:9px 12px;background:var(--bg-panel);">
+                  <div>
+                    <div style="font-weight:700;font-size:13.5px;">${escapeHtmlText(ex.title)}</div>
+                    <div style="font-size:11.5px;color:var(--text-muted);">${escapeHtmlText(ex.category)} · ${escapeHtmlText(ex.level)}</div>
+                  </div>
+                  <div style="display:flex;gap:5px;flex-wrap:wrap;">
+                    <button class="action-btn" style="padding:5px 10px;font-size:11.5px;" onclick='launchWorkshopExercise(${JSON.stringify(ex)})'>▶ Graj</button>
+                  </div>
+                </div>
+              `).join('')}
+            </div>`}
+        </div>`;
+    })() : '';
+
+    const progsCardHtml = showFolder('progressions') ? (() => {
+      const filtered = libProgItems.filter(p => matchesLibSearch(p.title, p.name, p.style));
+      return `
+        <div style="background:var(--bg-card);border:1px solid var(--border);border-radius:10px;padding:13px 15px;display:flex;flex-direction:column;gap:8px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
+            <div style="display:flex;align-items:center;gap:8px;">
+              <strong style="font-size:15px;">${uiIcon('music')} Progresje akordów (${filtered.length})</strong>
+              <span style="font-size:11.5px;color:var(--text-muted);">Zapisane szkice z Kompozytora</span>
+            </div>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;">
+              <button class="chip-btn" style="padding:4px 10px;font-size:11.5px;border-color:var(--accent);color:var(--accent);" onclick="switchComposerSubtab('composer')">+ Otwórz Kompozytor</button>
+            </div>
+          </div>
+          ${filtered.length === 0 ? `<div style="font-size:12px;color:var(--text-muted);">Brak zapisanych progresji${qNorm ? ' dla filtra' : ''}. Ułóż i zapisz progresję w zakładce Kompozytor.</div>` : `
+            <div style="display:flex;flex-direction:column;gap:6px;">
+              ${filtered.map(p => {
+                const secCnt = Array.isArray(p?.composerData?.songSections) ? p.composerData.songSections.length : 1;
+                const chordCnt = Array.isArray(p?.composerData?.songSections?.[0]?.chords)
+                  ? p.composerData.songSections[0].chords.length
+                  : (Array.isArray(p?.bars) ? p.bars.length : 0);
+                return `
+                  <div class="list-row" style="padding:9px 12px;background:var(--bg-panel);">
+                    <div>
+                      <div style="font-weight:700;font-size:13.5px;">${escapeHtmlText(p.title || p.name || 'Progresja')}</div>
+                      <div style="font-size:11.5px;color:var(--text-muted);">${secCnt} sekc. · ${chordCnt} akordów · ${p.bpm || 92} BPM</div>
+                    </div>
+                    <div style="display:flex;gap:5px;flex-wrap:wrap;align-items:center;">
+                      <button class="action-btn" style="padding:5px 10px;font-size:11.5px;" onclick="openProgressionFromTrainingLibrary('${escapeHtmlText(p.id)}')">▶ Kompozytor</button>
+                      <button class="chip-btn" style="padding:4px 9px;font-size:11px;" onclick="sendProgressionFromLibraryToSweep('${escapeHtmlText(p.id)}')">${uiIcon('bolt')} → Sweep</button>
+                      <button class="chip-btn" style="padding:4px 9px;font-size:11px;" onclick="sendProgressionFromLibraryToStudio('${escapeHtmlText(p.id)}')">→ Studio TAB</button>
+                      <button class="chip-btn" style="padding:4px 9px;font-size:11px;border-color:rgba(243,146,55,0.45);color:var(--accent);" onclick="openItemInVisualizer3D('prog_lib:${escapeHtmlText(p.id)}')">Wizualizer 3D</button>
+                      <button class="chip-btn" style="padding:4px 8px;font-size:11px;color:#f87171;" onclick="deleteProgressionFromTrainingLibrary('${escapeHtmlText(p.id)}')" title="Usuń trwale">${uiIcon('trash')}</button>
+                    </div>
+                  </div>`;
+              }).join('')}
+            </div>`}
+        </div>`;
+    })() : '';
+
+    const studioCardHtml = showFolder('studio') ? (() => {
+      const filteredSaved = libStudioItems.filter(it => matchesLibSearch(it.name, it.song?.title, it.folder));
+      const filteredDemos = libDemoItems.filter(d => matchesLibSearch(d.name, d.song?.title, 'Demo'));
+      return `
+        <div style="background:var(--bg-card);border:1px solid var(--border);border-radius:10px;padding:13px 15px;display:flex;flex-direction:column;gap:8px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
+            <div style="display:flex;align-items:center;gap:8px;">
+              <strong style="font-size:15px;">${uiIcon('score')} Studio TAB (${filteredSaved.length + filteredDemos.length})</strong>
+              <span style="font-size:11.5px;color:var(--text-muted);">Twoje utwory wielościeżkowe i gotowe Demo</span>
+            </div>
+            <button class="chip-btn" style="padding:4px 10px;font-size:11.5px;border-color:var(--accent);color:var(--accent);" onclick="switchStudioSubtab('library')">+ Otwórz Pulpit Studio TAB</button>
+          </div>
+          <div style="display:flex;flex-direction:column;gap:6px;">
+            ${filteredSaved.map(it => `
+              <div class="list-row" style="padding:9px 12px;background:var(--bg-panel);">
+                <div>
+                  <div style="font-weight:700;font-size:13.5px;">${escapeHtmlText(it.song?.title || it.name || 'Projekt Studio')}</div>
+                  <div style="font-size:11.5px;color:var(--text-muted);">${it.folder ? `Folder: ${escapeHtmlText(it.folder)} · ` : ''}${it.song?.tracks?.length || 1} ścieżek · ${it.song?.tempoBpm || 110} BPM</div>
+                </div>
+                <div style="display:flex;gap:5px;flex-wrap:wrap;align-items:center;">
+                  <button class="action-btn" style="padding:5px 10px;font-size:11.5px;" onclick="openStudioItemFromLibrary('${escapeHtmlText(it.id)}', '')">▶ Otwórz w Studio TAB</button>
+                  <button class="chip-btn" style="padding:4px 9px;font-size:11px;border-color:rgba(243,146,55,0.45);color:var(--accent);" onclick="openItemInVisualizer3D('studio_lib:${escapeHtmlText(it.id)}')">Wizualizer 3D</button>
+                  <button class="chip-btn" style="padding:4px 8px;font-size:11px;" onclick="exportStudioItemFromLibrary('${escapeHtmlText(it.id)}')" title="Eksportuj do pliku">${uiIcon('upload')}</button>
+                  <button class="chip-btn" style="padding:4px 8px;font-size:11px;color:#f87171;" onclick="deleteStudioItemFromLibrary('${escapeHtmlText(it.id)}')" title="Usuń trwale">${uiIcon('trash')}</button>
+                </div>
+              </div>
+            `).join('')}
+            ${filteredDemos.map(d => `
+              <div class="list-row" style="padding:9px 12px;background:var(--bg-panel);">
+                <div>
+                  <div style="font-weight:700;font-size:13.5px;"><span style="color:var(--accent);">[Demo]</span> ${escapeHtmlText(d.name)}</div>
+                  <div style="font-size:11.5px;color:var(--text-muted);">Gotowa melodia · ${d.song?.tracks?.length || 1} ścieżek · ${d.song?.tempoBpm || 110} BPM</div>
+                </div>
+                <div style="display:flex;gap:5px;flex-wrap:wrap;align-items:center;">
+                  <button class="action-btn" style="padding:5px 10px;font-size:11.5px;" onclick="openStudioItemFromLibrary('', '${escapeHtmlText(d.demoKey)}')">▶ Otwórz w Studio TAB</button>
+                  <button class="chip-btn" style="padding:4px 9px;font-size:11px;border-color:rgba(243,146,55,0.45);color:var(--accent);" onclick="openItemInVisualizer3D('demo:${escapeHtmlText(d.demoKey)}')">Wizualizer 3D</button>
+                </div>
+              </div>
+            `).join('')}
+          </div>
+        </div>`;
+    })() : '';
+
+    const sessionsCardHtml = showFolder('sessions') ? (() => {
+      const filteredSessions = libSessions
+        .map((s, idx) => ({ s, idx }))
+        .filter(({ s }) => matchesLibSearch(s.name));
+      return `
+        <div style="background:var(--bg-card);border:1px solid var(--border);border-radius:10px;padding:13px 15px;display:flex;flex-direction:column;gap:8px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
+            <div style="display:flex;align-items:center;gap:8px;">
+              <strong style="font-size:15px;">${uiIcon('target')} Sesje treningowe (${filteredSessions.length})</strong>
+              <span style="font-size:11.5px;color:var(--text-muted);">Zestawy ćwiczeń z odliczaniem</span>
+            </div>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;">
+              <button class="chip-btn" style="padding:4px 10px;font-size:11.5px;" onclick="state.workshopSubView='add_exercise';renderStageAndInspector()">+ Kreator skali</button>
+              <button class="chip-btn" style="padding:4px 10px;font-size:11.5px;border-color:var(--accent);color:var(--accent);" onclick="state.newSessionName='';state.newSessionItems=[];state.workshopSubView='new_session';renderStageAndInspector()">+ Nowa sesja</button>
+            </div>
+          </div>
+          <div style="display:flex;flex-direction:column;gap:6px;">
+            ${filteredSessions.map(({ s, idx }) => `
+              <div class="list-row" style="padding:9px 12px;background:var(--bg-panel);">
+                <div>
+                  <div style="font-weight:700;font-size:13.5px;">${escapeHtmlText(s.name)}</div>
+                  <div style="font-size:11.5px;color:var(--text-muted);">Przerwa: ${s.breakBars} takt</div>
+                </div>
+                <div style="display:flex;gap:6px;">
+                  <button class="action-btn" style="padding:5px 10px;font-size:11.5px;" onclick="launchWorkshopSession(${idx})">▶ Graj</button>
+                  <button class="chip-btn" style="padding:5px 9px;font-size:11px;color:#f87171;" onclick="deleteWorkshopSession(${idx})">${uiIcon('trash')}</button>
+                </div>
+              </div>
+            `).join('')}
+          </div>
+        </div>`;
+    })() : '';
+
+    stage.innerHTML = `
+      <div class="fretboard-card" style="padding:18px 20px;gap:14px;">
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;">
+          <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
+            <h2 style="font-size:22px;font-weight:800;margin:0;">${uiIcon('folder')} Biblioteka</h2>
+            <input type="text" placeholder="Szukaj w folderach..." value="${escapeHtmlText(state.librarySearchQuery || '')}"
+                   style="width:210px;padding:6px 10px;font-size:12.5px;background:var(--bg-card);color:var(--text);border:1px solid var(--border);border-radius:8px;"
+                   oninput="state.librarySearchQuery=this.value;renderStageAndInspector()">
+          </div>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;">
+            <button class="chip-btn" style="padding:6px 11px;font-size:12px;" onclick="importAnyLibraryPackOrFile()" title="Wczytaj pojedynczy plik (.json) lub paczkę (.gitara-pack.json) na stałe">${uiIcon('folder')} Wczytaj plik / paczkę</button>
+            <button class="chip-btn" style="padding:6px 11px;font-size:12px;" onclick="exportAllUserLibraryPack()" title="Eksportuj wszystkie własne Sweepy, Progresje, TAB-y i projekty Studia TAB w jednym pliku">${uiIcon('layers')} Eksportuj paczkę</button>
+            <button class="chip-btn" style="padding:6px 11px;font-size:12px;" onclick="state.workshopSubView='add_exercise';renderStageAndInspector()">+ Kreator skali</button>
+            <button class="action-btn" style="padding:6px 12px;font-size:12px;" onclick="state.newSessionName='';state.newSessionItems=[];state.workshopSubView='new_session';renderStageAndInspector()">+ Nowa sesja</button>
           </div>
         </div>
 
-        <h3 style="font-size:15px;color:var(--text-muted);">Twoje sesje</h3>
-        <div style="display:flex;flex-direction:column;gap:8px;">
-          ${state.initData.sessions.map((s, idx) => `
-            <div class="list-row" style="padding:14px;">
-              <div>
-                <div style="font-weight:700;font-size:15px;">${s.name}</div>
-                <div style="font-size:12px;color:var(--text-muted);margin-top:3px;">Przerwa: ${s.breakBars} takt · Grane dzisiaj</div>
-              </div>
-              <div style="display:flex;gap:8px;">
-                <button class="action-btn" onclick="launchWorkshopSession(${idx})">▶ Graj</button>
-                <button class="chip-btn" style="padding:6px 10px;" onclick="deleteWorkshopSession(${idx})">${uiIcon('trash')}</button>
-              </div>
-            </div>
+        <div class="subtabs" style="flex-wrap:wrap;">
+          ${folderTabs.map(ft => `
+            <button class="subtab-btn ${activeFolder===ft.id?'active':''}" onclick="state.libraryActiveFolder='${ft.id}';renderStageAndInspector()">${ft.label} (${ft.count})</button>
           `).join('')}
+        </div>
+
+        <div style="display:flex;flex-direction:column;gap:12px;">
+          ${sweepsCardHtml}
+          ${tabsCardHtml}
+          ${progsCardHtml}
+          ${studioCardHtml}
+          ${sessionsCardHtml}
         </div>
       </div>`;
 
     insp.innerHTML = `
-      <div style="font-size:15px;font-weight:800;">Przebieg sesji</div>
-      <div>
-        <div class="section-label">MIĘDZY ĆWICZENIAMI</div>
-        <div class="btn-grid-2">
-          <button class="chip-btn active">Przerwa i odliczanie</button>
-          <button class="chip-btn">Od razu dalej</button>
-        </div>
+      <div style="font-size:15px;font-weight:800;">Szybkie tworzenie</div>
+      <div style="display:flex;flex-direction:column;gap:6px;">
+        <button class="chip-btn" style="text-align:left;padding:7px 10px;font-size:12px;" onclick="switchTrainingTab('sweep')">${uiIcon('bolt')} Nowy układ Sweep Picking</button>
+        <button class="chip-btn" style="text-align:left;padding:7px 10px;font-size:12px;" onclick="switchTrainingTab('exercise')">${uiIcon('edit')} Nowe Własne ćwiczenie TAB</button>
+        <button class="chip-btn" style="text-align:left;padding:7px 10px;font-size:12px;" onclick="switchComposerSubtab('composer')">${uiIcon('music')} Nowa progresja (Kompozytor)</button>
+        <button class="chip-btn" style="text-align:left;padding:7px 10px;font-size:12px;" onclick="switchStudioSubtab('editor')">${uiIcon('score')} Otwórz Edytor Studio TAB</button>
+        <button class="chip-btn" style="text-align:left;padding:7px 10px;font-size:12px;border-color:rgba(243,146,55,0.45);color:var(--accent);" onclick="openItemInVisualizer3D('studio_song')">Wizualizer 3D</button>
       </div>
       <div>
         <div class="section-label">WEJŚCIE AUDIO</div>
@@ -13846,6 +14154,14 @@ async function renderStageAndInspector() {
                         onclick="sendChordComposerProgressionToStudioTab(true, true)" title="Wyślij wszystkie sekcje całego utworu do Studio TAB (Podkład + ścieżka Lead)">
                   ${uiIcon('score')} Utwór + Lead → TAB
                 </button>` : ''}
+              <button class="chip-btn" style="padding:4px 9px;font-size:11px;"
+                      onclick="sendComposerProgressionToSweepPicking()" title="Wygeneruj dopasowane kształty Sweep Picking dla tej progresji i przejdź do zakładki Sweep">
+                ${uiIcon('bolt')} → Sweep
+              </button>
+              <button class="chip-btn" style="padding:4px 9px;font-size:11px;border-color:rgba(243,146,55,0.45);color:var(--accent);"
+                      onclick="openItemInVisualizer3D('composer_prog')" title="Podgląd tej progresji w Wizualizerze 3D">
+                Wizualizer 3D
+              </button>
               <button class="chip-btn" style="padding:4px 9px;font-size:11px;"
                       onclick="saveChordComposerProgressionLocally()" title="Zapisz progresję w lokalnej bibliotece">
                 ${uiIcon('save')} Zapisz
@@ -15241,30 +15557,45 @@ async function renderStageAndInspector() {
     const possibleForRootList = Array.isArray(data.possibleForRoot) ? data.possibleForRoot : [];
     const possibleIdSet = new Set(possibleForRootList.map(p => normalizeChordId(p.id)));
     const savedPresets = Array.isArray(state.savedSweepCompositions) ? state.savedSweepCompositions : [];
-    const savedPresetsBarHtml = isSweepTab
-      ? `<div style="display:flex;flex-direction:column;gap:6px;padding:8px 10px;background:rgba(255,255,255,0.02);border:1px solid var(--border);border-radius:9px;">
-           ${state.sweepToastMsg ? `<div style="font-size:11.5px;font-weight:700;color:#86efac;background:rgba(34,197,94,0.12);border:1px solid rgba(34,197,94,0.4);border-radius:6px;padding:4px 9px;">${escapeHtmlText(state.sweepToastMsg)}</div>` : ''}
-           <div style="display:flex;align-items:center;flex-wrap:wrap;gap:6px;">
-             <span style="font-size:10.5px;font-weight:800;color:var(--text-muted);text-transform:uppercase;letter-spacing:0.4px;">${uiIcon('book')} Moje i wczytane układy Sweep (${savedPresets.length})</span>
-             <div style="display:flex;align-items:center;flex-wrap:wrap;gap:5px;margin-left:auto;">
-               <input id="sweepSaveNameInput" type="text" placeholder="Nazwa układu Sweep..." style="width:165px;padding:4px 8px;font-size:11.5px;background:var(--bg-card);color:var(--text);border:1px solid var(--border);border-radius:6px;">
-               <button class="chip-btn" style="padding:4px 9px;font-size:11px;border-color:var(--accent);color:var(--accent);" onclick="saveCurrentSweepCompositionPreset()" title="Zapisz bieżący Sweep trwale w lokalnym folderze user_library/sweeps/">${uiIcon('save')} Zapisz lokalnie</button>
-               <button class="chip-btn" style="padding:4px 9px;font-size:11px;" onclick="exportCurrentSweepFile()" title="Eksportuj plik .gitara-sweep.json do wysłania innym">${uiIcon('upload')} Eksportuj plik</button>
-               <button class="chip-btn" style="padding:4px 9px;font-size:11px;" onclick="importSweepFilePermanently()" title="Wczytaj plik Sweep z dysku i zapisz na stałe">${uiIcon('folder')} Wczytaj plik</button>
-             </div>
+    const studioCtx = state.sweepStudioReturnCtx;
+    const curStudioSnap = (isSweepTab && window.StudioTab && typeof window.StudioTab.getCurrentSongSnapshot === 'function')
+      ? window.StudioTab.getCurrentSongSnapshot()
+      : null;
+    const hasOpenStudioSong = !!(curStudioSnap && curStudioSnap.song);
+    const sweepStudioBannerHtml = (isSweepTab && studioCtx)
+      ? `<div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;padding:7px 11px;background:rgba(243,146,55,0.10);border:1px solid rgba(243,146,55,0.42);border-radius:9px;">
+           <span style="font-size:12px;color:var(--text);">
+             ${uiIcon('score')} Ze <strong>Studio TAB</strong>: „${escapeHtmlText(studioCtx.songTitle || 'Utwór')}” · ${escapeHtmlText(studioCtx.trackName || 'Ścieżka')} (T.${(studioCtx.measureIdx || 0) + 1}${studioCtx.chordSymbol ? ` · <b>${escapeHtmlText(studioCtx.chordSymbol)}</b>` : ''})
+           </span>
+           <div style="display:flex;align-items:center;gap:6px;">
+             <button class="action-btn" style="padding:4px 11px;font-size:11.5px;" onclick="insertCurrentSweepIntoStudioTab()">↵ Wstaw ten Sweep do utworu</button>
+             <button class="chip-btn" style="padding:3px 7px;font-size:11px;" onclick="state.sweepStudioReturnCtx=null;renderStageAndInspector()" title="Ukryj pasek powrotu">✕</button>
            </div>
-           ${savedPresets.length > 0 ? `<div style="display:flex;align-items:center;flex-wrap:wrap;gap:6px;padding-top:4px;border-top:1px dashed var(--border);">
-             ${savedPresets.map((pr, pIdx) => `
-               <div style="display:inline-flex;align-items:center;gap:2px;background:var(--bg-card);border:1px solid var(--border);border-radius:7px;padding:2px 4px;">
-                 <button class="chip-btn" style="border:none;background:transparent;padding:2px 6px;font-size:11px;"
-                         onclick="loadSweepCompositionPreset(${pIdx})" title="Wczytaj zapisany układ (${(pr.items||[]).length} ogniw)">${pr.source === 'imported' ? '' + uiIcon('download') + ' ' : ''}${escapeHtmlText(pr.name)}</button>
-                 <button class="chip-btn" style="border:none;background:transparent;padding:2px 4px;font-size:10px;color:var(--text-muted);"
-                         onclick="exportSavedSweepPreset(${pIdx})" title="Eksportuj do pliku .gitara-sweep.json">${uiIcon('upload')}</button>
-                 <button class="chip-btn" style="border:none;background:transparent;padding:2px 5px;font-size:10px;color:#f87171;"
-                         onclick="deleteSweepCompositionPreset(${pIdx})" title="Usuń trwale z lokalnej biblioteki">✕</button>
-               </div>
-             `).join('')}
-           </div>` : `<div style="font-size:11px;color:var(--text-muted);">Brak zapisanych układów. Ułóż kilka sweepów (+ Dodaj) lub kliknij „Zapisz lokalnie” albo „${uiIcon('folder')} Wczytaj plik”.</div>`}
+         </div>`
+      : '';
+    const sweepToastBannerHtml = (isSweepTab && state.sweepToastMsg)
+      ? `<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:11.5px;font-weight:700;color:#86efac;background:rgba(34,197,94,0.12);border:1px solid rgba(34,197,94,0.4);border-radius:7px;padding:5px 10px;">
+           <span>${escapeHtmlText(state.sweepToastMsg)}</span>
+           <button class="chip-btn" style="padding:2px 8px;font-size:11px;border-color:rgba(134,239,172,0.5);color:#86efac;" onclick="openTrainingLibraryFolder('sweeps')">${uiIcon('folder')} Otwórz Bibliotekę →</button>
+         </div>`
+      : '';
+    const sweepHandoffStripHtml = isSweepTab
+      ? `<div style="display:flex;align-items:center;flex-wrap:wrap;gap:6px;padding:6px 10px;background:var(--bg-card);border:1px solid var(--border);border-radius:9px;">
+           <span style="font-size:11px;font-weight:800;color:var(--text-muted);text-transform:uppercase;letter-spacing:0.4px;margin-right:2px;">Wyślij / Użyj w:</span>
+           <button class="chip-btn" style="padding:4px 10px;font-size:11.5px;border-color:var(--accent);color:var(--accent);"
+                   onclick="sendCurrentSweepToStudioTab()" title="Otwórz aktualny Sweep (lub ułożoną kompozycję) jako nowy projekt w Studio TAB">${uiIcon('score')} → Studio TAB</button>
+           ${hasOpenStudioSong ? `<button class="chip-btn" style="padding:4px 10px;font-size:11.5px;border-color:#4ade80;color:#4ade80;"
+                   onclick="insertCurrentSweepIntoStudioTab()" title="Wstaw ten Sweep bezpośrednio do aktualnie otwartego utworu w Studio TAB (+ Ctrl+Z)">+ Wstaw do bieżącego utworu</button>` : ''}
+           <button class="chip-btn" style="padding:4px 10px;font-size:11.5px;"
+                   onclick="sendCurrentSweepToComposer()" title="Prześlij akordy z tego Sweepu do Kompozytora Progresji">${uiIcon('music')} → Kompozytor</button>
+           <button class="chip-btn" style="padding:4px 10px;font-size:11.5px;"
+                   onclick="openCurrentSweepInVisualizer()" title="Podgląd i odsłuch tego Sweepu na gryfie 3D">Wizualizer 3D</button>
+           <div style="display:inline-flex;align-items:center;gap:5px;margin-left:auto;flex-wrap:wrap;">
+             <button class="chip-btn" style="padding:4px 10px;font-size:11.5px;"
+                     onclick="saveCurrentSweepCompositionPreset()" title="Zapisz w centralnej Bibliotece (${savedPresets.length})">${uiIcon('save')} Zapisz</button>
+             <button class="chip-btn" style="padding:4px 10px;font-size:11.5px;"
+                     onclick="openTrainingLibraryFolder('sweeps')" title="Przejdź do zapisanych układów w zakładce Biblioteka">${uiIcon('folder')} Biblioteka (${savedPresets.length})</button>
+           </div>
          </div>`
       : '';
     const chordOptHtml = (c) => {
@@ -15300,6 +15631,84 @@ async function renderStageAndInspector() {
           : `Arpeggio: ${data.chordSymbol} <span style="color:var(--text-muted);font-weight:600;font-size:13px;">(${data.chordName})</span>`);
 
     const curTransSeg = (isTrans && tr.segments && tr.segments[state.arpActiveSegIdx]) ? tr.segments[state.arpActiveSegIdx] : null;
+    const sweepTreeOpen = state.sweepTreeOpen || {};
+    const curCompIdx = Math.max(0, Math.min(Math.max(0, compList.length - 1), (state.sweepCompIsolatedIdx !== null ? state.sweepCompIsolatedIdx : (state.sweepCompActiveIdx || 0))));
+    const nextCompIdx = (compList.length > 1) ? ((curCompIdx + 1) % compList.length) : -1;
+    const curTransIdxView = Math.max(0, Math.min(Math.max(0, (tr.segments || []).length - 1), (state.sweepIsolatedSegIdx !== null ? state.sweepIsolatedSegIdx : (state.arpActiveSegIdx || 0))));
+    const nextTransIdxView = ((tr.segments || []).length > 1) ? ((curTransIdxView + 1) % (tr.segments || []).length) : -1;
+    const diatonicTreeOpen = (isSweepSingle && compList.length === 0) || !!sweepTreeOpen.diatonic;
+    const dirShortMap = { 0: '↕ Dół-Góra', 1: '↓ W dół', 2: '↑ W górę' };
+    const dirShort = dirShortMap[state.sweepDirection ?? 0] || '↕ Dół-Góra';
+    const rhythmShort = (state.sweepMetricFit === 'sixteenths') ? 'Szesnastki' : 'Sekstole';
+    const seqShortMap = { 0: 'Prosto', 1: 'Grupy po 3', 2: 'Skoki 1–5' };
+    const seqShort = seqShortMap[state.arpSeqStyle || 0] || 'Prosto';
+    const refScaleObj = (state.initData.scales || []).find(s => s.id === state.arpDiatonicScaleId);
+    const refScaleShort = `${rootLabels[state.arpDiatonicScaleRootPc || 0]} ${refScaleObj ? refScaleObj.name.split('(')[0].trim() : ''}`.trim();
+
+    const sweepTempoMenuHtml = `
+      <details class="sweep-menu-wrap" data-sweep-menu="tempo">
+        <summary class="chip-btn" style="padding:6px 11px;font-size:12px;font-weight:700;display:inline-flex;align-items:center;gap:5px;">
+          ${uiIcon('clock')} <span id="arpBpmVal">${state.arpBpm} BPM</span> <span style="opacity:0.65;">▾</span>
+        </summary>
+        <div class="sweep-menu-panel" onclick="event.stopPropagation()">
+          <div class="section-label" style="margin:0;">TEMPO I TRYB</div>
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;background:var(--bg-card);border:1px solid var(--border);border-radius:7px;padding:4px 8px;">
+            <button class="chip-btn" style="padding:3px 9px;" onclick="setArpeggioBpm(state.arpBpm - 10)">−10</button>
+            <strong id="arpBpmMenuVal" style="color:var(--accent);font-size:13px;">${state.arpBpm} BPM</strong>
+            <button class="chip-btn" style="padding:3px 9px;" onclick="setArpeggioBpm(state.arpBpm + 10)">+10</button>
+          </div>
+          <button id="arpAutoTempoBtn" class="chip-btn ${state.arpAutoTempo?'active':''}" style="width:100%;font-size:11.5px;padding:6px 8px;text-align:left;"
+                  onclick="toggleArpAutoTempo()" title="Po każdym pełnym odegraniu podnosi tempo o +4 BPM">
+            ${uiIcon('bolt')} Auto-Tempo: ${state.arpAutoTempo ? '+4 BPM (Wł.)' : 'Wył.'}
+          </button>
+          <button class="chip-btn ${curSeqOn?'active':''}" style="width:100%;font-size:11.5px;padding:6px 8px;text-align:left;"
+                  onclick="toggleArpOrSweepLoop()" title="Wł.: odtwarza całą kolejność taktów (na gryfie #1 + #2). Wył.: izoluje wybrany takt.">
+            ${uiIcon('skip')} Po kolei: ${curSeqOn ? 'Wł.' : 'Wył.'}
+          </button>
+        </div>
+      </details>`;
+
+    const sweepExportMenuHtml = `
+      <details class="sweep-menu-wrap" data-sweep-menu="export">
+        <summary class="chip-btn" style="padding:6px 11px;font-size:12px;font-weight:700;border-color:var(--accent);color:var(--accent);display:inline-flex;align-items:center;gap:5px;">
+          ${uiIcon('score')} Więcej / Plik <span style="opacity:0.75;">▾</span>
+        </summary>
+        <div class="sweep-menu-panel" onclick="event.stopPropagation()">
+          <div class="section-label" style="margin:0;">STUDIO TAB I WŁASNE ĆWICZENIE</div>
+          <button class="chip-btn" style="width:100%;font-size:11.5px;padding:6px 8px;text-align:left;"
+                  onclick="${(isSweepSingle && compList.length > 0) ? 'copySweepCompositionToStudioTab(this)' : 'copyArpeggioToStudioTab(this)'}">
+            ${uiIcon('copy')} Kopiuj do schowka Studio
+          </button>
+          <button class="chip-btn" style="width:100%;font-size:11.5px;padding:6px 8px;text-align:left;"
+                  onclick="${(isSweepSingle && compList.length > 0) ? 'sendSweepCompositionToExerciseTab()' : 'sendArpeggioToExerciseTab()'}">
+            ${uiIcon('edit')} Otwórz we Własnym ćwiczeniu / GP5
+          </button>
+          <div style="border-top:1px solid var(--border);margin:2px 0;"></div>
+          <div class="section-label" style="margin:0;">PLIK I BIBLIOTEKA</div>
+          <button class="chip-btn" style="width:100%;font-size:11.5px;padding:6px 8px;text-align:left;"
+                  onclick="saveCurrentSweepCompositionPreset()">${uiIcon('save')} Zapisz układ</button>
+          <button class="chip-btn" style="width:100%;font-size:11.5px;padding:6px 8px;text-align:left;"
+                  onclick="exportCurrentSweepFile()">${uiIcon('upload')} Eksportuj .gitara-sweep.json</button>
+          <button class="chip-btn" style="width:100%;font-size:11.5px;padding:6px 8px;text-align:left;"
+                  onclick="importSweepFilePermanently()">${uiIcon('folder')} Wczytaj plik z dysku</button>
+          <button class="chip-btn" style="width:100%;font-size:11.5px;padding:6px 8px;text-align:left;border-color:var(--accent);color:var(--accent);"
+                  onclick="openTrainingLibraryFolder('sweeps')">${uiIcon('folder')} Otwórz Bibliotekę Sweep (${savedPresets.length})</button>
+        </div>
+      </details>`;
+
+    const sweepDiatonicTreeHtml = isSweepTab
+      ? `<details class="sweep-tree" data-sweep-tree="diatonic" ${diatonicTreeOpen ? 'open' : ''} ontoggle="toggleSweepTreeBranch('diatonic', this.open)">
+           <summary>
+             <span class="sweep-tree-arrow">▸</span>
+             <span>${uiIcon('grid')} Akordy diatoniczne w skali</span>
+             <span class="sweep-tree-meta">${escapeHtmlText(data.scaleFullName || refScaleShort)}</span>
+           </summary>
+           <div class="sweep-tree-body">
+             ${buildArpDiatonicSectionHtml(data, true, isSweepSingle)}
+           </div>
+         </details>`
+      : '';
+
     stage.innerHTML = `
       <div class="fretboard-card" style="gap:10px;padding:12px 14px;">
         <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
@@ -15307,50 +15716,48 @@ async function renderStageAndInspector() {
             <div style="font-size:16px;font-weight:800;color:var(--text);">${stageHeading}</div>
             ${formulaHtml || `<div style="font-size:11.5px;color:var(--text-muted);margin-top:2px;">${tr.description}</div>`}
           </div>
-          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+          <div style="display:flex;align-items:center;gap:7px;flex-wrap:wrap;">
             ${!isTrans ? `<button class="chip-btn" style="padding:6px 10px;font-size:12px;" onclick="playArpeggioChordPreview()" title="Posłuchaj akordu bazowego">${uiIcon('guitar')} Akord</button>` : ''}
             <button id="arpPlayBtn" class="chip-btn ${isMainPlayActive?'active':''}" style="padding:6px 13px;font-weight:700;"
                     onclick="toggleArpeggioPlayback()">
               ${isMainPlayActive ? '' + uiIcon('stop') + ' Stop' : '▶ Odsłuchaj'}
             </button>
             ${isSweepTab ? `
-              <button class="chip-btn ${curSeqOn?'active':''}" style="padding:6px 10px;font-size:12px;"
-                      onclick="toggleArpOrSweepLoop()"
-                      title="Wł.: wyświetla i odtwarza całą kolejność taktów. Wył.: izoluje i odtwarza tylko wybrany takt.">${uiIcon('skip')} Po kolei: ${curSeqOn ? 'Wł.' : 'Wył.'}</button>
-              ${isSweepHasIsolation ? `
-                <button class="chip-btn" style="padding:6px 10px;font-size:12px;border-color:rgba(243,146,55,0.5);color:var(--accent);"
-                        onclick="clearSweepIsolatedSegment()"
-                        title="Pokaż z powrotem całą kolejność wszystkich taktów na gryfie">↺ Cała kolejność</button>
-              ` : ''}
               <button class="chip-btn ${state.sweepLoop?'active':''}" style="padding:6px 10px;font-size:12px;"
                       onclick="toggleSweepLoopOnly()"
                       title="Zapętlaj odtwarzanie wybranego kształtu lub progresji Sweep">${uiIcon('repeat')} Pętla: ${state.sweepLoop ? 'Wł.' : 'Wył.'}</button>
+              ${sweepTempoMenuHtml}
+              ${sweepExportMenuHtml}
             ` : `
               <button class="chip-btn ${curLoopOn?'active':''}" style="padding:6px 10px;font-size:12px;"
                       onclick="toggleArpOrSweepLoop()">${uiIcon('repeat')} Pętla: ${curLoopOn ? 'Wł.' : 'Wył.'}</button>
+              <div style="display:flex;align-items:center;gap:5px;background:var(--bg-card);border:1px solid var(--border);border-radius:8px;padding:3px 7px;font-size:12px;">
+                <button class="chip-btn" style="padding:2px 6px;" onclick="setArpeggioBpm(state.arpBpm - 10)">−10</button>
+                <strong id="arpBpmVal" style="min-width:52px;text-align:center;color:var(--accent);">${state.arpBpm} BPM</strong>
+                <button class="chip-btn" style="padding:2px 6px;" onclick="setArpeggioBpm(state.arpBpm + 10)">+10</button>
+              </div>
+              <button id="arpAutoTempoBtn" class="chip-btn ${state.arpAutoTempo?'active':''}" style="padding:6px 10px;font-size:12px;"
+                      onclick="toggleArpAutoTempo()"
+                      title="Po każdym pełnym odegraniu podnosi tempo o +4 BPM">${uiIcon('bolt')} Auto-Tempo: ${state.arpAutoTempo ? '+4 BPM' : 'Wył.'}</button>
+              <button class="chip-btn" style="padding:6px 11px;font-size:12px;border-color:var(--accent);color:var(--accent);"
+                      onclick="sendArpeggioToExerciseTab()" title="Przenieś sekwencję do Edytora Ćwiczeń (ćwiczenie z mikrofonem i eksport GP5/MIDI)">
+                ${uiIcon('edit')} Ćwicz w TAB / GP5
+              </button>
+              <button class="chip-btn" style="padding:6px 11px;font-size:12px;"
+                      onclick="copyArpeggioToStudioTab(this)" title="Skopiuj to Arpeggio do schowka Studia TAB (wklej Ctrl+V w wybranym takcie)">
+                ${uiIcon('copy')} Kopiuj do Studia
+              </button>
+              <button class="chip-btn" style="padding:6px 11px;font-size:12px;border-color:var(--accent);color:var(--accent);"
+                      onclick="sendArpeggioToStudioTab()" title="Wyślij arpeggio jako nowy projekt w Studio TAB">
+                ${uiIcon('score')} Do Studia TAB
+              </button>
             `}
-            <div style="display:flex;align-items:center;gap:5px;background:var(--bg-card);border:1px solid var(--border);border-radius:8px;padding:3px 7px;font-size:12px;">
-              <button class="chip-btn" style="padding:2px 6px;" onclick="setArpeggioBpm(state.arpBpm - 10)">−10</button>
-              <strong id="arpBpmVal" style="min-width:52px;text-align:center;color:var(--accent);">${state.arpBpm} BPM</strong>
-              <button class="chip-btn" style="padding:2px 6px;" onclick="setArpeggioBpm(state.arpBpm + 10)">+10</button>
-            </div>
-            <button id="arpAutoTempoBtn" class="chip-btn ${state.arpAutoTempo?'active':''}" style="padding:6px 10px;font-size:12px;"
-                    onclick="toggleArpAutoTempo()"
-                    title="Po każdym pełnym odegraniu podnosi tempo o +4 BPM">${uiIcon('bolt')} Auto-Tempo: ${state.arpAutoTempo ? '+4 BPM' : 'Wył.'}</button>
-            <button class="chip-btn" style="padding:6px 11px;font-size:12px;border-color:var(--accent);color:var(--accent);"
-                    onclick="sendArpeggioToExerciseTab()" title="Przenieś sekwencję do Edytora Ćwiczeń (ćwiczenie z mikrofonem i eksport GP5/MIDI)">
-              ${uiIcon('edit')} Ćwicz w TAB / GP5
-            </button>
-            <button class="chip-btn" style="padding:6px 11px;font-size:12px;"
-                    onclick="copyArpeggioToStudioTab(this)" title="Skopiuj to Arpeggio / Sweep do schowka Studia TAB (wklej Ctrl+V w wybranym takcie)">
-              ${uiIcon('copy')} Kopiuj do Studia
-            </button>
-            <button class="chip-btn" style="padding:6px 11px;font-size:12px;border-color:var(--accent);color:var(--accent);"
-                    onclick="sendArpeggioToStudioTab()" title="Wyślij arpeggio / sweep jako nowy projekt w Studio TAB">
-              ${uiIcon('score')} Do Studia TAB
-            </button>
           </div>
         </div>
+
+        ${sweepStudioBannerHtml}
+        ${sweepToastBannerHtml}
+        ${sweepHandoffStripHtml}
 
         ${isSweepSingle ? `
           <div style="display:flex;align-items:stretch;gap:8px;">
@@ -15371,46 +15778,6 @@ async function renderStageAndInspector() {
               </button>
             </div>
           </div>
-
-          <div style="background:rgba(255,255,255,0.02);border:1px solid #2b231d;border-radius:10px;padding:8px 12px;display:flex;flex-direction:column;gap:8px;">
-            <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;">
-              <div style="display:flex;align-items:center;flex-wrap:wrap;gap:5px;">
-                <span style="font-size:10.5px;font-weight:700;color:var(--text-muted);text-transform:uppercase;letter-spacing:0.4px;margin-right:2px;">Ruch:</span>
-                <button class="chip-btn ${(state.sweepDirection ?? 0)===0?'active':''}" style="padding:3px 9px;font-size:11px;"
-                        onclick="setSweepDirectionAndFit(0)">↕ Pełny (Dół-Góra)</button>
-                <button class="chip-btn ${(state.sweepDirection ?? 0)===1?'active':''}" style="padding:3px 9px;font-size:11px;"
-                        onclick="setSweepDirectionAndFit(1)">↓ Tylko w dół</button>
-                <button class="chip-btn ${(state.sweepDirection ?? 0)===2?'active':''}" style="padding:3px 9px;font-size:11px;"
-                        onclick="setSweepDirectionAndFit(2)">↑ Tylko w górę</button>
-                <span style="width:1px;height:16px;background:#3a2f26;margin:0 4px;"></span>
-                <span style="font-size:10.5px;font-weight:700;color:var(--text-muted);text-transform:uppercase;letter-spacing:0.4px;margin-right:2px;">Rytm:</span>
-                <button class="chip-btn ${state.sweepMetricFit==='sixteenths'?'active':''}" style="padding:3px 9px;font-size:11px;"
-                        onclick="setSweepMetricFit('sixteenths')" title="Podział szesnastkowy (4 nuty na ćwierćnutę)">${uiIcon('music')} Szesnastki</button>
-                <button class="chip-btn ${state.sweepMetricFit!=='sixteenths'?'active':''}" style="padding:3px 9px;font-size:11px;"
-                        onclick="setSweepMetricFit('sextuplets')" title="Podział sekstolowy / triolowy (6 nut na ćwierćnutę)">${uiIcon('music')} Sekstole</button>
-              </div>
-              <div style="font-size:11px;font-weight:700;color:#d6cec2;background:rgba(255,255,255,0.04);border:1px solid #352a20;border-radius:6px;padding:3px 8px;white-space:nowrap;">
-                ${formatSweepMetricSummary(activeSteps, state.sweepMetricFit)}
-              </div>
-            </div>
-
-            ${(data.positions && data.positions.length > 0) ? `
-              <div style="display:flex;align-items:center;flex-wrap:wrap;gap:6px;">
-                <span style="font-size:10.5px;font-weight:700;color:var(--text-muted);text-transform:uppercase;letter-spacing:0.4px;white-space:nowrap;">Pozycje kształtu (${data.positions.length}):</span>
-                <div class="pos-pill-grid">
-                  ${data.positions.map((pos, pIdx) => `
-                    <button class="chip-btn pos-pill-btn ${effSweepPosIdx===pos.idx?'active':''}"
-                            title="${String(pos.label || '').replace(/"/g, '&quot;')}"
-                            onclick="stopArpeggioPlayback(false);state.sweepPosIdx=${pos.idx};state.sweepCompIsolatedIdx=null;state.sweepCompShowFullOnFretboard=false;saveSettings();renderStageAndInspector()">
-                      ${formatCompactPositionLabel(pos, pIdx)}
-                    </button>
-                  `).join('')}
-                </div>
-              </div>
-            ` : ''}
-
-            ${buildArpDiatonicSectionHtml(data, true, true)}
-          </div>
         ` : `
           <div id="arpTabSvgWrap" style="background:#14100d;border:1px solid #2b231d;border-radius:10px;padding:8px 12px;overflow-x:auto;">
             ${tabSvg}
@@ -15420,31 +15787,14 @@ async function renderStageAndInspector() {
         ${(isSweepSingle && compList.length > 0) ? `
           <div style="background:rgba(255,255,255,0.02);border:1px solid #352a20;border-radius:10px;padding:10px 12px;display:flex;flex-direction:column;gap:8px;">
             <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
-              <div class="section-label" style="margin:0;">${uiIcon('layers')} UKŁADANIE SWEEPÓW — TWOJA KOMPOZYCJA (${compList.length} ogniw · ${compSteps.length} nut${getSweepBarFillText(compList, compSteps.length)})</div>
+              <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                <div class="section-label" style="margin:0;">${uiIcon('layers')} UKŁADANIE SWEEPÓW (${compList.length} ogniw · ${compSteps.length} nut${getSweepBarFillText(compList, compSteps.length)})</div>
+                <span style="font-size:10.5px;color:var(--text-muted);">Gryf: <b style="color:var(--accent);">1 · Aktywny</b> + <b style="color:#7dd3fc;">2 · Następny</b></span>
+              </div>
               <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
                 <button id="sweepCompPlayBtn" class="chip-btn ${isCompPlayActive?'active':''}" style="padding:5px 11px;font-size:11.5px;font-weight:700;"
                         onclick="toggleSweepCompositionPlayback()">
                   ${isCompPlayActive ? '' + uiIcon('stop') + ' Stop' : '▶ Odsłuchaj kompozycję'}
-                </button>
-                <button class="chip-btn" style="padding:5px 10px;font-size:11.5px;"
-                        onclick="saveCurrentSweepCompositionPreset()" title="Zapisz bieżący układ sweepów lokalnie na dysku">
-                  ${uiIcon('save')} Zapisz układ
-                </button>
-                <button class="chip-btn" style="padding:5px 10px;font-size:11.5px;"
-                        onclick="exportCurrentSweepFile()" title="Eksportuj ten układ Sweep do pliku">
-                  ${uiIcon('upload')} Eksportuj
-                </button>
-                <button class="chip-btn" style="padding:5px 10px;font-size:11.5px;border-color:var(--accent);color:var(--accent);"
-                        onclick="sendSweepCompositionToExerciseTab()">
-                  ${uiIcon('edit')} Ćwicz kompozycję w TAB / GP5
-                </button>
-                <button class="chip-btn" style="padding:5px 10px;font-size:11.5px;"
-                        onclick="copySweepCompositionToStudioTab(this)" title="Skopiuj całą kompozycję Sweep do schowka Studia TAB (Ctrl+V w Studio)">
-                  ${uiIcon('copy')} Kopiuj do Studia
-                </button>
-                <button class="chip-btn" style="padding:5px 10px;font-size:11.5px;border-color:var(--accent);color:var(--accent);"
-                        onclick="sendSweepCompositionToStudioTab()">
-                  ${uiIcon('score')} Do Studia TAB
                 </button>
                 <button class="chip-btn" style="padding:5px 9px;font-size:11px;color:#f87171;border-color:#7f1d1d;"
                         onclick="clearSweepComposition()">
@@ -15452,25 +15802,23 @@ async function renderStageAndInspector() {
                 </button>
               </div>
             </div>
-            <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:7px;">
+            <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(156px,1fr));gap:7px;">
               ${compList.map((seg, idx) => {
-                const isCompCardSel = (state.sweepCompIsolatedIdx !== null)
-                  ? (idx === state.sweepCompIsolatedIdx)
-                  : (isCompPlayActive && idx === state.sweepCompActiveIdx);
-                const segColor = sweepPal[idx % sweepPal.length];
-                const cardTopStyle = (state.sweepCompIsolatedIdx === null && state.sweepSequential && compList.length > 1)
-                  ? `border-top:2px solid ${segColor};`
-                  : '';
+                const isFirstActive = (idx === curCompIdx);
+                const isSecondNext = (idx === nextCompIdx && !isFirstActive);
+                const cardTopStyle = isFirstActive
+                  ? 'border-top:2px solid var(--accent);'
+                  : (isSecondNext ? 'border:1px dashed #38bdf8;background:rgba(56,189,248,0.06);' : '');
                 return `
-                <div class="chord-box-card ${isCompCardSel?'selected':''}" data-sweep-comp-seg="${idx}"
+                <div class="chord-box-card ${isFirstActive?'selected':''}" data-sweep-comp-seg="${idx}"
                      style="align-items:flex-start;text-align:left;padding:7px 9px;gap:2px;${cardTopStyle}"
                      onclick="selectSweepCompItem(${idx})"
-                     title="Kliknij takt, aby wyświetlić na gryfie tylko jego (ponowne kliknięcie = cała kolejność)">
-                  <div style="display:flex;justify-content:space-between;width:100%;font-size:10px;color:var(--text-muted);">
-                    <span>${idx + 1}.</span>
+                     title="Kliknij ogniwo, aby wyświetlić je jako #1 i podświetlić #2 na gryfie">
+                  <div style="display:flex;justify-content:space-between;width:100%;font-size:10px;color:var(--text-muted);gap:4px;">
+                    <span>${idx + 1}. ${isFirstActive ? '<b style="color:var(--accent);">1 · Aktywny</b>' : (isSecondNext ? '<b style="color:#7dd3fc;">2 · Następny</b>' : '')}</span>
                     <span>${seg.sweepStrings} str. · pr. ${seg.minFret}–${seg.maxFret}</span>
                   </div>
-                  <div style="font-size:16px;font-weight:800;color:var(--accent);">${seg.symbol}</div>
+                  <div style="font-size:16px;font-weight:800;color:${isFirstActive?'var(--accent)':(isSecondNext?'#7dd3fc':'var(--text)')};">${seg.symbol}</div>
                   <div style="font-size:10.5px;color:#d6cec2;line-height:1.25;">Poz. ${(seg.posIdx || 0) + 1} · ${seg.rangeLabel || ''}</div>
                   <div style="display:flex;gap:4px;margin-top:4px;width:100%;" onclick="event.stopPropagation()">
                     <button class="chip-btn" style="padding:2px 6px;font-size:10px;opacity:${idx===0?'0.4':'1'};" ${idx===0?'disabled':''}
@@ -15496,17 +15844,11 @@ async function renderStageAndInspector() {
           </div>
         ` : ''}
 
-        ${isSweepTab ? savedPresetsBarHtml : ''}
-
         ${isTrans ? `
           <div>
             <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:6px;">
               <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-                <div class="section-label" style="margin:0;">${(state.sweepIsolatedSegIdx !== null)
-                  ? `WYBRANY TAKT ${state.sweepIsolatedSegIdx + 1}/${(tr.segments || []).length} — KLIKNIJ PONOWNIE, ABY WRÓCIĆ DO CAŁEJ KOLEJNOŚCI`
-                  : (state.sweepSequential
-                      ? 'CAŁA KOLEJNOŚĆ — KLIKNIJ TAKT, ABY POKAZAĆ TYLKO JEGO'
-                      : 'KOLEJNE OGNIWA PRZEJŚCIA (KLIKNIJ TAKT)')}</div>
+                <div class="section-label" style="margin:0;">KOLEJNE OGNIWA PRZEJŚCIA · GRYF: 1 · AKTYWNY + 2 · NASTĘPNY</div>
                 ${state.sweepIsolatedSegIdx !== null ? `
                   <button class="chip-btn" style="padding:2px 8px;font-size:11px;border-color:rgba(243,146,55,0.48);color:var(--accent);"
                           onclick="clearSweepIsolatedSegment()">↺ Cała kolejność</button>
@@ -15529,30 +15871,29 @@ async function renderStageAndInspector() {
             </div>
             <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;">
               ${(tr.segments || []).map((seg, idx) => {
-                const isCardSel = (state.sweepIsolatedSegIdx !== null)
-                  ? (idx === state.sweepIsolatedSegIdx)
-                  : ((state.arpPlaying && idx === state.arpActiveSegIdx) || (!state.sweepSequential && idx === state.arpActiveSegIdx));
-                const segColor = sweepPal[idx % sweepPal.length];
-                const topAccent = (state.sweepIsolatedSegIdx === null && state.sweepSequential)
-                  ? `border-top:2px solid ${segColor};`
-                  : '';
+                const isFirstActive = (idx === curTransIdxView);
+                const isSecondNext = (idx === nextTransIdxView && !isFirstActive);
+                const cardTopStyle = isFirstActive
+                  ? 'border-top:2px solid var(--accent);'
+                  : (isSecondNext ? 'border:1px dashed #38bdf8;background:rgba(56,189,248,0.06);' : '');
                 return `
-                <div class="chord-box-card ${isCardSel?'selected':''}" data-sweep-seg="${idx}"
-                     style="align-items:flex-start;text-align:left;padding:8px 10px;gap:3px;${topAccent}"
+                <div class="chord-box-card ${isFirstActive?'selected':''}" data-sweep-seg="${idx}"
+                     style="align-items:flex-start;text-align:left;padding:8px 10px;gap:3px;${cardTopStyle}"
                      onclick="selectArpTransitionSegment(${idx})"
-                     title="Kliknij takt, aby wyświetlić na gryfie tylko jego (ponowne kliknięcie = cała kolejność)">
-                  <div style="display:flex;justify-content:space-between;width:100%;font-size:10.5px;color:var(--text-muted);">
-                    <span>${idx + 1}. ${seg.roman}</span>
+                     title="Kliknij takt, aby ustawić go jako #1 i podświetlić #2 na gryfie">
+                  <div style="display:flex;justify-content:space-between;width:100%;font-size:10.5px;color:var(--text-muted);gap:4px;">
+                    <span>${idx + 1}. ${seg.roman} ${isFirstActive ? '<b style="color:var(--accent);">1 · Aktywny</b>' : (isSecondNext ? '<b style="color:#7dd3fc;">2 · Następny</b>' : '')}</span>
                     <span>${seg.stringSpan} str. · pr. ${seg.minFret}–${seg.maxFret}</span>
                   </div>
-                  <div style="font-size:18px;font-weight:800;color:var(--accent);">${seg.symbol}</div>
+                  <div style="font-size:18px;font-weight:800;color:${isFirstActive?'var(--accent)':(isSecondNext?'#7dd3fc':'var(--text)')};">${seg.symbol}</div>
                   <div style="font-size:10.5px;color:#d6cec2;line-height:1.25;">${seg.hint}</div>
                 </div>
               `;}).join('')}
             </div>
           </div>
-          ${buildArpDiatonicSectionHtml(data, true, false)}
-        ` : (isSweepSingle ? '' : buildArpDiatonicSectionHtml(data, isSweepTab, false))}
+        ` : ''}
+
+        ${isSweepTab ? `${sweepDiatonicTreeHtml}` : buildArpDiatonicSectionHtml(data, false, false)}
       </div>`;
 
     const sweepSetLabelsMap = {
@@ -15568,6 +15909,29 @@ async function renderStageAndInspector() {
     const availStringIndices = Array.from({ length: nVisStr }, (_, i) => i);
 
     if (isSweepTab) {
+      const activeSetObj = curSweepSets.find(ss => ss.idx === effStrSet) || curSweepSets[0];
+      const setShort = activeSetObj ? activeSetObj.lbl.split('(')[0].trim() : `${state.arpSweepStrings} str.`;
+      const pickingTreeSummary = `${dirShort} · ${rhythmShort}${seqShort !== 'Prosto' ? ' · ' + seqShort : ''} · ${setShort}`;
+      const scaleTreeSummary = `${refScaleShort} · ${possibleForRootList.length} arpeggiów`;
+      const curChordNormInsp = normalizeChordId(state.chordId);
+      const possibleArpsTreeHtml = `
+        <div style="background:rgba(255,255,255,0.02);border:1px solid var(--border);border-radius:8px;padding:7px 8px;display:flex;flex-direction:column;gap:5px;">
+          <div class="section-label" style="margin:0;color:var(--green);">
+            ${uiIcon('bulb')} MOŻLIWE ARPEGGIA W SKALI (${possibleForRootList.length}) — ${rootLabels[state.rootPc]}
+          </div>
+          ${possibleForRootList.length > 0 ? `
+            <div style="display:flex;flex-wrap:wrap;gap:4px;">
+              ${possibleForRootList.map(p => {
+                const pAct = (normalizeChordId(p.id) === curChordNormInsp);
+                return `
+                  <button class="chip-btn ${pAct?'active':''}" style="padding:3px 7px;font-size:11px;"
+                          onclick="stopArpeggioPlayback(false);state.chordId='${p.id}';saveSettings();renderStageAndInspector()"
+                          title="${p.name} (${p.category})">${p.symbol}</button>`;
+              }).join('')}
+            </div>
+          ` : `<div style="font-size:11px;color:var(--text-muted);line-height:1.35;">Pryma <strong>${rootLabels[state.rootPc]}</strong> nie należy do skali <strong>${data.scaleFullName}</strong>.</div>`}
+        </div>`;
+
       insp.innerHTML = `
         <div>
           <div class="section-label">TRYB SWEEP PICKING</div>
@@ -15612,48 +15976,6 @@ async function renderStageAndInspector() {
           </div>
 
           <div>
-            <div class="section-label">RUCH, RYTM I SEKWENCJA</div>
-            <div class="btn-grid-3" style="margin-bottom:5px;">
-              <button class="chip-btn ${(state.sweepDirection ?? 0)===0?'active':''}" style="font-size:10.5px;padding:5px 3px;" onclick="setSweepDirectionAndFit(0)">↕ Dół-Góra</button>
-              <button class="chip-btn ${(state.sweepDirection ?? 0)===1?'active':''}" style="font-size:10.5px;padding:5px 3px;" onclick="setSweepDirectionAndFit(1)">↓ W dół</button>
-              <button class="chip-btn ${(state.sweepDirection ?? 0)===2?'active':''}" style="font-size:10.5px;padding:5px 3px;" onclick="setSweepDirectionAndFit(2)">↑ W górę</button>
-            </div>
-            <div class="btn-grid-2" style="margin-bottom:5px;">
-              <button class="chip-btn ${state.sweepMetricFit==='sixteenths'?'active':''}" style="font-size:11px;padding:5px 4px;" onclick="setSweepMetricFit('sixteenths')">${uiIcon('music')} Szesnastki</button>
-              <button class="chip-btn ${state.sweepMetricFit!=='sixteenths'?'active':''}" style="font-size:11px;padding:5px 4px;" onclick="setSweepMetricFit('sextuplets')">${uiIcon('music')} Sekstole</button>
-            </div>
-            <div class="btn-grid-3">
-              <button class="chip-btn ${state.arpSeqStyle===0?'active':''}" style="font-size:11px;" onclick="stopArpeggioPlayback(false);state.arpSeqStyle=0;saveSettings();renderStageAndInspector()">Prosto</button>
-              <button class="chip-btn ${state.arpSeqStyle===1?'active':''}" style="font-size:11px;" onclick="stopArpeggioPlayback(false);state.arpSeqStyle=1;saveSettings();renderStageAndInspector()">Grupy po 3</button>
-              <button class="chip-btn ${state.arpSeqStyle===2?'active':''}" style="font-size:11px;" onclick="stopArpeggioPlayback(false);state.arpSeqStyle=2;saveSettings();renderStageAndInspector()">Skoki 1–5</button>
-            </div>
-          </div>
-
-          <div>
-            <div class="section-label">SKALA DLA SWEEP PICKING</div>
-            <select onchange="stopArpeggioPlayback(false);state.arpDiatonicScaleId=this.value;saveSettings();renderStageAndInspector();">
-              ${(state.initData.scales || []).map(s => `<option value="${s.id}" ${s.id===state.arpDiatonicScaleId?'selected':''}>${s.name}</option>`).join('')}
-            </select>
-            <div class="btn-grid-2" style="margin-top:6px;">
-              <button class="chip-btn ${!state.arpDiatonicSevenths?'active':''}" style="padding:5px 6px;font-size:11px;"
-                      onclick="stopArpeggioPlayback(false);state.arpDiatonicSevenths=false;saveSettings();renderStageAndInspector()">Trójdźwięki</button>
-              <button class="chip-btn ${state.arpDiatonicSevenths?'active':''}" style="padding:5px 6px;font-size:11px;"
-                      onclick="stopArpeggioPlayback(false);state.arpDiatonicSevenths=true;saveSettings();renderStageAndInspector()">Septymowe</button>
-            </div>
-            <button class="chip-btn ${state.arpTransitionId==='diatonic_climb'?'active':''}" style="width:100%;margin-top:6px;padding:6px 8px;font-size:11.5px;"
-                    onclick="launchDiatonicScaleSweep()">
-              ${uiIcon('bolt')} Wspinaczka po wybranej skali
-            </button>
-          </div>
-          ${state.arpTransitionId === 'same_chord_inversions' ? `
-            <div>
-              <div class="section-label">AKORD DLA INWERSJI</div>
-              <select onchange="stopArpeggioPlayback(false);state.chordId=this.value;saveSettings();renderStageAndInspector();">
-                ${groupedChordsHtml}
-              </select>
-            </div>
-          ` : ''}
-          <div>
             <div class="section-label">GOTOWE PROGRESJE SWEEP PICKING (${(data.transitionPresets || []).length})</div>
             <div style="display:flex;flex-direction:column;gap:6px;">
               ${(data.transitionPresets || []).map(p => `
@@ -15668,8 +15990,63 @@ async function renderStageAndInspector() {
               `).join('')}
             </div>
           </div>
+
+          <details class="sweep-tree" data-sweep-tree="picking" ${sweepTreeOpen.picking ? 'open' : ''} ontoggle="toggleSweepTreeBranch('picking', this.open)">
+            <summary>
+              <span class="sweep-tree-arrow">▸</span>
+              <span>Kostkowanie, rytm i sekwencja</span>
+              <span class="sweep-tree-meta">${dirShort} · ${rhythmShort}</span>
+            </summary>
+            <div class="sweep-tree-body">
+              <div class="btn-grid-3">
+                <button class="chip-btn ${(state.sweepDirection ?? 0)===0?'active':''}" style="font-size:10.5px;padding:5px 3px;" onclick="setSweepDirectionAndFit(0)">↕ Dół-Góra</button>
+                <button class="chip-btn ${(state.sweepDirection ?? 0)===1?'active':''}" style="font-size:10.5px;padding:5px 3px;" onclick="setSweepDirectionAndFit(1)">↓ W dół</button>
+                <button class="chip-btn ${(state.sweepDirection ?? 0)===2?'active':''}" style="font-size:10.5px;padding:5px 3px;" onclick="setSweepDirectionAndFit(2)">↑ W górę</button>
+              </div>
+              <div class="btn-grid-2">
+                <button class="chip-btn ${state.sweepMetricFit==='sixteenths'?'active':''}" style="font-size:11px;padding:5px 4px;" onclick="setSweepMetricFit('sixteenths')">${uiIcon('music')} Szesnastki</button>
+                <button class="chip-btn ${state.sweepMetricFit!=='sixteenths'?'active':''}" style="font-size:11px;padding:5px 4px;" onclick="setSweepMetricFit('sextuplets')">${uiIcon('music')} Sekstole</button>
+              </div>
+              <div class="btn-grid-3">
+                <button class="chip-btn ${state.arpSeqStyle===0?'active':''}" style="font-size:11px;" onclick="stopArpeggioPlayback(false);state.arpSeqStyle=0;saveSettings();renderStageAndInspector()">Prosto</button>
+                <button class="chip-btn ${state.arpSeqStyle===1?'active':''}" style="font-size:11px;" onclick="stopArpeggioPlayback(false);state.arpSeqStyle=1;saveSettings();renderStageAndInspector()">Grupy po 3</button>
+                <button class="chip-btn ${state.arpSeqStyle===2?'active':''}" style="font-size:11px;" onclick="stopArpeggioPlayback(false);state.arpSeqStyle=2;saveSettings();renderStageAndInspector()">Skoki 1–5</button>
+              </div>
+            </div>
+          </details>
+
+          <details class="sweep-tree" data-sweep-tree="scale" ${sweepTreeOpen.scale ? 'open' : ''} ontoggle="toggleSweepTreeBranch('scale', this.open)">
+            <summary>
+              <span class="sweep-tree-arrow">▸</span>
+              <span>Skala dla przejść i inwersje</span>
+              <span class="sweep-tree-meta">${escapeHtmlText(data.scaleFullName || refScaleShort)}</span>
+            </summary>
+            <div class="sweep-tree-body">
+              <select onchange="stopArpeggioPlayback(false);state.arpDiatonicScaleId=this.value;saveSettings();renderStageAndInspector();">
+                ${(state.initData.scales || []).map(s => `<option value="${s.id}" ${s.id===state.arpDiatonicScaleId?'selected':''}>${s.name}</option>`).join('')}
+              </select>
+              <div class="btn-grid-2">
+                <button class="chip-btn ${!state.arpDiatonicSevenths?'active':''}" style="padding:5px 6px;font-size:11px;"
+                        onclick="stopArpeggioPlayback(false);state.arpDiatonicSevenths=false;saveSettings();renderStageAndInspector()">Trójdźwięki</button>
+                <button class="chip-btn ${state.arpDiatonicSevenths?'active':''}" style="padding:5px 6px;font-size:11px;"
+                        onclick="stopArpeggioPlayback(false);state.arpDiatonicSevenths=true;saveSettings();renderStageAndInspector()">Septymowe</button>
+              </div>
+              <button class="chip-btn ${state.arpTransitionId==='diatonic_climb'?'active':''}" style="width:100%;padding:6px 8px;font-size:11.5px;"
+                      onclick="launchDiatonicScaleSweep()">
+                ${uiIcon('bolt')} Wspinaczka po wybranej skali
+              </button>
+              ${state.arpTransitionId === 'same_chord_inversions' ? `
+                <div>
+                  <div class="section-label">AKORD DLA INWERSJI</div>
+                  <select onchange="stopArpeggioPlayback(false);state.chordId=this.value;saveSettings();renderStageAndInspector();">
+                    ${groupedChordsHtml}
+                  </select>
+                </div>
+              ` : ''}
+            </div>
+          </details>
         ` : `
-          ${buildArpScaleCohesionInspectorHtml({ data, rootLabels, quickArpTypes, groupedChordsHtml, possibleForRootList, possibleIdSet, scaleDegMap, isSweepMode: true })}
+          ${buildArpScaleCohesionInspectorHtml({ data, rootLabels, quickArpTypes, groupedChordsHtml, possibleForRootList, possibleIdSet, scaleDegMap, isSweepMode: true, hidePossibleInMain: true })}
           <div>
             <div class="section-label">LICZBA STRUN SWEEP</div>
             <div style="display:grid;grid-template-columns:repeat(${state.bass4Mode ? 2 : 4},1fr);gap:5px;">
@@ -15679,17 +16056,6 @@ async function renderStageAndInspector() {
               `).join('')}
             </div>
           </div>
-          ${curSweepSets.length > 1 ? `
-            <div>
-              <div class="section-label">ZESTAW STRUN SWEEP</div>
-              <div style="display:grid;grid-template-columns:repeat(2,1fr);gap:5px;">
-                ${curSweepSets.map(ss => `
-                  <button class="chip-btn ${effStrSet===ss.idx?'active':''}" style="padding:5px 6px;font-size:11px;"
-                          onclick="stopArpeggioPlayback(false);state.sweepStringSet=${ss.idx};state.sweepPosIdx=0;saveSettings();renderStageAndInspector()">${ss.lbl}</button>
-                `).join('')}
-              </div>
-            </div>
-          ` : ''}
           ${(data.positions && data.positions.length > 0) ? `
             <div>
               <div class="section-label">POZYCJA KSZTAŁTU SWEEP (${data.positions.length})</div>
@@ -15704,47 +16070,86 @@ async function renderStageAndInspector() {
               </div>
             </div>
           ` : ''}
-          <div>
-            <div class="section-label">SEKWENCJA, RUCH I RYTM</div>
-            <div class="btn-grid-3" style="margin-bottom:5px;">
-              <button class="chip-btn ${state.arpSeqStyle===0?'active':''}" style="font-size:11px;" onclick="stopArpeggioPlayback(false);state.arpSeqStyle=0;saveSettings();renderStageAndInspector()">Prosto</button>
-              <button class="chip-btn ${state.arpSeqStyle===1?'active':''}" style="font-size:11px;" onclick="stopArpeggioPlayback(false);state.arpSeqStyle=1;saveSettings();renderStageAndInspector()">Grupy po 3</button>
-              <button class="chip-btn ${state.arpSeqStyle===2?'active':''}" style="font-size:11px;" onclick="stopArpeggioPlayback(false);state.arpSeqStyle=2;saveSettings();renderStageAndInspector()">Skoki 1–5</button>
-            </div>
-            <div class="btn-grid-3" style="margin-bottom:5px;">
-              <button class="chip-btn ${(state.sweepDirection ?? 0)===0?'active':''}" style="font-size:10.5px;padding:5px 3px;" onclick="setSweepDirectionAndFit(0)">↕ Dół-Góra</button>
-              <button class="chip-btn ${(state.sweepDirection ?? 0)===1?'active':''}" style="font-size:10.5px;padding:5px 3px;" onclick="setSweepDirectionAndFit(1)">↓ W dół</button>
-              <button class="chip-btn ${(state.sweepDirection ?? 0)===2?'active':''}" style="font-size:10.5px;padding:5px 3px;" onclick="setSweepDirectionAndFit(2)">↑ W górę</button>
-            </div>
-            <div class="btn-grid-2">
-              <button class="chip-btn ${state.sweepMetricFit==='sixteenths'?'active':''}" style="font-size:11px;padding:5px 4px;" onclick="setSweepMetricFit('sixteenths')">${uiIcon('music')} Szesnastki</button>
-              <button class="chip-btn ${state.sweepMetricFit!=='sixteenths'?'active':''}" style="font-size:11px;padding:5px 4px;" onclick="setSweepMetricFit('sextuplets')">${uiIcon('music')} Sekstole</button>
-            </div>
-          </div>
-          <div>
-            <div class="section-label">ZAKRES STRUN (FRAZA POD METRONOM)</div>
-            <div style="display:flex;flex-direction:column;gap:6px;">
-              <div style="display:flex;align-items:center;gap:6px;">
-                <span style="font-size:11px;color:var(--text-muted);min-width:62px;white-space:nowrap;">Od struny:</span>
-                <select style="flex:1;min-width:0;" onchange="stopArpeggioPlayback(false);state.sweepStartStr=parseInt(this.value,10);saveSettings();renderStageAndInspector()">
-                  <option value="-1" ${(state.sweepStartStr ?? -1) === -1 ? 'selected' : ''}>Auto (z kształtu)</option>
-                  ${availStringIndices.map(s => `<option value="${s}" ${(state.sweepStartStr ?? -1) === s ? 'selected' : ''}>Str. ${nVisStr - s} (${rootLabels[(state.customStringMidis[s] % 12 + 12) % 12]})</option>`).join('')}
-                </select>
+
+          <details class="sweep-tree" data-sweep-tree="picking" ${sweepTreeOpen.picking ? 'open' : ''} ontoggle="toggleSweepTreeBranch('picking', this.open)">
+            <summary>
+              <span class="sweep-tree-arrow">▸</span>
+              <span>Kostkowanie, rytm i struny</span>
+              <span class="sweep-tree-meta">${escapeHtmlText(pickingTreeSummary)}</span>
+            </summary>
+            <div class="sweep-tree-body">
+              <div>
+                <div class="section-label">RUCH I RYTM</div>
+                <div class="btn-grid-3" style="margin-bottom:5px;">
+                  <button class="chip-btn ${(state.sweepDirection ?? 0)===0?'active':''}" style="font-size:10.5px;padding:5px 3px;" onclick="setSweepDirectionAndFit(0)">↕ Dół-Góra</button>
+                  <button class="chip-btn ${(state.sweepDirection ?? 0)===1?'active':''}" style="font-size:10.5px;padding:5px 3px;" onclick="setSweepDirectionAndFit(1)">↓ W dół</button>
+                  <button class="chip-btn ${(state.sweepDirection ?? 0)===2?'active':''}" style="font-size:10.5px;padding:5px 3px;" onclick="setSweepDirectionAndFit(2)">↑ W górę</button>
+                </div>
+                <div class="btn-grid-2" style="margin-bottom:5px;">
+                  <button class="chip-btn ${state.sweepMetricFit==='sixteenths'?'active':''}" style="font-size:11px;padding:5px 4px;" onclick="setSweepMetricFit('sixteenths')">${uiIcon('music')} Szesnastki</button>
+                  <button class="chip-btn ${state.sweepMetricFit!=='sixteenths'?'active':''}" style="font-size:11px;padding:5px 4px;" onclick="setSweepMetricFit('sextuplets')">${uiIcon('music')} Sekstole</button>
+                </div>
+                <div style="font-size:10.5px;font-weight:700;color:var(--text-muted);text-align:center;background:rgba(255,255,255,0.03);border:1px solid var(--border);border-radius:6px;padding:3px 6px;">
+                  ${formatSweepMetricSummary(activeSteps, state.sweepMetricFit)}
+                </div>
               </div>
-              <div style="display:flex;align-items:center;gap:6px;">
-                <span style="font-size:11px;color:var(--text-muted);min-width:62px;white-space:nowrap;">Powrót do:</span>
-                <select style="flex:1;min-width:0;" onchange="stopArpeggioPlayback(false);state.sweepReturnStr=parseInt(this.value,10);saveSettings();renderStageAndInspector()">
-                  <option value="-1" ${(state.sweepReturnStr ?? -1) === -1 ? 'selected' : ''}>Pełny (do startowej)</option>
-                  ${availStringIndices.map(s => `<option value="${s}" ${(state.sweepReturnStr ?? -1) === s ? 'selected' : ''}>Str. ${nVisStr - s} (${rootLabels[(state.customStringMidis[s] % 12 + 12) % 12]})</option>`).join('')}
-                </select>
+              <div>
+                <div class="section-label">SEKWENCJA</div>
+                <div class="btn-grid-3">
+                  <button class="chip-btn ${state.arpSeqStyle===0?'active':''}" style="font-size:11px;" onclick="stopArpeggioPlayback(false);state.arpSeqStyle=0;saveSettings();renderStageAndInspector()">Prosto</button>
+                  <button class="chip-btn ${state.arpSeqStyle===1?'active':''}" style="font-size:11px;" onclick="stopArpeggioPlayback(false);state.arpSeqStyle=1;saveSettings();renderStageAndInspector()">Grupy po 3</button>
+                  <button class="chip-btn ${state.arpSeqStyle===2?'active':''}" style="font-size:11px;" onclick="stopArpeggioPlayback(false);state.arpSeqStyle=2;saveSettings();renderStageAndInspector()">Skoki 1–5</button>
+                </div>
+              </div>
+              ${curSweepSets.length > 1 ? `
+                <div>
+                  <div class="section-label">ZESTAW STRUN SWEEP</div>
+                  <div style="display:grid;grid-template-columns:repeat(2,1fr);gap:5px;">
+                    ${curSweepSets.map(ss => `
+                      <button class="chip-btn ${effStrSet===ss.idx?'active':''}" style="padding:5px 6px;font-size:11px;"
+                              onclick="stopArpeggioPlayback(false);state.sweepStringSet=${ss.idx};state.sweepPosIdx=0;saveSettings();renderStageAndInspector()">${ss.lbl}</button>
+                    `).join('')}
+                  </div>
+                </div>
+              ` : ''}
+              <div>
+                <div class="section-label">ZAKRES STRUN (FRAZA POD METRONOM)</div>
+                <div style="display:flex;flex-direction:column;gap:6px;">
+                  <div style="display:flex;align-items:center;gap:6px;">
+                    <span style="font-size:11px;color:var(--text-muted);min-width:62px;white-space:nowrap;">Od struny:</span>
+                    <select style="flex:1;min-width:0;" onchange="stopArpeggioPlayback(false);state.sweepStartStr=parseInt(this.value,10);saveSettings();renderStageAndInspector()">
+                      <option value="-1" ${(state.sweepStartStr ?? -1) === -1 ? 'selected' : ''}>Auto (z kształtu)</option>
+                      ${availStringIndices.map(s => `<option value="${s}" ${(state.sweepStartStr ?? -1) === s ? 'selected' : ''}>Str. ${nVisStr - s} (${rootLabels[(state.customStringMidis[s] % 12 + 12) % 12]})</option>`).join('')}
+                    </select>
+                  </div>
+                  <div style="display:flex;align-items:center;gap:6px;">
+                    <span style="font-size:11px;color:var(--text-muted);min-width:62px;white-space:nowrap;">Powrót do:</span>
+                    <select style="flex:1;min-width:0;" onchange="stopArpeggioPlayback(false);state.sweepReturnStr=parseInt(this.value,10);saveSettings();renderStageAndInspector()">
+                      <option value="-1" ${(state.sweepReturnStr ?? -1) === -1 ? 'selected' : ''}>Pełny (do startowej)</option>
+                      ${availStringIndices.map(s => `<option value="${s}" ${(state.sweepReturnStr ?? -1) === s ? 'selected' : ''}>Str. ${nVisStr - s} (${rootLabels[(state.customStringMidis[s] % 12 + 12) % 12]})</option>`).join('')}
+                    </select>
+                  </div>
+                </div>
               </div>
             </div>
-          </div>
+          </details>
+
+          <details class="sweep-tree" data-sweep-tree="scale" ${sweepTreeOpen.scale ? 'open' : ''} ontoggle="toggleSweepTreeBranch('scale', this.open)">
+            <summary>
+              <span class="sweep-tree-arrow">▸</span>
+              <span>Skala odniesienia i podpowiedzi</span>
+              <span class="sweep-tree-meta">${escapeHtmlText(scaleTreeSummary)}</span>
+            </summary>
+            <div class="sweep-tree-body">
+              ${possibleArpsTreeHtml}
+              ${buildArpReferenceScaleInspectorHtml(rootLabels)}
+            </div>
+          </details>
+
           <button class="chip-btn" style="width:100%;font-size:11px;padding:6px 8px;"
                   onclick="switchPracticeSubtab('arpeggio')">
             ↔ Zobacz ten akord w układach Arpeggio (Od prymy / CAGED / 2NPS / 3NPS)
           </button>
-          ${buildArpReferenceScaleInspectorHtml(rootLabels)}
         `}`;
     } else {
       insp.innerHTML = `
@@ -16721,16 +17126,18 @@ async function renderStageAndInspector() {
         <!-- Górny pasek Ćwiczenia TAB -->
         <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;">
           <div style="display:flex;align-items:center;gap:14px;flex-wrap:wrap;">
-            <h2 style="font-size:21px;font-weight:800;margin:0;">${uiIcon('edit')} ${t('Ćwiczenie TAB', 'TAB Exercise')}</h2>
+            <h2 style="font-size:21px;font-weight:800;margin:0;">${uiIcon('edit')} ${t('Własne ćwiczenie', 'Custom Exercise')}</h2>
           </div>
           <div style="display:flex;gap:6px;flex-wrap:wrap;">
             <button class="chip-btn" style="padding:6px 12px;" onclick="undoLastExerciseEvent()">${uiIcon('close')} Cofnij [Backspace]</button>
             <button class="chip-btn" style="padding:6px 12px;" onclick="state.recordedEvents=[];renderStageAndInspector()">${uiIcon('trash')} Wyczyść</button>
+            <button class="chip-btn" style="padding:6px 12px;" onclick="openTrainingLibraryFolder('tabs')" title="Otwórz zapisane ćwiczenia i sesje w Bibliotece">${uiIcon('folder')} Biblioteka</button>
             <button class="chip-btn" style="padding:6px 12px;" onclick="importTabFilePermanently()" title="Wczytaj plik ćwiczenia .gitara-tab.json na stałe">${uiIcon('folder')} Wczytaj plik</button>
             <button class="chip-btn" style="padding:6px 12px;" onclick="exportCurrentTabFile()" title="Eksportuj ćwiczenie TAB do pliku .gitara-tab.json">${uiIcon('upload')} Eksportuj plik</button>
             ${hasNotes ? `
               <button class="chip-btn" style="padding:6px 12px;" onclick="copyExerciseToStudioTab(this)" title="Skopiuj ćwiczenie do schowka Studio TAB (wklej Ctrl+V)">${uiIcon('copy')} Kopiuj do Studio</button>
               <button class="chip-btn" style="padding:6px 12px;border-color:var(--accent);color:var(--accent);font-weight:700;" onclick="sendExerciseToStudioTab()" title="Otwórz ćwiczenie jako pełny projekt w Studio TAB">${uiIcon('score')} → Studio TAB</button>
+              <button class="chip-btn" style="padding:6px 12px;border-color:rgba(243,146,55,0.45);color:var(--accent);" onclick="openItemInVisualizer3D('exercise_current')" title="Otwórz to ćwiczenie w Wizualizerze 3D">Wizualizer 3D</button>
             ` : ''}
             <button class="action-btn" style="padding:6px 12px;" onclick="downloadTabExport('gp5')">${uiIcon('save')} .GP5 (TuxGuitar)</button>
             <button class="action-btn secondary" style="padding:6px 12px;" onclick="downloadTabExport('mid')">${uiIcon('save')} .MID</button>
@@ -16856,7 +17263,7 @@ async function renderStageAndInspector() {
           </div>
           <div>
             <button class="chip-btn" style="padding:10px 18px;font-weight:700;" onclick="saveExerciseToWorkshop()">
-              Zapisz w Warsztacie
+              Zapisz w Bibliotece
             </button>
           </div>
         ` : ''}
@@ -19980,6 +20387,21 @@ function isSweepTransitionActive() {
   return (state.subtab === 'sweep' && state.sweepViewMode === 'transition');
 }
 
+function toggleSweepTreeBranch(key, isOpen) {
+  if (!state.sweepTreeOpen || typeof state.sweepTreeOpen !== 'object') {
+    state.sweepTreeOpen = { picking: false, scale: false, diatonic: false, library: false };
+  }
+  state.sweepTreeOpen[key] = !!isOpen;
+}
+
+if (typeof document !== 'undefined') {
+  document.addEventListener('click', (ev) => {
+    document.querySelectorAll('details.sweep-menu-wrap[open]').forEach(d => {
+      if (!d.contains(ev.target)) d.open = false;
+    });
+  });
+}
+
 function clearSweepIsolatedSegment() {
   stopArpeggioPlayback(false);
   state.sweepIsolatedSegIdx = null;
@@ -19991,23 +20413,22 @@ function clearSweepIsolatedSegment() {
 }
 
 function syncSweepSegCardSelection() {
+  const segs = (state.arpData && state.arpData.transition && Array.isArray(state.arpData.transition.segments))
+    ? state.arpData.transition.segments
+    : [];
+  const curIdx = Math.max(0, Math.min(Math.max(0, segs.length - 1), (state.sweepIsolatedSegIdx !== null ? state.sweepIsolatedSegIdx : (state.arpActiveSegIdx || 0))));
   document.querySelectorAll('#dynamicStagePanel [data-sweep-seg]').forEach(card => {
     const cardSeg = parseInt(card.getAttribute('data-sweep-seg'), 10);
-    const isSel = (state.sweepIsolatedSegIdx !== null)
-      ? (cardSeg === state.sweepIsolatedSegIdx)
-      : ((state.arpPlaying && cardSeg === state.arpActiveSegIdx) || (!state.sweepSequential && cardSeg === state.arpActiveSegIdx));
-    card.classList.toggle('selected', isSel);
+    card.classList.toggle('selected', cardSeg === curIdx);
   });
 }
 
 function syncSweepCompCardSelection() {
-  const isCompPlay = !!(state.arpPlaying && state.sweepPlaybackTarget === 'comp');
+  const list = Array.isArray(state.sweepComposition) ? state.sweepComposition : [];
+  const curIdx = Math.max(0, Math.min(Math.max(0, list.length - 1), (state.sweepCompIsolatedIdx !== null ? state.sweepCompIsolatedIdx : (state.sweepCompActiveIdx || 0))));
   document.querySelectorAll('#dynamicStagePanel [data-sweep-comp-seg]').forEach(card => {
     const cardSeg = parseInt(card.getAttribute('data-sweep-comp-seg'), 10);
-    const isSel = (state.sweepCompIsolatedIdx !== null)
-      ? (cardSeg === state.sweepCompIsolatedIdx)
-      : (isCompPlay && cardSeg === state.sweepCompActiveIdx);
-    card.classList.toggle('selected', isSel);
+    card.classList.toggle('selected', cardSeg === curIdx);
   });
 }
 
@@ -20128,6 +20549,8 @@ function bumpArpeggioAutoTempo() {
   state.arpBpm = Math.min(240, (state.arpBpm || 90) + 4);
   const el = document.getElementById('arpBpmVal');
   if (el) el.textContent = `${state.arpBpm} BPM`;
+  const mel = document.getElementById('arpBpmMenuVal');
+  if (mel) mel.textContent = `${state.arpBpm} BPM`;
   return true;
 }
 
@@ -20296,7 +20719,7 @@ function buildArpDiatonicSectionHtml(data, isSweepMode, isSweepSingleMode) {
     </div>`;
 }
 
-function buildArpScaleCohesionInspectorHtml({ data, rootLabels, quickArpTypes, groupedChordsHtml, possibleForRootList, possibleIdSet, scaleDegMap, isSweepMode }) {
+function buildArpScaleCohesionInspectorHtml({ data, rootLabels, quickArpTypes, groupedChordsHtml, possibleForRootList, possibleIdSet, scaleDegMap, isSweepMode, hidePossibleInMain = false }) {
   const curChordNorm = normalizeChordId(state.chordId);
   const rootBtnTitle = isSweepMode ? 'PRYMA KSZTAŁTU SWEEP' : 'PRYMA ARPEGGIO';
   const typeTitle = isSweepMode ? 'TYP AKORDU SWEEP' : 'TYP ARPEGGIO (SZYBKI WYBÓR)';
@@ -20345,7 +20768,7 @@ function buildArpScaleCohesionInspectorHtml({ data, rootLabels, quickArpTypes, g
       </select>
     </div>
 
-    <div style="background:rgba(255,255,255,0.02);border:1px solid var(--border);border-radius:9px;padding:8px 9px;display:flex;flex-direction:column;gap:6px;">
+    ${hidePossibleInMain ? '' : `<div style="background:rgba(255,255,255,0.02);border:1px solid var(--border);border-radius:9px;padding:8px 9px;display:flex;flex-direction:column;gap:6px;">
       <div class="section-label" style="margin:0;color:var(--green);">
         ${uiIcon('bulb')} MOŻLIWE ARPEGGIA W SKALI (${list.length}) — ${rootLabels[state.rootPc]}
       </div>
@@ -20366,7 +20789,7 @@ function buildArpScaleCohesionInspectorHtml({ data, rootLabels, quickArpTypes, g
           Pryma <strong>${rootLabels[state.rootPc]}</strong> nie należy do skali <strong>${data.scaleFullName}</strong> — wybierz stopień oznaczony na zielono powyżej.
         </div>
       `}
-    </div>`;
+    </div>`}`;
 }
 
 function buildArpReferenceScaleInspectorHtml(rootLabels) {
@@ -21288,6 +21711,8 @@ function setArpeggioBpm(bpm) {
   state.arpBpm = Math.max(40, Math.min(240, bpm));
   const el = document.getElementById('arpBpmVal');
   if (el) el.textContent = `${state.arpBpm} BPM`;
+  const mel = document.getElementById('arpBpmMenuVal');
+  if (mel) mel.textContent = `${state.arpBpm} BPM`;
   saveSettings();
   if (state.arpPlaying) {
     const prevTarget = state.sweepPlaybackTarget || 'single';
@@ -21688,6 +22113,306 @@ function copySweepCompositionToStudioTab(btnEl = null) {
   const list = Array.isArray(state.sweepComposition) ? state.sweepComposition : [];
   if (!list.length) return;
   copyStepsToStudioClipboard(getSweepCompositionSteps(), `Kompozycja Sweep (${list.map(c => c.symbol).join(' → ')})`, { isSweep: true, btnEl });
+}
+
+function getEffectiveSweepStepsAndTitle() {
+  const compList = Array.isArray(state.sweepComposition) ? state.sweepComposition : [];
+  if (state.sweepViewMode !== 'transition' && compList.length > 0) {
+    return {
+      steps: getSweepCompositionSteps(),
+      title: `Kompozycja Sweep (${compList.map(c => c.symbol).join(' → ')})`,
+      chords: compList.map(c => ({
+        rootPc: c.rootPc ?? state.rootPc,
+        chordId: normalizeChordId(c.chordId || state.chordId),
+        symbol: c.symbol || ''
+      }))
+    };
+  }
+  const steps = getActiveArpeggioSteps();
+  if (state.sweepViewMode === 'transition' && state.arpData?.transition) {
+    const tr = state.arpData.transition;
+    return {
+      steps,
+      title: tr.name || 'Przejście Sweep',
+      chords: (tr.segments || []).map(seg => ({
+        rootPc: seg.rootPc ?? state.rootPc,
+        chordId: normalizeChordId(seg.chordId || state.chordId),
+        symbol: seg.symbol || ''
+      }))
+    };
+  }
+  const sym = state.arpData?.chordSymbol || formatChordComposerSymbol(state.rootPc, state.chordId);
+  return {
+    steps,
+    title: `Sweep ${sym}`,
+    chords: [{ rootPc: state.rootPc, chordId: normalizeChordId(state.chordId), symbol: sym }]
+  };
+}
+
+function sendCurrentSweepToStudioTab() {
+  stopArpeggioPlayback(false);
+  const compList = Array.isArray(state.sweepComposition) ? state.sweepComposition : [];
+  if (state.sweepViewMode !== 'transition' && compList.length > 0) {
+    sendSweepCompositionToStudioTab();
+    return;
+  }
+  sendArpeggioToStudioTab();
+}
+
+function insertCurrentSweepIntoStudioTab() {
+  stopArpeggioPlayback(false);
+  if (!window.StudioTab || typeof window.StudioTab.insertStepsIntoCurrentSong !== 'function') {
+    sendCurrentSweepToStudioTab();
+    return;
+  }
+  const { steps, title } = getEffectiveSweepStepsAndTitle();
+  const mapped = mapRawStepsForStudioTab(steps, { isSweep: true });
+  if (!mapped.length) return;
+  const ctx = state.sweepStudioReturnCtx || null;
+  const res = window.StudioTab.insertStepsIntoCurrentSong(mapped, {
+    title,
+    sectionMarker: title,
+    defaultDuration: 2,
+    measureIdx: ctx ? ctx.measureIdx : undefined
+  });
+  if (res && res.ok) {
+    state.sweepStudioReturnCtx = null;
+    state.studioSubtab = 'editor';
+    switchMainView('studio');
+  }
+}
+
+function sendCurrentSweepToComposer() {
+  stopArpeggioPlayback(false);
+  const { title, chords } = getEffectiveSweepStepsAndTitle();
+  const list = (chords || []).filter(Boolean);
+  if (!list.length) return;
+  ensureSongSectionsInitialized();
+  const newSlots = list.slice(0, 16).map(c => ({
+    rootPc: ((Number(c.rootPc) || 0) % 12 + 12) % 12,
+    chordId: normalizeChordId(c.chordId || 'major'),
+    bassPc: null,
+    voicingIdx: null
+  }));
+  state.chordProgression = newSlots;
+  state.chordProgActiveIdx = 0;
+  state.rootPc = newSlots[0].rootPc;
+  state.chordId = newSlots[0].chordId;
+  if (state.arpDiatonicScaleId) state.chordComposerScaleId = state.arpDiatonicScaleId;
+  state.chordComposerKeyRootPc = Number.isInteger(state.arpDiatonicScaleRootPc) ? state.arpDiatonicScaleRootPc : newSlots[0].rootPc;
+  state.chordProgBpm = Math.max(40, Math.min(200, Number(state.arpBpm) || 110));
+  syncActiveSectionFromState();
+  showChordComposerToast(`✓ Ze Sweep Picking: ${title} (${newSlots.length} akord.)`);
+  switchComposerSubtab('composer');
+}
+
+function openCurrentSweepInVisualizer() {
+  stopArpeggioPlayback(false);
+  if (window.__gitaraStudioHost && typeof window.__gitaraStudioHost.openLabVisualizer === 'function') {
+    window.__gitaraStudioHost.openLabVisualizer({ source: 'sweep_current' });
+  }
+}
+
+function openTrainingLibraryFolder(folder = 'all') {
+  state.workshopSubView = 'sessions';
+  state.libraryActiveFolder = ['all', 'sweeps', 'tabs', 'progressions', 'studio', 'sessions'].includes(folder)
+    ? folder
+    : 'all';
+  switchTrainingTab('workshop');
+}
+
+function openItemInVisualizer3D(sourceId) {
+  if (window.__gitaraStudioHost && typeof window.__gitaraStudioHost.openLabVisualizer === 'function') {
+    window.__gitaraStudioHost.openLabVisualizer({ source: sourceId || 'studio_song' });
+  }
+}
+
+function openSavedSweepFromLibrary(idx) {
+  stopArpeggioPlayback(false);
+  state.sweepViewMode = 'single';
+  state.lastTrainingTab = 'sweep';
+  loadSweepCompositionPreset(idx);
+  switchTrainingTab('sweep');
+}
+
+function sendSavedSweepPresetToStudio(idx) {
+  const list = Array.isArray(state.savedSweepCompositions) ? state.savedSweepCompositions : [];
+  const pr = list[idx];
+  if (!pr || !Array.isArray(pr.items) || !pr.items.length) return;
+  loadSweepCompositionPreset(idx);
+  sendSweepCompositionToStudioTab();
+}
+
+function sendSavedSweepPresetToComposer(idx) {
+  const list = Array.isArray(state.savedSweepCompositions) ? state.savedSweepCompositions : [];
+  const pr = list[idx];
+  if (!pr || !Array.isArray(pr.items) || !pr.items.length) return;
+  loadSweepCompositionPreset(idx);
+  sendCurrentSweepToComposer();
+}
+
+function openSavedTabFromLibrary(idx) {
+  loadSavedTabFromLibrary(idx);
+  switchTrainingTab('exercise');
+}
+
+function sendSavedTabToStudio(idx) {
+  const list = window.userLibraryStore ? window.userLibraryStore.getItems('tabs') : [];
+  const item = list[idx];
+  if (!item || !Array.isArray(item.recordedEvents)) return;
+  sendExerciseToStudioTab(item.recordedEvents, item.title || item.name || 'Ćwiczenie TAB', item.bpm || 120);
+}
+
+function openProgressionFromTrainingLibrary(progId) {
+  state.mainView = 'practice';
+  state.subtab = 'chord';
+  loadProgressionIntoComposer(progId);
+}
+
+async function sendComposerProgressionToSweepPicking(slotsOverride = null, keyRootOverride = null, scaleIdOverride = null, bpmOverride = null) {
+  stopChordComposerPlayback(false);
+  stopArpeggioPlayback(false);
+  const srcList = Array.isArray(slotsOverride) && slotsOverride.length
+    ? slotsOverride
+    : (Array.isArray(state.chordProgression) ? state.chordProgression : []);
+  if (!srcList.length) return;
+
+  const myReqSeq = ++stageRenderSeq;
+  const nVisStr = getActiveStringCount();
+  if (state.bass4Mode && state.arpSweepStrings > 4) state.arpSweepStrings = 4;
+  const maxSweepOffset = Math.max(0, nVisStr - (state.arpSweepStrings || 3));
+  const effStrSet = state.bass4Mode
+    ? Math.max(2, Math.min(maxSweepOffset, state.sweepStringSet || 2))
+    : Math.min(maxSweepOffset, state.sweepStringSet || 0);
+  const effDir = state.sweepDirection ?? 0;
+  const effStartStr = state.sweepStartStr ?? -1;
+  const effReturnStr = state.sweepReturnStr ?? -1;
+  const customParam = state.customStringMidis.join(',');
+  const effKeyRoot = Number.isInteger(keyRootOverride) ? keyRootOverride : (state.chordComposerKeyRootPc ?? srcList[0].rootPc ?? 0);
+  const effScaleId = scaleIdOverride || state.chordComposerScaleId || 'natural_minor';
+  const effBpm = Math.max(50, Math.min(220, Number(bpmOverride || state.chordProgBpm) || 110));
+
+  const builtSegments = [];
+  for (const sl of srcList.slice(0, 12)) {
+    const chordId = normalizeChordId(sl.chordId || 'major');
+    const url = `/api/arpeggio?tuning=${state.tuningId}&customMidis=${customParam}&rootPc=${sl.rootPc}&chordId=${encodeURIComponent(chordId)}&pattern=4&posIdx=0&sweepStrings=${state.arpSweepStrings}&direction=${effDir}&seqStyle=0&stringSet=${effStrSet}&octaves=2&startStr=${effStartStr}&returnStr=${effReturnStr}&viewMode=single&scaleRootPc=${effKeyRoot}&scaleId=${encodeURIComponent(effScaleId)}&sevenths=1&accMode=${state.accMode}`;
+    try {
+      const data = await fetchJson(url);
+      if (myReqSeq !== stageRenderSeq && state.mainView === 'lab_visualizer') return;
+      const nodes = Array.isArray(data.nodes) ? data.nodes : [];
+      const steps = Array.isArray(data.steps) ? data.steps : [];
+      const customSteps = buildCustomSingleSweepSteps(nodes, steps);
+      const effSteps = customSteps.length ? customSteps : steps;
+      const fList = nodes.map(n => n.f).filter(Number.isFinite);
+      builtSegments.push({
+        id: `ccsw_${Date.now()}_${builtSegments.length}`,
+        symbol: data.chordSymbol || formatChordComposerSymbol(sl.rootPc, chordId, sl.bassPc),
+        chordName: data.chordName || '',
+        rootPc: sl.rootPc,
+        chordId,
+        posIdx: data.posIdx || 0,
+        posLabel: `Poz. ${(data.posIdx || 0) + 1}`,
+        sweepStrings: state.arpSweepStrings || 3,
+        stringSet: effStrSet,
+        metricFit: normalizeSweepMetricFit(state.sweepMetricFit),
+        isSextuplet: isSweepSextupletCount(effSteps.length, state.sweepMetricFit),
+        direction: effDir,
+        seqStyle: 0,
+        rangeLabel: formatSweepRangeLabel(effSteps, state.sweepMetricFit, effDir),
+        minFret: fList.length ? Math.min(...fList) : 0,
+        maxFret: fList.length ? Math.max(...fList) : 0,
+        nodes: nodes.map(n => Object.assign({}, n)),
+        steps: effSteps.map(st => Object.assign({}, st))
+      });
+    } catch (_) {}
+  }
+
+  if (!builtSegments.length) return;
+  state.sweepViewMode = 'single';
+  state.sweepComposition = builtSegments;
+  state.sweepCompActiveIdx = 0;
+  state.sweepCompIsolatedIdx = null;
+  state.sweepCompShowFullOnFretboard = true;
+  state.sweepCompactTabs = true;
+  state.sweepPlaybackTarget = 'comp';
+  state.rootPc = builtSegments[0].rootPc;
+  state.chordId = builtSegments[0].chordId;
+  state.arpDiatonicScaleRootPc = effKeyRoot;
+  state.arpDiatonicScaleId = effScaleId;
+  state.arpBpm = effBpm;
+  saveSettings();
+  showSweepToast(`Wczytano progresję z Kompozytora (${builtSegments.length} ogniw Sweep)`);
+  switchTrainingTab('sweep');
+}
+
+function sendProgressionFromLibraryToSweep(progId) {
+  const p = resolveProgressionObjectForComposer(progId);
+  if (!p) return;
+  let slots = [];
+  let keyRoot = Number.isInteger(p.keyRootPc) ? p.keyRootPc : 0;
+  let scaleId = p.isMinor ? 'natural_minor' : 'major';
+  if (p.composerData && Array.isArray(p.composerData.songSections) && p.composerData.songSections.length > 0) {
+    const sec = p.composerData.songSections[Math.max(0, Math.min(p.composerData.songSections.length - 1, Number(p.composerData.activeSongSectionIdx) || 0))];
+    slots = cloneProgressionChords(sec?.chords || []);
+    if (Number.isInteger(sec?.keyRootPc)) keyRoot = sec.keyRootPc;
+    if (sec?.scaleId) scaleId = sec.scaleId;
+  } else if (Array.isArray(p.bars)) {
+    slots = p.bars.map(b => ({
+      rootPc: ((keyRoot + (Number(b.offsetSemi) || 0)) % 12 + 12) % 12,
+      chordId: normalizeChordId(b.chordId || 'major'),
+      bassPc: null,
+      voicingIdx: null
+    }));
+  }
+  sendComposerProgressionToSweepPicking(slots, keyRoot, scaleId, p.bpm || 110);
+}
+
+async function sendProgressionFromLibraryToStudio(progId) {
+  const p = resolveProgressionObjectForComposer(progId);
+  if (!p || !window.__gitaraStudioHost) return;
+  const snap = await window.__gitaraStudioHost.buildComposerSnapshotFromLibraryItem(p);
+  if (snap && Array.isArray(snap.chords) && snap.chords.length && window.StudioTab) {
+    window.StudioTab.importChordProgression(snap.chords, {
+      title: snap.title || p.title || 'Progresja',
+      bpm: snap.bpm || 92,
+      keyRootPc: snap.keyRootPc,
+      keyScaleId: snap.keyScaleId,
+      tuningMidis: snap.openMidis,
+      createLeadTrack: true
+    });
+    state.studioSubtab = 'editor';
+    switchMainView('studio');
+  }
+}
+
+async function deleteProgressionFromTrainingLibrary(progId) {
+  await deleteComposerLibraryProgression(progId);
+}
+
+function openStudioItemFromLibrary(id, demoKey) {
+  if (!window.StudioTab) return;
+  if (demoKey && typeof window.StudioTab.openDemoByKey === 'function') {
+    window.StudioTab.openDemoByKey(demoKey);
+  } else if (id && typeof window.StudioTab.openProjectById === 'function') {
+    window.StudioTab.openProjectById(id);
+  }
+  state.studioSubtab = 'editor';
+  switchMainView('studio');
+}
+
+function exportStudioItemFromLibrary(id) {
+  if (!window.UserLibrary || !window.userLibraryStore) return;
+  const found = (window.userLibraryStore.getItems('studio') || []).find(it => it.id === id);
+  if (!found) return;
+  const payload = window.UserLibrary.exportItemPayload('studio', found);
+  window.UserLibrary.downloadJsonPayload(payload, window.UserLibrary.makeSafeFilename(found.song?.title || found.name, 'gitara-studio.json'));
+}
+
+async function deleteStudioItemFromLibrary(id) {
+  if (!window.userLibraryStore || !id) return;
+  await window.userLibraryStore.deleteItem('studio', id);
+  syncAllUserLibrariesIntoState();
+  renderStageAndInspector();
 }
 
 function sendChangesProgressionToStudioTab() {
@@ -30734,13 +31459,13 @@ function buildLocalTabLibraryBarHtml() {
     <div style="display:flex;align-items:center;flex-wrap:wrap;gap:6px;">
       <span style="font-size:10.5px;font-weight:800;color:var(--text-muted);text-transform:uppercase;letter-spacing:0.4px;">${uiIcon('book')} Moje i wczytane TAB-y (${savedTabs.length})</span>
       <div style="display:flex;align-items:center;flex-wrap:wrap;gap:5px;margin-left:auto;">
-        <input id="tabSaveNameInput" type="text" value="${escapeHtmlText(curTitleVal)}" placeholder="Nazwa ćwiczenia / TAB..." style="width:180px;padding:4px 8px;font-size:11.5px;background:var(--bg-dark);color:var(--text);border:1px solid var(--border);border-radius:6px;">
+        <input id="tabSaveNameInput" type="text" value="${escapeHtmlText(curTitleVal)}" placeholder="Nazwa ćwiczenia / TAB..." style="width:180px;padding:4px 8px;font-size:11.5px;background:var(--bg-main);color:var(--text);border:1px solid var(--border);border-radius:6px;">
         <button class="chip-btn" style="padding:4px 9px;font-size:11px;border-color:var(--accent);color:var(--accent);" onclick="saveTabExerciseLocally()">${uiIcon('save')} Zapisz TAB</button>
       </div>
     </div>
     ${savedTabs.length > 0 ? `<div style="display:flex;align-items:center;flex-wrap:wrap;gap:6px;padding-top:4px;border-top:1px dashed var(--border);">
       ${savedTabs.map((tb, idx) => `
-        <div style="display:inline-flex;align-items:center;gap:2px;background:var(--bg-dark);border:1px solid var(--border);border-radius:7px;padding:2px 4px;">
+        <div style="display:inline-flex;align-items:center;gap:2px;background:var(--bg-main);border:1px solid var(--border);border-radius:7px;padding:2px 4px;">
           <button class="chip-btn" style="border:none;background:transparent;padding:2px 6px;font-size:11px;"
                   onclick="loadSavedTabFromLibrary(${idx})">${tb.source === 'imported' ? '[Plik] ' : '[Zapis] '}${escapeHtmlText(tb.title || tb.name)}</button>
           <button class="chip-btn" style="border:none;background:transparent;padding:2px 4px;font-size:10px;color:var(--text-muted);"
@@ -30839,6 +31564,204 @@ window.__gitaraStudioHost = {
       ? window.StudioTab.getCurrentSongSnapshot()
       : null
   ),
+  getStudioDemoSongs: () => (
+    window.StudioTab && typeof window.StudioTab.getBuiltinDemoSongs === 'function'
+      ? window.StudioTab.getBuiltinDemoSongs()
+      : []
+  ),
+  getSweepCurrentSnapshot: async () => {
+    const nStr = getActiveStringCount();
+    const openMidis = (state.customStringMidis || [40, 45, 50, 55, 59, 64]).slice(0, nStr);
+    const { steps, title } = getEffectiveSweepStepsAndTitle();
+    if (Array.isArray(steps) && steps.length > 0) {
+      return {
+        title,
+        bpm: state.arpBpm || 120,
+        keyRootPc: Number.isInteger(state.arpDiatonicScaleRootPc) ? state.arpDiatonicScaleRootPc : state.rootPc,
+        keyScaleId: state.arpDiatonicScaleId || 'natural_minor',
+        openMidis,
+        steps
+      };
+    }
+    const url = `/api/arpeggio?tuning=${state.tuningId}&customMidis=${openMidis.join(',')}&rootPc=${state.rootPc}&chordId=${encodeURIComponent(normalizeChordId(state.chordId))}&pattern=4&posIdx=0&sweepStrings=${state.arpSweepStrings||3}&direction=0&seqStyle=0&stringSet=0&octaves=2&viewMode=single&accMode=${state.accMode}`;
+    try {
+      const data = await fetchJson(url);
+      if (data && Array.isArray(data.steps) && data.steps.length > 0) {
+        return {
+          title: `Sweep ${data.chordSymbol || ''}`.trim(),
+          bpm: state.arpBpm || 120,
+          keyRootPc: state.rootPc,
+          keyScaleId: state.arpDiatonicScaleId || 'natural_minor',
+          openMidis,
+          steps: data.steps
+        };
+      }
+    } catch (_) {}
+    return null;
+  },
+  getExerciseCurrentSnapshot: () => {
+    const events = Array.isArray(state.recordedEvents) ? state.recordedEvents : [];
+    if (!events.length) return null;
+    const nStr = getActiveStringCount();
+    return {
+      title: state.exerciseTitle || 'Własne ćwiczenie',
+      bpm: state.tempoBpm || 120,
+      keyRootPc: state.rootPc || 0,
+      keyScaleId: state.scaleId || 'natural_minor',
+      openMidis: (state.customStringMidis || [40, 45, 50, 55, 59, 64]).slice(0, nStr),
+      recordedEvents: events
+    };
+  },
+  buildComposerSnapshotFromLibraryItem: async (item) => {
+    if (!item) return null;
+    const nStr = getActiveStringCount();
+    const openMidis = (state.customStringMidis || [40, 45, 50, 55, 59, 64]).slice(0, nStr);
+    const apiSharpness = resolveApiSharpness(state.chordSharpness);
+    let slots = [];
+    let keyRootPc = Number.isInteger(item.keyRootPc) ? item.keyRootPc : 0;
+    let keyScaleId = item.isMinor ? 'natural_minor' : 'major';
+    if (item.composerData && Array.isArray(item.composerData.songSections) && item.composerData.songSections.length > 0) {
+      const sec = item.composerData.songSections[Math.max(0, Math.min(item.composerData.songSections.length - 1, Number(item.composerData.activeSongSectionIdx) || 0))];
+      slots = cloneProgressionChords(sec?.chords || []);
+      if (Number.isInteger(sec?.keyRootPc)) keyRootPc = sec.keyRootPc;
+      if (sec?.scaleId) keyScaleId = sec.scaleId;
+    } else if (Array.isArray(item.bars)) {
+      slots = item.bars.map(b => ({
+        rootPc: ((keyRootPc + (Number(b.offsetSemi) || 0)) % 12 + 12) % 12,
+        chordId: normalizeChordId(b.chordId || 'major'),
+        bassPc: null,
+        voicingIdx: null
+      }));
+    }
+    if (!slots.length) return null;
+    const chords = [];
+    let prevAnchor = null;
+    let prevVoicing = null;
+    for (const sl of slots) {
+      let frets = null;
+      if (Array.isArray(sl.customFrets)) {
+        const cv = buildCustomVoicingFromSlot(sl);
+        if (cv) { frets = cv.frets; prevVoicing = cv; }
+      } else if (Array.isArray(sl.savedFrets)) {
+        const sv = buildVoicingFromFrets(sl, sl.savedFrets, 'zapisany chwyt');
+        if (sv) { frets = sv.frets; prevVoicing = sv; }
+      }
+      if (!frets) {
+        const voicings = await fetchChordVoicingsCached(sl.rootPc, sl.chordId, apiSharpness, 0, getSlotMaskOverride(sl));
+        const vIdx = (sl.voicingIdx !== null && sl.voicingIdx !== undefined)
+          ? Math.max(0, Math.min(voicings.length - 1, sl.voicingIdx))
+          : pickComposerVoicingIdx(voicings, prevAnchor, prevVoicing, sl.octaveMode || 'near');
+        const v = voicings[vIdx];
+        if (v && Array.isArray(v.frets)) {
+          frets = v.frets;
+          prevVoicing = v;
+          if (window.ChordComposer) prevAnchor = window.ChordComposer.computeVoicingAvgFret(v);
+        } else if (window.ChordComposer) {
+          frets = window.ChordComposer.buildFallbackFretsForChord(sl.rootPc, sl.chordId, openMidis, state.a4ReferenceHz || 440).frets;
+        } else {
+          frets = openMidis.map(() => -1);
+        }
+      }
+      chords.push({
+        symbol: sl.customLabel || formatChordComposerSymbol(sl.rootPc, sl.chordId, sl.bassPc),
+        frets
+      });
+    }
+    return {
+      id: `prog_lib:${item.id || ''}`,
+      title: item.title || item.name || 'Progresja z biblioteki',
+      bpm: item.bpm || item.composerData?.bpm || 92,
+      keyRootPc,
+      keyScaleId,
+      openMidis,
+      chords
+    };
+  },
+  openSweepFromStudioTab: () => {
+    const snap = window.StudioTab && typeof window.StudioTab.getCurrentSongSnapshot === 'function'
+      ? window.StudioTab.getCurrentSongSnapshot()
+      : null;
+    const song = snap?.song;
+    state.sweepStudioReturnCtx = song ? {
+      songTitle: song.title || 'Utwór Studio TAB',
+      trackName: snap.activeTrackName || 'Ścieżka 1',
+      measureIdx: snap.cursorMeasureIdx || 0,
+      chordSymbol: snap.currentChordSymbol || ''
+    } : null;
+    if (song) {
+      if (Number.isInteger(song.keyRootPc)) {
+        state.rootPc = ((song.keyRootPc % 12) + 12) % 12;
+        state.arpDiatonicScaleRootPc = state.rootPc;
+      }
+      if (song.keyScaleId) state.arpDiatonicScaleId = song.keyScaleId;
+      if (Number(song.tempoBpm) >= 40) {
+        state.arpBpm = Math.max(50, Math.min(220, Math.round(song.tempoBpm)));
+      }
+      const tr = song.tracks?.[snap.activeTrackIdx || 0];
+      if (tr && (tr.instrumentType === 'bass' || tr.stringCount === 4) !== state.bass4Mode) {
+        if (tr.instrumentType === 'bass' || tr.stringCount === 4) {
+          state.bass4Mode = true;
+          if (state.arpSweepStrings > 4) state.arpSweepStrings = 4;
+        }
+      }
+      if (snap.currentChordSymbol && window.ChordComposer && typeof window.ChordComposer.parseChordInput === 'function') {
+        const parsedChord = window.ChordComposer.parseChordInput(snap.currentChordSymbol, state.accMode);
+        if (parsedChord) {
+          state.rootPc = parsedChord.rootPc;
+          state.chordId = normalizeChordId(parsedChord.chordId);
+        }
+      }
+    }
+    switchTrainingTab('sweep');
+  },
+  sendStudioTabToComposer: () => {
+    const snap = window.StudioTab && typeof window.StudioTab.getCurrentSongSnapshot === 'function'
+      ? window.StudioTab.getCurrentSongSnapshot()
+      : null;
+    const song = snap?.song;
+    if (!song || !Array.isArray(song.tracks) || !window.ChordComposer) return;
+    const extracted = [];
+    const chordTrack = song.tracks.find(t => t && t.instrumentType !== 'drums' && !t.isPercussion && t.instrumentType !== 'keys' &&
+      Array.isArray(t.measures) && t.measures.some(m => m?.beats?.some(b => b?.chordSymbol))) ||
+      song.tracks[snap.activeTrackIdx || 0] || song.tracks[0];
+    const openMidis = Array.isArray(chordTrack?.openStringMidis) && chordTrack.openStringMidis.length >= 4
+      ? chordTrack.openStringMidis
+      : [40, 45, 50, 55, 59, 64];
+
+    for (const m of (chordTrack?.measures || [])) {
+      const firstSym = (m?.beats || []).map(b => b?.chordSymbol).find(Boolean);
+      if (firstSym) {
+        const parsed = window.ChordComposer.parseChordInput(firstSym, state.accMode);
+        if (parsed) {
+          extracted.push({ rootPc: parsed.rootPc, chordId: normalizeChordId(parsed.chordId), bassPc: parsed.bassPc ?? null, voicingIdx: null });
+          continue;
+        }
+      }
+      const multiBeat = (m?.beats || []).find(b => !b?.isRest && Array.isArray(b?.notes) && b.notes.length >= 2);
+      if (multiBeat) {
+        const pcs = multiBeat.notes.map(n => ((openMidis[n.string] ?? 40) + (n.fret || 0)) % 12);
+        const identified = window.ChordComposer.identifyChordFromPitchClasses(pcs, state.accMode);
+        if (identified && Number.isInteger(identified.rootPc)) {
+          extracted.push({ rootPc: identified.rootPc, chordId: normalizeChordId(identified.chordId || 'major'), bassPc: identified.bassPc ?? null, voicingIdx: null });
+        }
+      }
+    }
+    if (!extracted.length) {
+      const kRoot = Number.isInteger(song.keyRootPc) ? song.keyRootPc : (state.rootPc || 0);
+      extracted.push({ rootPc: kRoot, chordId: /minor/i.test(song.keyScaleId || '') ? 'minor' : 'major', bassPc: null, voicingIdx: null });
+    }
+    ensureSongSectionsInitialized();
+    state.chordProgression = extracted.slice(0, 16);
+    state.chordProgActiveIdx = 0;
+    state.rootPc = state.chordProgression[0].rootPc;
+    state.chordId = state.chordProgression[0].chordId;
+    if (Number.isInteger(song.keyRootPc)) state.chordComposerKeyRootPc = song.keyRootPc;
+    if (song.keyScaleId) state.chordComposerScaleId = song.keyScaleId;
+    if (Number(song.tempoBpm) >= 40) state.chordProgBpm = Math.max(40, Math.min(200, Math.round(song.tempoBpm)));
+    syncActiveSectionFromState();
+    showChordComposerToast(`✓ Ze Studio TAB: „${song.title || 'Utwór'}” (${state.chordProgression.length} akord.)`);
+    switchComposerSubtab('composer');
+  },
   getComposerProgressionSnapshot: async () => {
     ensureSongSectionsInitialized();
     syncActiveSectionFromState();

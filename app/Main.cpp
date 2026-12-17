@@ -62,6 +62,7 @@ public:
             setContentOwned(new MainContentComponent(), true);
             setResizable(true, true);
             centreWithSize(getWidth(), getHeight());
+            setFullScreen(true);
             setVisible(true);
         }
 

@@ -1,7 +1,9 @@
 #include "app/platform/AppPaths.h"
 
 #include <cstdlib>
+#include <fstream>
 #include <string>
+#include <string_view>
 #include <system_error>
 #include <vector>
 
@@ -181,6 +183,86 @@ bool ensureAppDirectories(const AppPaths& paths) noexcept {
         if (ec) return false;
     }
     return true;
+}
+
+bool prepareBrowserProfileMaximized(const std::filesystem::path& profileDir) noexcept {
+    if (profileDir.empty()) return false;
+    try {
+        const std::filesystem::path prefsPath = profileDir / "Default" / "Preferences";
+        std::error_code ec;
+        if (!std::filesystem::is_regular_file(prefsPath, ec) || ec) {
+            return false;
+        }
+
+        std::string content;
+        {
+            std::ifstream ifs(prefsPath, std::ios::binary | std::ios::ate);
+            if (!ifs) return false;
+            const std::streamsize sz = ifs.tellg();
+            if (sz <= 0) return false;
+            content.resize(static_cast<std::size_t>(sz));
+            ifs.seekg(0, std::ios::beg);
+            if (!ifs.read(content.data(), sz)) return false;
+        }
+
+        constexpr std::string_view kKey = "\"maximized\"";
+        constexpr std::string_view kFalse = "false";
+        constexpr std::string_view kTrue = "true";
+
+        auto isAsciiWs = [](char c) noexcept {
+            return c == ' ' || c == '\t' || c == '\r' || c == '\n';
+        };
+        auto isIdentCont = [](unsigned char c) noexcept {
+            return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
+                   (c >= '0' && c <= '9') || c == '_';
+        };
+
+        std::string out;
+        bool changed = false;
+        std::size_t copyFrom = 0;
+        std::size_t pos = 0;
+        while ((pos = content.find(kKey, pos)) != std::string::npos) {
+            std::size_t cur = pos + kKey.size();
+            while (cur < content.size() && isAsciiWs(content[cur])) {
+                ++cur;
+            }
+            if (cur >= content.size() || content[cur] != ':') {
+                pos += kKey.size();
+                continue;
+            }
+            ++cur;
+            while (cur < content.size() && isAsciiWs(content[cur])) {
+                ++cur;
+            }
+            if (content.compare(cur, kFalse.size(), kFalse) == 0) {
+                const std::size_t afterFalse = cur + kFalse.size();
+                const bool boundaryOk = afterFalse >= content.size() ||
+                    !isIdentCont(static_cast<unsigned char>(content[afterFalse]));
+                if (boundaryOk) {
+                    if (!changed) {
+                        out.reserve(content.size());
+                    }
+                    out.append(content, copyFrom, cur - copyFrom);
+                    out.append(kTrue);
+                    copyFrom = afterFalse;
+                    pos = afterFalse;
+                    changed = true;
+                    continue;
+                }
+            }
+            pos += kKey.size();
+        }
+
+        if (!changed) return false;
+        out.append(content, copyFrom, content.size() - copyFrom);
+
+        std::ofstream ofs(prefsPath, std::ios::binary | std::ios::trunc);
+        if (!ofs) return false;
+        ofs.write(out.data(), static_cast<std::streamsize>(out.size()));
+        return static_cast<bool>(ofs);
+    } catch (...) {
+        return false;
+    }
 }
 
 } // namespace gitara::platform
