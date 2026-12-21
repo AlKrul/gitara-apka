@@ -1,5 +1,12 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import vm from 'node:vm';
+import {
+  VIZ_LIBRARY_FOLDERS,
+  buildVisualizerLibraryCatalog,
+  filterVisualizerLibraryItems,
+  renderVisualizerLibraryHtml
+} from '../web/js/guitar3d/visualizerLibrary.js';
 import {
   GUITAR_MODELS,
   adaptSequenceForBass4,
@@ -116,7 +123,7 @@ console.log(`[OK] Visualizer 3D Test 1: Triangulacja i generowanie siatek 3D dla
   console.log('[OK] Visualizer 3D Test 3: Kształt główki Ibanez RG i wszystkie klucze wewnątrz główki');
 }
 
-// 4. Przywrócona oryginalna domyślna kamera z HEAD (tilt=0 -> yaw=10°, pitch=12°, roll=16°) + projekcja 0..24
+// 4. Domyślna kamera po skosie (tilt=0 -> yaw=26°, pitch=30°, roll=38°) i widok z ręki (tilt=1 -> yaw=58°, pitch=56°, roll=72°) + projekcja 0..24
 {
   const w = 1280;
   const h = 720;
@@ -130,9 +137,9 @@ console.log(`[OK] Visualizer 3D Test 1: Triangulacja i generowanie siatek 3D dla
     tabBottom,
     scaleLenMm: 648
   });
-  assert.ok(Math.abs((cam.yawRad * 180) / Math.PI - 10) < 1e-6);
-  assert.ok(Math.abs((cam.pitchRad * 180) / Math.PI - 12) < 1e-6);
-  assert.ok(Math.abs((cam.rollRad * 180) / Math.PI - 16) < 1e-6);
+  assert.ok(Math.abs((cam.yawRad * 180) / Math.PI - 26) < 1e-6);
+  assert.ok(Math.abs((cam.pitchRad * 180) / Math.PI - 30) < 1e-6);
+  assert.ok(Math.abs((cam.rollRad * 180) / Math.PI - 38) < 1e-6);
   const expectedStageH = Math.max(200, h - tabBottom);
   const expectedFocal = Math.min(w * 0.58, expectedStageH) * 2.45;
   assert.ok(Math.abs(cam.focalPx - expectedFocal) < 1e-6);
@@ -147,7 +154,31 @@ console.log(`[OK] Visualizer 3D Test 1: Triangulacja i generowanie siatek 3D dla
     assert.ok(pt.x > prevX, `Fret ${f} screen X should increase left-to-right`);
     prevX = pt.x;
   }
-  console.log('[OK] Visualizer 3D Test 4: Domyślna kamera z HEAD i spójność projekcji progów 0..24');
+
+  const camMax = buildCameraMatrices({
+    camCenterMm: 185,
+    tilt: 1.0,
+    zoom: 1.0,
+    width: w,
+    height: h,
+    tabBottom,
+    scaleLenMm: 648
+  });
+  assert.ok(Math.abs((camMax.yawRad * 180) / Math.PI - 58) < 1e-6);
+  assert.ok(Math.abs((camMax.pitchRad * 180) / Math.PI - 56) < 1e-6);
+  assert.ok(Math.abs((camMax.rollRad * 180) / Math.PI - 72) < 1e-6);
+
+  let prevMaxX = -Infinity;
+  for (let f = 0; f <= 24; f++) {
+    const xMm = fretToPhysicalMm(f, 648);
+    const yMm = getStringYMm(GUITAR_MODELS.superstrat, xMm, 2, 6);
+    const pt = projectWorldPoint(camMax, xMm, yMm, 3.0);
+    assert.equal(pt.behind, false, `Fret ${f} (tilt=1) should be in front of camera`);
+    assert.ok(Number.isFinite(pt.x) && Number.isFinite(pt.y) && pt.pxPerMm > 0);
+    assert.ok(pt.x > prevMaxX, `Fret ${f} (tilt=1) screen X should increase left-to-right`);
+    prevMaxX = pt.x;
+  }
+  console.log('[OK] Visualizer 3D Test 4: Domyślna kamera po skosie (26/30/38), widok z ręki (58/56/72) i spójność projekcji progów 0..24');
 }
 
 // 5. Konwersja 6-strunowej sekwencji na bas 4-strunowy (zawsze 4 struny, progi 0..24)
@@ -196,7 +227,15 @@ console.log(`[OK] Visualizer 3D Test 1: Triangulacja i generowanie siatek 3D dla
   assert.ok(src.includes('labVizUpcomingBtn'), 'Brak przycisku Zapowiedź w pasku wizualizera');
   assert.ok(src.includes('nextApproach'), 'Brak łuku odliczania dla nadchodzącej nuty');
   assert.ok(src.includes('data-viz-style="notes"'), 'Brak przełącznika stylu 1: Nuty');
-  assert.ok(src.includes('data-viz-style="pro"'), 'Brak przełącznika stylu 2: Progi (Pro)');
+  assert.ok(src.includes('data-viz-style="pro"'), 'Brak przełącznika stylu 2: Progi');
+  assert.ok(src.includes('>2: Progi</button>'), 'Przycisk stylu powinien mieć etykietę 2: Progi');
+  assert.equal(src.includes('2: Progi (Pro)'), false, 'Dopisek (Pro) powinien być usunięty z etykiety');
+  assert.equal(src.includes('#132826'), false, 'Zielono-morskie tło #132826 powinno być usunięte ze stylu 2: Progi');
+  assert.equal(src.includes('rgba(44, 96, 88'), false, 'Zielono-morski gradient rgba(44, 96, 88) powinien być usunięty');
+  assert.ok(src.includes('speedPct: 100'), 'Domyślna prędkość powinna wynosić 100%');
+  assert.ok(src.includes('min="10" max="200"'), 'Zakres suwaka prędkości powinien wynosić 10%–200%');
+  assert.ok(src.includes('BPM`;') && src.includes('speedLabel.textContent = `${state.speedPct}% · ${effBpm} BPM`'), 'Etykieta prędkości powinna jawnie pokazywać jednostkę BPM');
+  assert.equal(src.includes('Math.max(25, seq.bpm'), false, 'Dolny limit effBpm nie powinien blokować wolnych temp na 25 BPM');
   assert.ok(src.includes('setLineDash([4, 3])'), 'Nadchodzące dźwięki powinny mieć przerywaną obwódkę');
   assert.ok(src.includes('drawFretboardDisc3D'), 'Styl Pro powinien rzutować 3D dyski na płaszczyznę podstrunnicy');
   assert.ok(src.includes('fillTop:') && src.includes('fillBottom:'), 'Styl 1: Nuty powinien używać gradientowych pełnych kul jak 2D Sweep');
@@ -223,4 +262,245 @@ console.log(`[OK] Visualizer 3D Test 1: Triangulacja i generowanie siatek 3D dla
   assert.ok(html.includes('await ensureLabVisualizerLoaded();'), 'initApp powinno czekać na załadowanie Wizualizera 3D');
   assert.equal(html.includes('Wizualizer 3D (Lab)'), false, 'Etykieta (Lab) powinna zostać zastąpiona produkcyjną nazwą Wizualizer 3D');
   console.log('[OK] Visualizer 3D Test 8: Weryfikacja zasobów .exe i stabilne ładowanie modułu');
+}
+
+// 9. Podzielona Biblioteka / Pulpit Wizualizera 3D (wzorowana na Studio TAB)
+{
+  const catalog = buildVisualizerLibraryCatalog({
+    studioItems: [
+      { id: 'stu_1', name: 'Mój Riff', folder: 'Rock', source: 'local', song: { title: 'Mój Riff', artist: 'Ja', tempoBpm: 132, tracks: [{ measures: [{}, {}] }] } }
+    ],
+    studioDemos: [
+      { demoKey: 'rock_riff_em', name: 'Neon Riff (Em)', song: { title: 'Neon Riff', tempoBpm: 120 } },
+      { demoKey: 'blues_shuffle_a', name: 'Blues Shuffle (A)', song: { title: 'Blues Shuffle', tempoBpm: 92 } }
+    ],
+    allProgressions: [
+      { id: 'prog_c1', title: 'Moja Progresja', _custom: true, bpm: 100, bars: [{ symbol: 'Am' }, { symbol: 'F' }] },
+      { id: 'prog_b1', title: 'Pop I–V–vi–IV', _custom: false, bpm: 112, bars: [{ symbol: 'C' }, { symbol: 'G' }, { symbol: 'Am' }, { symbol: 'F' }] },
+      { id: 'prog_c1', title: 'Duplikat', _custom: true, bpm: 100, bars: [] }
+    ],
+    progressionFolderMap: { prog_c1: 'Ballady' },
+    sweepItems: [
+      { id: 'sw_1', name: 'Neoklasyka 3-str.', items: [{ symbol: 'Am' }, { symbol: 'E7' }] }
+    ],
+    tabItems: [
+      { id: 'tab_1', title: 'Legato Etude', bpm: 108, recordedEvents: [{ s: 0, f: 5 }, { s: 0, f: 7 }] }
+    ],
+    workshopExercises: [
+      { id: 'ex_1', title: 'C Durowa · 3NPS', category: 'Technique Drill', level: 'Średniozaawansowany' },
+      { id: 'tab_1', title: 'Duplikat Legato', category: 'Lick', level: 'Początkujący' }
+    ],
+    builtinLessons: [
+      { id: 'lesson_pulloff', title: 'Lekcja 1: Pentatonika Pull-Off', bpm: 88, events: [{}] },
+      { id: 'lesson_sweep_neoclassical', title: 'Neoklasyczny Sweep', bpm: 96, events: [{}, {}] }
+    ]
+  });
+
+  assert.deepEqual(VIZ_LIBRARY_FOLDERS.map(f => f.id), ['studio', 'composer', 'sweeps', 'exercises', 'demos']);
+  assert.equal(catalog.byFolder.studio.length, 3);
+  assert.equal(catalog.byFolder.composer.length, 2, 'Deduplikacja progresji po id powinna działać');
+  assert.equal(catalog.byFolder.composer[0].subFolder, 'Ballady');
+  assert.equal(catalog.byFolder.sweeps.length, 2, 'Sweep powinien zawierać zapisany układ + wbudowany przykład');
+  assert.equal(catalog.byFolder.exercises.length, 2, 'Ćwiczenia nie powinny dublować id z tabItems');
+  assert.equal(catalog.byFolder.demos.length, 4);
+
+  const allUnique = filterVisualizerLibraryItems(catalog, { folderId: '__all__' });
+  const srcSet = new Set(allUnique.map(x => x.sourceId));
+  assert.equal(allUnique.length, srcSet.size, 'Widok globalny nie powinien mieć duplikatów sourceId');
+  const searchHits = filterVisualizerLibraryItems(catalog, { folderId: '__all__', query: 'Legato' });
+  assert.equal(searchHits.length, 1);
+  assert.equal(searchHits[0].sourceId, 'tab_lib:tab_1');
+
+  const rootHtml = renderVisualizerLibraryHtml({
+    catalog,
+    activeFolder: '__all__',
+    viewMode: 'desktop',
+    currentSummaries: { studio_song: 'Neon Riff · 120 BPM' }
+  });
+  assert.ok(rootHtml.includes('studio-desktop-canvas'), 'Główny widok powinien używać płótna Pulpitu ze Studio TAB');
+  for (const fId of ['studio', 'composer', 'sweeps', 'exercises', 'demos']) {
+    assert.ok(rootHtml.includes(`data-viz-folder="${fId}"`), `Brak kafelka folderu ${fId} na Pulpicie`);
+  }
+
+  const folderHtml = renderVisualizerLibraryHtml({
+    catalog,
+    activeFolder: 'composer',
+    viewMode: 'desktop'
+  });
+  assert.ok(folderHtml.includes('Wróć na Pulpit'), 'Wewnątrz folderu powinien być kafelek Wróć na Pulpit');
+  assert.ok(folderHtml.includes('data-viz-play-source="prog_lib:prog_c1"'), 'Brak przycisku Puść 3D w folderze Kompozytor');
+  assert.ok(folderHtml.includes('data-viz-open-source="prog_lib:prog_c1"'), 'Brak przycisku Otwórz w folderze Kompozytor');
+  console.log('[OK] Visualizer 3D Test 9: Podzielona Biblioteka / Pulpit (5 folderów, filtry, render Pulpitu i folderu)');
+}
+
+// 10. Weryfikacja okablowania zakładek Biblioteki, hostApi, składni JS i pakowania .exe
+{
+  const mainCpp = fs.readFileSync(new URL('../app/Main.cpp', import.meta.url), 'utf8');
+  assert.ok(mainCpp.includes('verifyWebAsset("/web/js/guitar3d/visualizerLibrary.js"'), 'runHeadlessCheck powinien weryfikować visualizerLibrary.js');
+  const html = fs.readFileSync(new URL('../app/ui/DesktopGuiHtml.h', import.meta.url), 'utf8');
+  for (const marker of [
+    'id="visualizerSubtabs"',
+    'function switchVisualizerSubtab(',
+    "visualizerSubtab: 'player'",
+    'getAllProgressions:',
+    'getWorkshopExercises:',
+    'getWorkshopExerciseSnapshot:',
+    'getCurrentModuleSummaries:'
+  ]) {
+    assert.ok(html.includes(marker), `Brak wymaganego elementu w DesktopGuiHtml.h: ${marker}`);
+  }
+  const vizBlockMatch = html.match(/<div id="visualizerSubtabs"[\s\S]*?<\/div>/);
+  assert.ok(vizBlockMatch, 'Brak bloku #visualizerSubtabs w DesktopGuiHtml.h');
+  const vizBlock = vizBlockMatch[0];
+  const playerIdx = vizBlock.indexOf('data-viz-subtab="player"');
+  const libIdx = vizBlock.indexOf('data-viz-subtab="library"');
+  assert.ok(playerIdx >= 0 && libIdx >= 0 && playerIdx < libIdx, 'Zakładka Wizualizer powinna być pierwsza, a Biblioteka druga');
+  assert.ok(vizBlock.includes('>Wizualizer</button>'), 'Pierwsza zakładka powinna mieć etykietę Wizualizer');
+  assert.ok(vizBlock.includes('>Biblioteka</button>'), 'Druga zakładka powinna mieć etykietę Biblioteka');
+
+  const vizSrc = fs.readFileSync(new URL('../web/js/neckVisualizer3d.js', import.meta.url), 'utf8');
+  assert.ok(!vizSrc.includes('id="labVizOpenLibBtn"'), 'Toolbar odtwarzacza nie powinien dublować przycisku Biblioteka');
+  assert.ok(!vizSrc.includes('>Wizualizer 3D</span>'), 'Toolbar odtwarzacza nie powinien dublować plakietki Wizualizer 3D');
+
+  const matches = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)];
+  assert.ok(matches.length > 0, 'Nie znaleziono głównego bloku <script> w DesktopGuiHtml.h');
+  new vm.Script(matches[matches.length - 1][1]);
+  console.log('[OK] Visualizer 3D Test 10: Zakładki Wizualizera, hostApi, brak duplikatów, składnia JS i manifest .exe poprawne');
+}
+
+// 11. Test integracyjny ES-modules: prawdziwe studioView.js + neckVisualizer3d.js (Biblioteka i Odtwarzacz)
+{
+  const makeStubEl = (id = '') => {
+    const listeners = new Map();
+    const el = {
+      id,
+      innerHTML: '',
+      textContent: '',
+      value: '',
+      style: {},
+      classList: { add() {}, remove() {}, toggle() {} },
+      options: [],
+      addEventListener(ev, fn) {
+        if (!listeners.has(ev)) listeners.set(ev, []);
+        listeners.get(ev).push(fn);
+      },
+      removeEventListener() {},
+      setAttribute() {},
+      getAttribute: () => null,
+      appendChild() {},
+      focus() {},
+      closest: () => null,
+      getBoundingClientRect: () => ({ width: 1200, height: 640, left: 0, top: 0 }),
+      getContext(kind) {
+        if (kind === 'webgl2') return null;
+        return new Proxy({}, {
+          get(_t, prop) {
+            if (prop === 'canvas') return el;
+            if (prop === 'measureText') return () => ({ width: 12 });
+            if (prop === 'createLinearGradient' || prop === 'createRadialGradient') {
+              return () => ({ addColorStop() {} });
+            }
+            return () => {};
+          },
+          set() { return true; }
+        });
+      }
+    };
+    return el;
+  };
+
+  globalThis.window = {
+    addEventListener() {},
+    removeEventListener() {},
+    devicePixelRatio: 1,
+    location: { origin: 'http://127.0.0.1:18080', href: 'http://127.0.0.1:18080/' },
+    __gitaraStudioHost: null
+  };
+  globalThis.document = {
+    addEventListener() {},
+    removeEventListener() {},
+    getElementById: () => null,
+    querySelector: () => null,
+    querySelectorAll: () => [],
+    createElement: () => makeStubEl(),
+    body: { appendChild() {}, classList: { add() {}, remove() {} } },
+    documentElement: { style: { setProperty() {} }, getAttribute: () => '', setAttribute: () => {} }
+  };
+  globalThis.localStorage = { getItem: () => null, setItem() {}, removeItem() {} };
+  if (typeof globalThis.navigator === 'undefined') {
+    Object.defineProperty(globalThis, 'navigator', { value: { clipboard: {} }, configurable: true });
+  }
+  globalThis.AudioContext = class {};
+  globalThis.ResizeObserver = class { observe() {} disconnect() {} };
+  globalThis.requestAnimationFrame = () => 1;
+  globalThis.cancelAnimationFrame = () => {};
+  if (typeof globalThis.performance === 'undefined') {
+    globalThis.performance = { now: () => 0 };
+  }
+
+  await import('../web/js/studio/studioView.js');
+  assert.ok(globalThis.window.StudioTab, 'studioView.js powinien zainicjalizować window.StudioTab');
+  const demos = globalThis.window.StudioTab.getBuiltinDemoSongs();
+  assert.ok(Array.isArray(demos) && demos.length >= 2, 'getBuiltinDemoSongs() powinno zwrócić >= 2 dema bez błędu');
+  assert.ok(demos.some(d => d.name === 'Neon Riff (Em)'), 'Brak dema Neon Riff (Em)');
+  assert.ok(demos.some(d => d.name === 'Blues Shuffle (A)'), 'Brak dema Blues Shuffle (A)');
+
+  const { mount, unmount } = await import('../web/js/neckVisualizer3d.js');
+
+  const elementsById = new Map();
+  const stageEl = makeStubEl('dynamicStagePanel');
+  const getOrMake = (id) => {
+    if (!elementsById.has(id)) {
+      const node = makeStubEl(id);
+      if (id === 'labVizSourceSelect') {
+        let htmlVal = '';
+        Object.defineProperty(node, 'innerHTML', {
+          get: () => htmlVal,
+          set: (v) => {
+            htmlVal = String(v || '');
+            const opts = [...htmlVal.matchAll(/<option value="([^"]+)"/g)].map(m => ({ value: m[1] }));
+            node.options = opts;
+          }
+        });
+      }
+      elementsById.set(id, node);
+    }
+    return elementsById.get(id);
+  };
+  stageEl.querySelector = (sel) => {
+    if (sel && sel.startsWith('#')) return getOrMake(sel.slice(1));
+    return null;
+  };
+  stageEl.querySelectorAll = () => [];
+
+  const hostApi = {
+    getState: () => ({ visualizerSubtab: 'player', accMode: 2 }),
+    getStudioDemoSongs: () => globalThis.window.StudioTab.getBuiltinDemoSongs(),
+    getStudioSongSnapshot: () => globalThis.window.StudioTab.getCurrentSongSnapshot(),
+    getLibraryItems: () => [],
+    getAllProgressions: () => [],
+    getProgressionFolderMap: () => ({}),
+    getWorkshopExercises: () => [],
+    getCurrentModuleSummaries: () => ({
+      studio_song: 'Neon Riff w E moll · 120 BPM'
+    }),
+    stopAllPreviewVoices: () => {}
+  };
+
+  mount(stageEl, hostApi, { viewMode: 'library' });
+  assert.ok(stageEl.innerHTML.includes('id="vizLibraryPanel"'), 'Biblioteka powinna się wyrenderować w mount(library)');
+  assert.ok(stageEl.innerHTML.includes('id="vizDesktopCanvas"'), 'Biblioteka powinna zawierać płótno Pulpitu');
+  for (const fId of ['studio', 'composer', 'sweeps', 'exercises', 'demos']) {
+    assert.ok(stageEl.innerHTML.includes(`data-viz-folder="${fId}"`), `Brak folderu ${fId} w Bibliotece`);
+  }
+
+  mount(stageEl, hostApi, { viewMode: 'player' });
+  assert.ok(stageEl.innerHTML.includes('id="labVizRoot"'), 'Odtwarzacz powinien się wyrenderować w mount(player)');
+  assert.ok(!stageEl.innerHTML.includes('labVizOpenLibBtn'), 'Odtwarzacz nie powinien zawierać labVizOpenLibBtn');
+  const srcSelect = stageEl.querySelector('#labVizSourceSelect');
+  assert.ok(srcSelect.innerHTML.includes('<optgroup'), 'Lista źródeł powinna zawierać grupy <optgroup>');
+  assert.ok(srcSelect.options.some(o => o.value === 'demo:rock_riff_em'), 'Lista źródeł powinna zawierać demo:rock_riff_em');
+
+  unmount();
+  console.log('[OK] Visualizer 3D Test 11: Integracja studioView.js + neckVisualizer3d.js (Biblioteka i Odtwarzacz)');
 }

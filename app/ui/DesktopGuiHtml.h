@@ -3915,6 +3915,10 @@ button:focus-visible, select:focus-visible, input:focus-visible {
         <button class="subtab-btn active" data-studio-subtab="library" onclick="switchStudioSubtab('library')">Start / Pulpit</button>
         <button class="subtab-btn" data-studio-subtab="editor" onclick="switchStudioSubtab('editor')">Edytor TAB</button>
       </div>
+      <div id="visualizerSubtabs" class="subtabs" style="display:none;">
+        <button class="subtab-btn active" data-viz-subtab="player" onclick="switchVisualizerSubtab('player')">Wizualizer</button>
+        <button class="subtab-btn" data-viz-subtab="library" onclick="switchVisualizerSubtab('library')">Biblioteka</button>
+      </div>
       <div id="viewHeaderTitle" style="display:none;font-size:20px;font-weight:800;">Tuner</div>
 
       <div class="live-tuner-pill">
@@ -4125,6 +4129,8 @@ const state = {
   mainView: 'practice',
   subtab: 'scale',
   studioSubtab: 'library',
+  visualizerSubtab: 'player',
+  labVisualizerAutoPlay: false,
   scaleRecognitionOn: true, // Zgodność wsteczna z tabRecognitionOn.scale
   tabRecognitionOn: {
     scale: true,
@@ -6782,6 +6788,14 @@ function applyUiLanguage() {
   document.querySelectorAll('#studioSubtabs .subtab-btn').forEach(btn => {
     const key = btn.getAttribute('data-studio-subtab');
     if (studioSubtabMap[key]) btn.textContent = en ? studioSubtabMap[key][1] : studioSubtabMap[key][0];
+  });
+  const vizSubtabMap = {
+    player:  ['Wizualizer', 'Visualizer'],
+    library: ['Biblioteka', 'Library']
+  };
+  document.querySelectorAll('#visualizerSubtabs .subtab-btn').forEach(btn => {
+    const key = btn.getAttribute('data-viz-subtab');
+    if (vizSubtabMap[key]) btn.textContent = en ? vizSubtabMap[key][1] : vizSubtabMap[key][0];
   });
   if (typeof syncNavigationChrome === 'function') syncNavigationChrome();
   syncMicButtonsUi(!!micStream);
@@ -11520,6 +11534,7 @@ function syncNavigationChrome() {
   const composerBar = document.getElementById('composerSubtabs');
   const trainingBar = document.getElementById('trainingSubtabs');
   const studioBar = document.getElementById('studioSubtabs');
+  const vizBar = document.getElementById('visualizerSubtabs');
   const title = document.getElementById('viewHeaderTitle');
   const topToneEl = document.getElementById('guitarTonePresetSelect');
   const topPrevEl = document.getElementById('topPreviewBtn');
@@ -11527,6 +11542,7 @@ function syncNavigationChrome() {
   if (composerBar) composerBar.style.display = isComposer ? 'flex' : 'none';
   if (trainingBar) trainingBar.style.display = isTraining ? 'flex' : 'none';
   if (studioBar) studioBar.style.display = isStudio ? 'flex' : 'none';
+  if (vizBar) vizBar.style.display = isLabViz ? 'flex' : 'none';
   if (topToneEl) topToneEl.style.display = (isStudio || isLabViz) ? 'none' : '';
   if (topPrevEl) topPrevEl.style.display = (isStudio || isLabViz) ? 'none' : '';
 
@@ -11553,9 +11569,12 @@ function syncNavigationChrome() {
   document.querySelectorAll('#studioSubtabs .subtab-btn').forEach(b => {
     b.classList.toggle('active', isStudio && b.getAttribute('data-studio-subtab') === (state.studioSubtab || 'editor'));
   });
+  document.querySelectorAll('#visualizerSubtabs .subtab-btn').forEach(b => {
+    b.classList.toggle('active', isLabViz && b.getAttribute('data-viz-subtab') === (state.visualizerSubtab || 'player'));
+  });
 
   if (title) {
-    if (isComposer || isTheory || isTraining || isStudio) {
+    if (isComposer || isTheory || isTraining || isStudio || isLabViz) {
       title.style.display = 'none';
     } else {
       title.style.display = 'block';
@@ -11584,6 +11603,17 @@ function switchStudioSubtab(tab) {
   }
   if (state.mainView !== 'studio') {
     switchMainView('studio');
+    return;
+  }
+  syncNavigationChrome();
+  applyPanelCollapseStates();
+  renderStageAndInspector();
+}
+
+function switchVisualizerSubtab(tab) {
+  state.visualizerSubtab = (tab === 'library') ? 'library' : 'player';
+  if (state.mainView !== 'lab_visualizer') {
+    switchMainView('lab_visualizer', document.getElementById('navLabVizBtn'));
     return;
   }
   syncNavigationChrome();
@@ -12645,9 +12675,18 @@ async function renderStageAndInspector() {
 
   if (state.mainView === 'lab_visualizer') {
     if (window.LocalNeckVisualizer3D && typeof window.LocalNeckVisualizer3D.mount === 'function') {
-      const initSrc = state.labVisualizerInitialSource || null;
-      state.labVisualizerInitialSource = null;
-      window.LocalNeckVisualizer3D.mount(stage, window.__gitaraStudioHost, { initialSource: initSrc });
+      const vizMode = state.visualizerSubtab === 'library' ? 'library' : 'player';
+      const initSrc = vizMode === 'player' ? (state.labVisualizerInitialSource || null) : null;
+      const autoPlay = vizMode === 'player' ? Boolean(state.labVisualizerAutoPlay) : false;
+      if (vizMode === 'player') {
+        state.labVisualizerInitialSource = null;
+        state.labVisualizerAutoPlay = false;
+      }
+      window.LocalNeckVisualizer3D.mount(stage, window.__gitaraStudioHost, {
+        viewMode: vizMode,
+        initialSource: initSrc,
+        autoPlay
+      });
     } else if (labVisualizerLoadError) {
       stage.innerHTML = `<div style="padding:28px;color:var(--text-muted);text-align:center;display:flex;flex-direction:column;align-items:center;gap:10px;">
         <div>Nie udało się załadować modułu <code>/web/js/neckVisualizer3d.js</code>: ${escapeHtmlText(labVisualizerLoadError)}</div>
@@ -13009,9 +13048,15 @@ async function renderStageAndInspector() {
     const libTabItems = window.userLibraryStore ? (window.userLibraryStore.getItems('tabs') || []) : [];
     const libProgItems = window.userLibraryStore ? (window.userLibraryStore.getItems('progressions') || []) : [];
     const libStudioItems = window.userLibraryStore ? (window.userLibraryStore.getItems('studio') || []) : [];
-    const libDemoItems = (window.StudioTab && typeof window.StudioTab.getBuiltinDemoSongs === 'function')
-      ? (window.StudioTab.getBuiltinDemoSongs() || [])
-      : [];
+    const libDemoItems = (() => {
+      try {
+        return (window.StudioTab && typeof window.StudioTab.getBuiltinDemoSongs === 'function')
+          ? (window.StudioTab.getBuiltinDemoSongs() || [])
+          : [];
+      } catch (_) {
+        return [];
+      }
+    })();
     const libSessions = Array.isArray(state.initData?.sessions) ? state.initData.sessions : [];
     const libWorkshops = Array.isArray(state.customWorkshopExercises) ? state.customWorkshopExercises : [];
 
@@ -31615,6 +31660,7 @@ window.__gitaraStudioHost = {
   },
   refreshAfterLibraryImport: () => { syncAllUserLibrariesIntoState(); },
   setStudioSubtab: (tab) => { if (typeof switchStudioSubtab === 'function') switchStudioSubtab(tab); },
+  setVisualizerSubtab: (tab) => { if (typeof switchVisualizerSubtab === 'function') switchVisualizerSubtab(tab); },
   setRightInspectorHidden: (hidden) => {
     const next = Boolean(hidden);
     if (Boolean(state.rightInspectorHidden) === next) return;
@@ -31623,19 +31669,105 @@ window.__gitaraStudioHost = {
     notifyStageLayoutChanged(false);
   },
   openLabVisualizer: (opts = {}) => {
-    state.labVisualizerInitialSource = opts?.source || 'studio_song';
-    switchMainView('lab_visualizer', document.getElementById('navLabVizBtn'));
+    if (opts && opts.subtab === 'library') {
+      state.visualizerSubtab = 'library';
+    } else {
+      state.visualizerSubtab = 'player';
+      state.labVisualizerInitialSource = opts?.source || 'studio_song';
+      state.labVisualizerAutoPlay = Boolean(opts?.autoPlay);
+    }
+    if (state.mainView === 'lab_visualizer') {
+      syncNavigationChrome();
+      applyPanelCollapseStates();
+      renderStageAndInspector();
+    } else {
+      switchMainView('lab_visualizer', document.getElementById('navLabVizBtn'));
+    }
+  },
+  getAllProgressions: () => (Array.isArray(state.initData?.progressions) ? state.initData.progressions : []),
+  getProgressionFolderMap: () => (state.progLibFolderMap && typeof state.progLibFolderMap === 'object' ? state.progLibFolderMap : {}),
+  getWorkshopExercises: () => (Array.isArray(state.customWorkshopExercises) ? state.customWorkshopExercises : []),
+  getWorkshopExerciseSnapshot: async (ex) => {
+    if (!ex) return null;
+    const nStr = getActiveStringCount();
+    const openMidis = (state.customStringMidis || [40, 45, 50, 55, 59, 64]).slice(0, nStr);
+    if (Array.isArray(ex.recordedEvents) && ex.recordedEvents.length > 0) {
+      return {
+        title: ex.title || ex.name || 'Ćwiczenie',
+        bpm: ex.bpm || ex.tempoBpm || state.tempoBpm || 110,
+        keyRootPc: Number.isInteger(ex.rootPc) ? ex.rootPc : (state.rootPc || 0),
+        keyScaleId: ex.scaleId || state.scaleId || 'major',
+        openMidis,
+        recordedEvents: ex.recordedEvents
+      };
+    }
+    const rPc = ex.rootPc !== undefined ? ex.rootPc : (state.rootPc || 0);
+    const scId = ex.scaleId || state.scaleId || 'major';
+    const posSys = ex.posSystem !== undefined ? ex.posSystem : (state.posSystem || 1);
+    const url = `/api/workshop_events?rootPc=${rPc}&scaleId=${encodeURIComponent(scId)}&posSystem=${posSys}&startString=${ex.startString !== undefined ? ex.startString : -1}&direction=${ex.direction || 0}&octaves=${ex.octaves || 2}&pattern=${ex.pattern || 0}&tuning=${encodeURIComponent(state.tuningId)}&customMidis=${openMidis.join(',')}`;
+    const res = await fetchJson(url);
+    const events = (res.events || []).map(ev => ({
+      s: ev.s,
+      f: ev.f,
+      midi: ev.midi,
+      note: ev.note,
+      freq: ev.freq,
+      dur: 1,
+      tuplet: 0,
+      rest: 0,
+      tech: '-'
+    }));
+    if (!events.length) return null;
+    return {
+      title: ex.title || ex.name || 'Ćwiczenie skalowe',
+      bpm: state.tempoBpm || 110,
+      keyRootPc: rPc,
+      keyScaleId: scId,
+      openMidis,
+      recordedEvents: events
+    };
+  },
+  getCurrentModuleSummaries: () => {
+    const studioSnap = window.StudioTab && typeof window.StudioTab.getCurrentSongSnapshot === 'function'
+      ? window.StudioTab.getCurrentSongSnapshot()
+      : null;
+    const studioSong = studioSnap?.song;
+    const studioSub = studioSong
+      ? `${studioSong.title || 'Utwór'} · ${studioSong.tempoBpm || 120} BPM`
+      : 'Brak otwartego utworu';
+    const progList = Array.isArray(state.chordProgression) ? state.chordProgression : [];
+    const progSub = progList.length > 0
+      ? `${progList.length} akord. · ${state.chordProgBpm || 92} BPM`
+      : 'Brak ułożonej progresji';
+    const swEff = typeof getEffectiveSweepStepsAndTitle === 'function' ? getEffectiveSweepStepsAndTitle() : null;
+    const sweepSub = (swEff && Array.isArray(swEff.steps) && swEff.steps.length > 0)
+      ? `${swEff.title || 'Sweep'} · ${state.arpBpm || 120} BPM`
+      : `Sweep Picking · ${state.arpBpm || 120} BPM`;
+    const exLen = Array.isArray(state.recordedEvents) ? state.recordedEvents.length : 0;
+    const exSub = exLen > 0
+      ? `${state.exerciseTitle || 'Własne ćwiczenie'} · ${exLen} zdarzeń`
+      : 'Pusta tabulatura (otworzy lekcję)';
+    return {
+      studio_song: studioSub,
+      composer_prog: progSub,
+      sweep_current: sweepSub,
+      exercise_current: exSub
+    };
   },
   getStudioSongSnapshot: () => (
     window.StudioTab && typeof window.StudioTab.getCurrentSongSnapshot === 'function'
       ? window.StudioTab.getCurrentSongSnapshot()
       : null
   ),
-  getStudioDemoSongs: () => (
-    window.StudioTab && typeof window.StudioTab.getBuiltinDemoSongs === 'function'
-      ? window.StudioTab.getBuiltinDemoSongs()
-      : []
-  ),
+  getStudioDemoSongs: () => {
+    try {
+      return (window.StudioTab && typeof window.StudioTab.getBuiltinDemoSongs === 'function')
+        ? (window.StudioTab.getBuiltinDemoSongs() || [])
+        : [];
+    } catch (_) {
+      return [];
+    }
+  },
   getSweepCurrentSnapshot: async () => {
     const nStr = getActiveStringCount();
     const openMidis = (state.customStringMidis || [40, 45, 50, 55, 59, 64]).slice(0, nStr);

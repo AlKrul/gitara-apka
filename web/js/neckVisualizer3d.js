@@ -23,6 +23,10 @@ import {
   samplePathCmds
 } from './guitar3d/guitarMeshBuilder.js';
 import { createGuitarWebGLRenderer } from './guitar3d/guitarWebGL.js';
+import {
+  buildVisualizerLibraryCatalog,
+  renderVisualizerLibraryHtml
+} from './guitar3d/visualizerLibrary.js';
 
 const NOTE_SHARP = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
 const NOTE_FLAT = ['C', 'Db', 'D', 'Eb', 'E', 'F', 'Gb', 'G', 'Ab', 'A', 'Bb', 'B'];
@@ -441,7 +445,355 @@ function buildEventsFromRawSteps(rawSteps, opts = {}) {
   };
 }
 
+const VIZ_UI_STORAGE_KEY = 'gitara_viz3d_lib_v1';
+
+const vizUiState = {
+  activeFolder: '__all__',
+  activeSubFolder: '__all__',
+  viewMode: 'desktop',
+  searchQuery: '',
+  desktopPositions: {},
+  modelId: 'superstrat',
+  vizStyle: 'pro',
+  speedPct: 100,
+  loopEnabled: true,
+  showScaleBg: false,
+  showUpcoming: true,
+  autoCenterCam: true,
+  showFingers: false,
+  guitarZoom: 1.0,
+  cameraTilt: 0.0,
+  manualModelChosen: false,
+  lastSourceId: '',
+  lastTitle: '',
+  loadedFromStorage: false
+};
+
+function loadVizUiStateOnce() {
+  if (vizUiState.loadedFromStorage) return;
+  vizUiState.loadedFromStorage = true;
+  if (typeof localStorage === 'undefined') return;
+  try {
+    const raw = localStorage.getItem(VIZ_UI_STORAGE_KEY);
+    if (!raw) return;
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object') return;
+    if (typeof parsed.activeFolder === 'string') vizUiState.activeFolder = parsed.activeFolder;
+    if (parsed.viewMode === 'grid' || parsed.viewMode === 'desktop') vizUiState.viewMode = parsed.viewMode;
+    if (parsed.desktopPositions && typeof parsed.desktopPositions === 'object' && !Array.isArray(parsed.desktopPositions)) {
+      vizUiState.desktopPositions = parsed.desktopPositions;
+    }
+    if (typeof parsed.lastSourceId === 'string') vizUiState.lastSourceId = parsed.lastSourceId;
+    if (typeof parsed.lastTitle === 'string') vizUiState.lastTitle = parsed.lastTitle;
+    if (typeof parsed.modelId === 'string' && GUITAR_MODELS[parsed.modelId]) vizUiState.modelId = parsed.modelId;
+    if (parsed.vizStyle === 'notes' || parsed.vizStyle === 'pro') vizUiState.vizStyle = parsed.vizStyle;
+  } catch (_) {}
+}
+
+function saveVizUiState() {
+  if (typeof localStorage === 'undefined') return;
+  try {
+    localStorage.setItem(VIZ_UI_STORAGE_KEY, JSON.stringify({
+      activeFolder: vizUiState.activeFolder,
+      viewMode: vizUiState.viewMode,
+      desktopPositions: vizUiState.desktopPositions,
+      lastSourceId: vizUiState.lastSourceId,
+      lastTitle: vizUiState.lastTitle,
+      modelId: vizUiState.modelId,
+      vizStyle: vizUiState.vizStyle
+    }));
+  } catch (_) {}
+}
+
+function safeHostRead(fn, fallback) {
+  try {
+    const res = fn();
+    return res !== undefined && res !== null ? res : fallback;
+  } catch (err) {
+    console.warn('Visualizer 3D host call failed:', err);
+    return fallback;
+  }
+}
+
+function getAllProgressionsFromHost(hostApi) {
+  if (hostApi && typeof hostApi.getAllProgressions === 'function') {
+    const list = safeHostRead(() => hostApi.getAllProgressions(), []);
+    if (Array.isArray(list) && list.length > 0) return list;
+  }
+  if (hostApi && typeof hostApi.getLibraryItems === 'function') {
+    return safeHostRead(() => hostApi.getLibraryItems('progressions'), []) || [];
+  }
+  return [];
+}
+
 let activeInstance = null;
+
+function mountLibraryView(stageEl, hostApi, lessons) {
+  if (hostApi && typeof hostApi.stopAllPreviewVoices === 'function') {
+    hostApi.stopAllPreviewVoices();
+  }
+  let destroyed = false;
+  let dragCtx = null;
+  let suppressNextClick = false;
+
+  const openInPlayer = (sourceId, autoPlay) => {
+    if (!sourceId) return;
+    if (autoPlay && hostApi && typeof hostApi.ensureAudioCtx === 'function') {
+      try { hostApi.ensureAudioCtx(); } catch (_) {}
+    }
+    vizUiState.lastSourceId = sourceId;
+    saveVizUiState();
+    if (hostApi && typeof hostApi.openLabVisualizer === 'function') {
+      hostApi.openLabVisualizer({ source: sourceId, autoPlay: Boolean(autoPlay), subtab: 'player' });
+    } else {
+      mount(stageEl, hostApi, { viewMode: 'player', initialSource: sourceId, autoPlay: Boolean(autoPlay) });
+    }
+  };
+
+  const openLastPlayer = () => {
+    if (hostApi && typeof hostApi.setVisualizerSubtab === 'function') {
+      hostApi.setVisualizerSubtab('player');
+    } else {
+      mount(stageEl, hostApi, { viewMode: 'player', initialSource: vizUiState.lastSourceId || '' });
+    }
+  };
+
+  const renderLib = (restoreSearchFocus = false) => {
+    if (destroyed) return;
+    const prevInput = restoreSearchFocus ? stageEl.querySelector('#vizLibSearchInput') : null;
+    const selStart = prevInput && typeof prevInput.selectionStart === 'number' ? prevInput.selectionStart : null;
+    const selEnd = prevInput && typeof prevInput.selectionEnd === 'number' ? prevInput.selectionEnd : null;
+
+    try {
+      const studioDemos = hostApi && typeof hostApi.getStudioDemoSongs === 'function'
+        ? safeHostRead(() => hostApi.getStudioDemoSongs(), [])
+        : [];
+      const studioItems = hostApi && typeof hostApi.getLibraryItems === 'function'
+        ? safeHostRead(() => hostApi.getLibraryItems('studio'), [])
+        : [];
+      const sweepItems = hostApi && typeof hostApi.getLibraryItems === 'function'
+        ? safeHostRead(() => hostApi.getLibraryItems('sweeps'), [])
+        : [];
+      const tabItems = hostApi && typeof hostApi.getLibraryItems === 'function'
+        ? safeHostRead(() => hostApi.getLibraryItems('tabs'), [])
+        : [];
+      const allProgressions = getAllProgressionsFromHost(hostApi);
+      const progressionFolderMap = hostApi && typeof hostApi.getProgressionFolderMap === 'function'
+        ? safeHostRead(() => hostApi.getProgressionFolderMap(), {})
+        : {};
+      const workshopExercises = hostApi && typeof hostApi.getWorkshopExercises === 'function'
+        ? safeHostRead(() => hostApi.getWorkshopExercises(), [])
+        : [];
+      const currentSummaries = hostApi && typeof hostApi.getCurrentModuleSummaries === 'function'
+        ? safeHostRead(() => hostApi.getCurrentModuleSummaries(), {})
+        : {};
+
+      const catalog = buildVisualizerLibraryCatalog({
+        studioItems,
+        studioDemos,
+        allProgressions,
+        progressionFolderMap,
+        sweepItems,
+        tabItems,
+        workshopExercises,
+        builtinLessons: lessons
+      });
+
+      stageEl.innerHTML = renderVisualizerLibraryHtml({
+        catalog,
+        activeFolder: vizUiState.activeFolder,
+        activeSubFolder: vizUiState.activeSubFolder,
+        viewMode: vizUiState.viewMode,
+        query: vizUiState.searchQuery,
+        desktopPositions: vizUiState.desktopPositions,
+        currentSummaries,
+        activeSourceId: vizUiState.lastSourceId,
+        activeTitle: vizUiState.lastTitle
+      });
+    } catch (err) {
+      console.warn('Visualizer 3D library render failed:', err);
+      const msg = String(err && err.message ? err.message : err)
+        .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+      stageEl.innerHTML = `<div class="studio-lib-shell"><div class="studio-lib-panel fullpage"><div class="studio-lib-empty">
+        <strong>Nie udało się wyrenderować Biblioteki Wizualizera 3D</strong>
+        <span>${msg}</span>
+        <button type="button" class="studio-btn sm" data-viz-action="refresh-lib">↻ Spróbuj ponownie</button>
+      </div></div></div>`;
+    }
+
+    if (restoreSearchFocus) {
+      const nextInput = stageEl.querySelector('#vizLibSearchInput');
+      if (nextInput) {
+        nextInput.focus();
+        if (selStart !== null && selEnd !== null && typeof nextInput.setSelectionRange === 'function') {
+          try { nextInput.setSelectionRange(selStart, selEnd); } catch (_) {}
+        }
+      }
+    }
+  };
+
+  const onStageClick = (e) => {
+    if (destroyed) return;
+    if (suppressNextClick) {
+      suppressNextClick = false;
+      return;
+    }
+    const playBtn = e.target.closest('[data-viz-play-source]');
+    if (playBtn) {
+      e.preventDefault();
+      e.stopPropagation();
+      openInPlayer(playBtn.getAttribute('data-viz-play-source'), true);
+      return;
+    }
+    const openBtn = e.target.closest('[data-viz-open-source]');
+    if (openBtn) {
+      e.preventDefault();
+      e.stopPropagation();
+      openInPlayer(openBtn.getAttribute('data-viz-open-source'), false);
+      return;
+    }
+    const actBtn = e.target.closest('[data-viz-action]');
+    if (actBtn) {
+      const act = actBtn.getAttribute('data-viz-action');
+      if (act === 'open-player') {
+        openLastPlayer();
+      } else if (act === 'refresh-lib') {
+        renderLib(false);
+      } else if (act === 'reset-desktop-layout') {
+        vizUiState.desktopPositions = {};
+        saveVizUiState();
+        renderLib(false);
+      }
+      return;
+    }
+    const modeBtn = e.target.closest('[data-viz-view-mode]');
+    if (modeBtn) {
+      const nextMode = modeBtn.getAttribute('data-viz-view-mode') === 'grid' ? 'grid' : 'desktop';
+      if (vizUiState.viewMode !== nextMode) {
+        vizUiState.viewMode = nextMode;
+        saveVizUiState();
+        renderLib(false);
+      }
+      return;
+    }
+    const subBtn = e.target.closest('[data-viz-select-subfolder]');
+    if (subBtn) {
+      vizUiState.activeSubFolder = subBtn.getAttribute('data-viz-select-subfolder') || '__all__';
+      renderLib(false);
+      return;
+    }
+    const folderBtn = e.target.closest('[data-viz-select-folder]');
+    if (folderBtn) {
+      vizUiState.activeFolder = folderBtn.getAttribute('data-viz-select-folder') || '__all__';
+      vizUiState.activeSubFolder = '__all__';
+      saveVizUiState();
+      renderLib(false);
+      return;
+    }
+    const folderTile = e.target.closest('[data-viz-folder]');
+    if (folderTile) {
+      vizUiState.activeFolder = folderTile.getAttribute('data-viz-folder') || '__all__';
+      vizUiState.activeSubFolder = '__all__';
+      saveVizUiState();
+      renderLib(false);
+    }
+  };
+
+  const onStageDblClick = (e) => {
+    if (destroyed) return;
+    if (e.target.closest('button, input, select')) return;
+    const itemTile = e.target.closest('[data-viz-tile-source]');
+    if (itemTile) {
+      openInPlayer(itemTile.getAttribute('data-viz-tile-source'), true);
+    }
+  };
+
+  const onStageInput = (e) => {
+    if (destroyed) return;
+    if (e.target && e.target.id === 'vizLibSearchInput') {
+      vizUiState.searchQuery = e.target.value || '';
+      renderLib(true);
+    }
+  };
+
+  const onPointerDown = (e) => {
+    if (destroyed || e.button !== 0) return;
+    if (e.target.closest('button, input, select, a')) return;
+    const tile = e.target.closest('.studio-desk-tile[data-viz-desk-key]');
+    if (!tile) return;
+    const canvas = tile.closest('#vizDesktopCanvas');
+    if (!canvas) return;
+    const key = tile.getAttribute('data-viz-desk-key');
+    if (!key) return;
+    dragCtx = {
+      tile,
+      canvas,
+      key,
+      startX: e.clientX,
+      startY: e.clientY,
+      origLeft: parseFloat(tile.style.left) || 18,
+      origTop: parseFloat(tile.style.top) || 18,
+      moved: false
+    };
+  };
+
+  const onPointerMove = (e) => {
+    if (!dragCtx || destroyed) return;
+    const zoom = (typeof window !== 'undefined' && Number(window.appliedUiZoom) > 0) ? Number(window.appliedUiZoom) : 1;
+    const dx = (e.clientX - dragCtx.startX) / zoom;
+    const dy = (e.clientY - dragCtx.startY) / zoom;
+    if (!dragCtx.moved && Math.hypot(dx, dy) < 5) return;
+    if (!dragCtx.moved) {
+      dragCtx.moved = true;
+      dragCtx.tile.classList.add('is-dragging');
+    }
+    const nextX = Math.max(8, Math.round(dragCtx.origLeft + dx));
+    const nextY = Math.max(8, Math.round(dragCtx.origTop + dy));
+    dragCtx.tile.style.left = `${nextX}px`;
+    dragCtx.tile.style.top = `${nextY}px`;
+  };
+
+  const onPointerUp = () => {
+    if (!dragCtx) return;
+    const finished = dragCtx;
+    dragCtx = null;
+    if (finished.moved) {
+      finished.tile.classList.remove('is-dragging');
+      const finalX = Math.max(8, Math.round(parseFloat(finished.tile.style.left) || finished.origLeft));
+      const finalY = Math.max(8, Math.round(parseFloat(finished.tile.style.top) || finished.origTop));
+      vizUiState.desktopPositions[finished.key] = { x: finalX, y: finalY };
+      saveVizUiState();
+      suppressNextClick = true;
+      setTimeout(() => { suppressNextClick = false; }, 0);
+    }
+  };
+
+  stageEl.addEventListener('click', onStageClick);
+  stageEl.addEventListener('dblclick', onStageDblClick);
+  stageEl.addEventListener('input', onStageInput);
+  stageEl.addEventListener('pointerdown', onPointerDown);
+  if (typeof window !== 'undefined') {
+    window.addEventListener('pointermove', onPointerMove);
+    window.addEventListener('pointerup', onPointerUp);
+  }
+
+  renderLib(false);
+
+  activeInstance = {
+    destroy() {
+      destroyed = true;
+      dragCtx = null;
+      stageEl.removeEventListener('click', onStageClick);
+      stageEl.removeEventListener('dblclick', onStageDblClick);
+      stageEl.removeEventListener('input', onStageInput);
+      stageEl.removeEventListener('pointerdown', onPointerDown);
+      if (typeof window !== 'undefined') {
+        window.removeEventListener('pointermove', onPointerMove);
+        window.removeEventListener('pointerup', onPointerUp);
+      }
+    }
+  };
+}
 
 export function unmount() {
   if (!activeInstance) return;
@@ -452,12 +804,19 @@ export function unmount() {
 export function mount(stageEl, hostApi = null, mountOpts = {}) {
   unmount();
   if (!stageEl) return;
+  loadVizUiStateOnce();
 
   const lessons = buildBuiltinLessons();
-  let defaultSource = mountOpts?.initialSource || '';
+  const requestedView = mountOpts?.viewMode || hostApi?.getState?.()?.visualizerSubtab || 'player';
+  if (requestedView === 'library') {
+    mountLibraryView(stageEl, hostApi, lessons);
+    return;
+  }
+
+  let defaultSource = mountOpts?.initialSource || vizUiState.lastSourceId || '';
   if (!defaultSource) {
     const snap = hostApi && typeof hostApi.getStudioSongSnapshot === 'function'
-      ? hostApi.getStudioSongSnapshot()
+      ? safeHostRead(() => hostApi.getStudioSongSnapshot(), null)
       : null;
     if (snap?.song && buildEventsFromStudioTrack(snap.song, snap.activeTrackIdx || 0)) {
       defaultSource = 'studio_song';
@@ -471,19 +830,19 @@ export function mount(stageEl, hostApi = null, mountOpts = {}) {
     studioTrackIdx: 0,
     studioTracks: [],
     loadedStudioSong: null,
-    modelId: 'superstrat',
-    vizStyle: 'pro',
-    manualModelChosen: false,
+    modelId: GUITAR_MODELS[vizUiState.modelId] ? vizUiState.modelId : 'superstrat',
+    vizStyle: vizUiState.vizStyle === 'notes' ? 'notes' : 'pro',
+    manualModelChosen: Boolean(vizUiState.manualModelChosen),
     sequence: null,
     isPlaying: false,
-    loopEnabled: true,
-    autoCenterCam: true,
-    showScaleBg: false,
-    showUpcoming: true,
-    speedPct: 85,
-    showFingers: false,
-    cameraTilt: 0.0,
-    guitarZoom: 1.0,
+    loopEnabled: Boolean(vizUiState.loopEnabled),
+    autoCenterCam: Boolean(vizUiState.autoCenterCam),
+    showScaleBg: Boolean(vizUiState.showScaleBg),
+    showUpcoming: Boolean(vizUiState.showUpcoming),
+    speedPct: Math.max(10, Math.min(200, Number(vizUiState.speedPct) || 100)),
+    showFingers: Boolean(vizUiState.showFingers),
+    cameraTilt: Number.isFinite(vizUiState.cameraTilt) ? vizUiState.cameraTilt : 0.0,
+    guitarZoom: Number.isFinite(vizUiState.guitarZoom) ? vizUiState.guitarZoom : 1.0,
     bassAdaptedCache: { src: null, adapted: null },
     playheadBeats: 0,
     activeEventIdx: -1,
@@ -501,7 +860,6 @@ export function mount(stageEl, hostApi = null, mountOpts = {}) {
   stageEl.innerHTML = `
     <div id="labVizRoot" style="display:flex;flex-direction:column;height:calc(100vh - 86px);min-height:460px;max-height:calc(100vh - 72px);background:var(--bg-main, #110e0c);border:1px solid var(--border, #332b24);border-radius:12px;overflow:hidden;color:var(--text, #f5f2eb);user-select:none;">
       <div style="display:flex;flex-wrap:wrap;align-items:center;gap:7px;padding:9px 13px;background:var(--bg-panel, #181411);border-bottom:1px solid var(--border, #332b24);flex:0 0 auto;">
-        <span style="font-size:11px;font-weight:800;letter-spacing:.05em;text-transform:uppercase;color:var(--accent, #f39237);background:rgba(243,146,55,0.12);border:1px solid rgba(243,146,55,0.38);border-radius:999px;padding:3px 9px;flex:0 0 auto;">Wizualizer 3D</span>
         <select id="labVizSourceSelect" style="width:auto;flex:0 0 auto;background:var(--bg-card, #211c18);color:var(--text, #f5f2eb);border:1px solid var(--border, #332b24);border-radius:7px;padding:5px 9px;font-size:12px;font-weight:600;max-width:290px;">
         </select>
         <select id="labVizTrackSelect" style="display:none;width:auto;flex:0 0 auto;background:var(--bg-card, #211c18);color:var(--text, #f5f2eb);border:1px solid var(--border, #332b24);border-radius:7px;padding:5px 8px;font-size:12px;max-width:165px;"></select>
@@ -511,7 +869,7 @@ export function mount(stageEl, hostApi = null, mountOpts = {}) {
         </select>
         <div id="labVizStyleToggle" title="Styl wizualizacji podstrunnicy" style="display:inline-flex;gap:2px;background:var(--bg-main, #110e0c);padding:2px;border-radius:7px;border:1px solid var(--border, #332b24);flex:0 0 auto;">
           <button type="button" class="lab-viz-style-btn" data-viz-style="notes" style="background:transparent;color:var(--text-muted, #9ca3af);border:none;border-radius:5px;padding:4px 8px;font-size:11px;font-weight:700;cursor:pointer;">1: Nuty</button>
-          <button type="button" class="lab-viz-style-btn" data-viz-style="pro" style="background:var(--accent, #f39237);color:#14100d;border:none;border-radius:5px;padding:4px 8px;font-size:11px;font-weight:800;cursor:pointer;">2: Progi (Pro)</button>
+          <button type="button" class="lab-viz-style-btn" data-viz-style="pro" style="background:var(--accent, #f39237);color:#14100d;border:none;border-radius:5px;padding:4px 8px;font-size:11px;font-weight:800;cursor:pointer;">2: Progi</button>
         </div>
 
         <div style="display:flex;align-items:center;gap:4px;margin-left:2px;">
@@ -528,9 +886,9 @@ export function mount(stageEl, hostApi = null, mountOpts = {}) {
             <button type="button" class="lab-spd-preset" data-speed="75" style="background:transparent;color:var(--text-muted, #9ca3af);border:none;border-radius:5px;padding:3px 6px;font-size:11px;font-weight:700;cursor:pointer;">75%</button>
             <button type="button" class="lab-spd-preset" data-speed="100" style="background:transparent;color:var(--text-muted, #9ca3af);border:none;border-radius:5px;padding:3px 6px;font-size:11px;font-weight:700;cursor:pointer;">100%</button>
           </div>
-          <label style="display:flex;align-items:center;gap:4px;font-size:11px;color:var(--text-muted, #9ca3af);">
-            <input id="labVizSpeedSlider" type="range" min="25" max="125" step="5" value="${state.speedPct}" style="width:62px;accent-color:var(--accent, #f39237);">
-            <span id="labVizSpeedLabel" style="font-variant-numeric:tabular-nums;min-width:58px;font-weight:700;color:var(--accent, #f39237);">85%</span>
+          <label style="display:flex;align-items:center;gap:4px;font-size:11px;color:var(--text-muted, #9ca3af);" title="Prędkość odtwarzania (10%–200% tempa BPM utworu)">
+            <input id="labVizSpeedSlider" type="range" min="10" max="200" step="5" value="${state.speedPct}" style="width:76px;accent-color:var(--accent, #f39237);">
+            <span id="labVizSpeedLabel" style="font-variant-numeric:tabular-nums;min-width:86px;white-space:nowrap;font-weight:700;color:var(--accent, #f39237);">100%</span>
           </label>
           <button id="labVizScaleBtn" type="button" style="background:rgba(243,146,55,0.18);color:var(--accent, #f39237);border:1px solid rgba(243,146,55,0.45);border-radius:7px;padding:5px 8px;font-size:11px;font-weight:700;cursor:pointer;">Skala</button>
           <button id="labVizUpcomingBtn" type="button" style="background:rgba(56,189,248,0.18);color:#7dd3fc;border:1px solid rgba(56,189,248,0.45);border-radius:7px;padding:5px 8px;font-size:11px;font-weight:700;cursor:pointer;" title="Pokaż dyskretną zapowiedź najbliższych dźwięków przed uderzeniem">Zapowiedź</button>
@@ -541,7 +899,7 @@ export function mount(stageEl, hostApi = null, mountOpts = {}) {
             <input id="labVizZoomSlider" type="range" min="55" max="165" step="5" value="${Math.round(state.guitarZoom * 100)}" style="width:54px;accent-color:var(--accent, #f39237);">
             <span id="labVizZoomLabel" style="font-variant-numeric:tabular-nums;min-width:34px;font-weight:700;color:var(--accent, #f39237);">100%</span>
           </label>
-          <label style="display:flex;align-items:center;gap:4px;font-size:11px;color:var(--text-muted, #9ca3af);" title="Perspektywa 3D z widoku grającego (dwuklik = reset)">
+          <label style="display:flex;align-items:center;gap:4px;font-size:11px;color:var(--text-muted, #9ca3af);" title="Kąt 3D: od domyślnego skosu do widoku jak trzymając gitarę w ręce (dwuklik = reset)">
             Kąt 3D
             <input id="labVizTiltSlider" type="range" min="0" max="100" step="1" value="${Math.round(state.cameraTilt * 100)}" style="width:52px;accent-color:var(--accent, #f39237);">
           </label>
@@ -560,7 +918,7 @@ export function mount(stageEl, hostApi = null, mountOpts = {}) {
         </div>
       </div>
 
-      <div id="labVizCanvasWrap" style="position:relative;flex:1 1 0;min-height:0;width:100%;overflow:hidden;background:radial-gradient(ellipse at 52% 54%, #1e1813 0%, #110e0c 60%, #090706 100%);">
+      <div id="labVizCanvasWrap" style="position:relative;flex:1 1 0;min-height:0;width:100%;overflow:hidden;background:radial-gradient(ellipse at 52% 54%, #201a14 0%, #120f0c 60%, #090706 100%);">
         <canvas id="labVizWebGL" style="position:absolute;inset:0;display:block;width:100%;height:100%;pointer-events:none;"></canvas>
         <canvas id="labVizCanvas" style="position:absolute;inset:0;display:block;width:100%;height:100%;"></canvas>
       </div>
@@ -602,19 +960,20 @@ export function mount(stageEl, hostApi = null, mountOpts = {}) {
 
   function rebuildSourceOptions(selectedVal = state.sourceId) {
     const studioDemos = hostApi && typeof hostApi.getStudioDemoSongs === 'function'
-      ? (hostApi.getStudioDemoSongs() || [])
+      ? safeHostRead(() => hostApi.getStudioDemoSongs(), [])
       : [];
     const studioLib = hostApi && typeof hostApi.getLibraryItems === 'function'
-      ? (hostApi.getLibraryItems('studio') || [])
+      ? safeHostRead(() => hostApi.getLibraryItems('studio'), [])
       : [];
-    const progLib = hostApi && typeof hostApi.getLibraryItems === 'function'
-      ? (hostApi.getLibraryItems('progressions') || [])
-      : [];
+    const progLib = getAllProgressionsFromHost(hostApi);
     const sweepLib = hostApi && typeof hostApi.getLibraryItems === 'function'
-      ? (hostApi.getLibraryItems('sweeps') || [])
+      ? safeHostRead(() => hostApi.getLibraryItems('sweeps'), [])
       : [];
     const tabLib = hostApi && typeof hostApi.getLibraryItems === 'function'
-      ? (hostApi.getLibraryItems('tabs') || [])
+      ? safeHostRead(() => hostApi.getLibraryItems('tabs'), [])
+      : [];
+    const wsLib = hostApi && typeof hostApi.getWorkshopExercises === 'function'
+      ? safeHostRead(() => hostApi.getWorkshopExercises(), [])
       : [];
 
     const groups = [];
@@ -643,6 +1002,9 @@ export function mount(stageEl, hostApi = null, mountOpts = {}) {
     if (tabLib.length > 0) {
       groups.push(`<optgroup label="Biblioteka Własnych ćwiczeń (${tabLib.length})">${tabLib.map(it => `<option value="tab_lib:${escOpt(it.id)}">${escOpt(it.title || it.name || it.id)}</option>`).join('')}</optgroup>`);
     }
+    if (wsLib.length > 0) {
+      groups.push(`<optgroup label="Ćwiczenia skalowe (${wsLib.length})">${wsLib.map(it => `<option value="workshop_ex:${escOpt(it.id)}">${escOpt(it.title || it.name || it.id)}</option>`).join('')}</optgroup>`);
+    }
 
     sourceSelect.innerHTML = groups.join('');
     const targetVal = selectedVal || state.sourceId || 'studio_song';
@@ -656,8 +1018,8 @@ export function mount(stageEl, hostApi = null, mountOpts = {}) {
   function updateToolbarLabels() {
     const seq = state.sequence;
     const baseBpm = seq ? seq.bpm : 92;
-    const effBpm = Math.round(baseBpm * (state.speedPct / 100));
-    speedLabel.textContent = `${state.speedPct}% (${effBpm})`;
+    const effBpm = Math.max(1, Math.round(baseBpm * (state.speedPct / 100)));
+    speedLabel.textContent = `${state.speedPct}% · ${effBpm} BPM`;
     speedSlider.value = String(state.speedPct);
     speedPresets.forEach(btn => {
       const sp = Number(btn.getAttribute('data-speed'));
@@ -679,9 +1041,7 @@ export function mount(stageEl, hostApi = null, mountOpts = {}) {
       btn.style.fontWeight = act ? '800' : '700';
     });
     if (canvasWrap) {
-      canvasWrap.style.background = state.vizStyle === 'pro'
-        ? 'radial-gradient(circle at 80% 74%, rgba(235, 170, 78, 0.22) 0%, rgba(235, 170, 78, 0.0) 24%), radial-gradient(circle at 88% 62%, rgba(250, 212, 132, 0.14) 0%, rgba(250, 212, 132, 0.0) 16%), radial-gradient(circle at 62% 52%, rgba(44, 96, 88, 0.26) 0%, rgba(44, 96, 88, 0.0) 44%), radial-gradient(ellipse at 50% 42%, #132826 0%, #0a1716 58%, #050b0b 100%)'
-        : 'radial-gradient(ellipse at 52% 54%, #201a14 0%, #120f0c 60%, #090706 100%)';
+      canvasWrap.style.background = 'radial-gradient(ellipse at 52% 54%, #201a14 0%, #120f0c 60%, #090706 100%)';
     }
     if (legendStrip) {
       legendStrip.innerHTML = state.vizStyle === 'pro'
@@ -763,6 +1123,9 @@ export function mount(stageEl, hostApi = null, mountOpts = {}) {
     state.camCenterMm = initCenterMm;
     state.camVelMm = 0;
     state.targetCenterMm = initCenterMm;
+    vizUiState.lastSourceId = state.sourceId;
+    vizUiState.lastTitle = seq.title || '';
+    saveVizUiState();
     updateToolbarLabels();
   }
 
@@ -850,10 +1213,8 @@ export function mount(stageEl, hostApi = null, mountOpts = {}) {
 
     if (srcId.startsWith('prog_lib:')) {
       const progId = srcId.slice(9);
-      const items = hostApi && typeof hostApi.getLibraryItems === 'function'
-        ? (hostApi.getLibraryItems('progressions') || [])
-        : [];
-      const found = items.find(it => it.id === progId);
+      const items = getAllProgressionsFromHost(hostApi);
+      const found = items.find(it => String(it?.id) === String(progId));
       if (found && hostApi && typeof hostApi.buildComposerSnapshotFromLibraryItem === 'function') {
         try {
           const snap = await hostApi.buildComposerSnapshotFromLibraryItem(found);
@@ -952,6 +1313,27 @@ export function mount(stageEl, hostApi = null, mountOpts = {}) {
       }
     }
 
+    if (srcId.startsWith('workshop_ex:')) {
+      const exId = srcId.slice(12);
+      const items = hostApi && typeof hostApi.getWorkshopExercises === 'function'
+        ? (hostApi.getWorkshopExercises() || [])
+        : [];
+      const found = items.find(it => String(it?.id) === String(exId));
+      if (found && hostApi && typeof hostApi.getWorkshopExerciseSnapshot === 'function') {
+        try {
+          const snap = await hostApi.getWorkshopExerciseSnapshot(found);
+          const parsed = snap ? buildEventsFromRawSteps(snap.recordedEvents, { ...snap, id: srcId }) : null;
+          if (parsed) {
+            applySequence(parsed);
+            readoutText.textContent = `Wczytano ćwiczenie: ${found.title || found.name}`;
+            return;
+          }
+        } catch (err) {
+          console.warn('Workshop exercise visualizer load error:', err);
+        }
+      }
+    }
+
     const found = lessons.find(l => l.id === srcId) || lessons[0];
     applySequence(found);
     readoutText.textContent = 'Gotowe — naciśnij Start, Krok lub Spację';
@@ -971,7 +1353,7 @@ export function mount(stageEl, hostApi = null, mountOpts = {}) {
       const freq = hostApi && typeof hostApi.midiToFreq === 'function'
         ? hostApi.midiToFreq(midi)
         : defaultFreqFromMidi(midi, a4);
-      const beatSec = 60 / Math.max(40, (seq?.bpm || 92) * (state.speedPct / 100));
+      const beatSec = 60 / Math.max(6, (seq?.bpm || 92) * (state.speedPct / 100));
       const durSec = Math.max(0.45, Math.min(2.6, (ev.durationBeats || 0.75) * beatSec * 1.15));
       if (hostApi && typeof hostApi.pluckGuitarFrequency === 'function') {
         setTimeout(() => {
@@ -2081,7 +2463,7 @@ export function mount(stageEl, hostApi = null, mountOpts = {}) {
         const fSize = Math.max(11, Math.round((isLit ? 6.4 : 4.6) * numPt.pxPerMm));
         ctx.save();
         ctx.font = `${isLit ? 800 : 700} ${fSize}px Inter, system-ui, sans-serif`;
-        ctx.fillStyle = isLit ? (isProStyle ? '#f5c56b' : '#f39237') : (isProStyle ? '#c7d2cf' : '#c2b7a8');
+        ctx.fillStyle = isLit ? (isProStyle ? '#f5c56b' : '#f39237') : '#c2b7a8';
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
         ctx.fillText(String(f), numPt.x, numPt.y);
@@ -2105,7 +2487,7 @@ export function mount(stageEl, hostApi = null, mountOpts = {}) {
 
     const seq = getActiveSequenceForModel();
     if (state.isPlaying && seq && seq.events.length > 0) {
-      const effBpm = Math.max(25, seq.bpm * (state.speedPct / 100));
+      const effBpm = Math.max(6, seq.bpm * (state.speedPct / 100));
       const beatsPerSec = effBpm / 60;
       state.playheadBeats += dtSec * beatsPerSec;
 
@@ -2145,6 +2527,9 @@ export function mount(stageEl, hostApi = null, mountOpts = {}) {
   const onModelChange = () => {
     state.modelId = GUITAR_MODELS[modelSelect.value] ? modelSelect.value : 'superstrat';
     state.manualModelChosen = true;
+    vizUiState.modelId = state.modelId;
+    vizUiState.manualModelChosen = true;
+    saveVizUiState();
     const effSeq = getActiveSequenceForModel();
     if (effSeq && effSeq.events.length > 0) {
       const ev = effSeq.events[Math.max(0, state.activeEventIdx)] || effSeq.events[0];
@@ -2164,47 +2549,58 @@ export function mount(stageEl, hostApi = null, mountOpts = {}) {
     }
   };
   const onSpeedInput = () => {
-    state.speedPct = parseInt(speedSlider.value, 10) || 85;
+    state.speedPct = Math.max(10, Math.min(200, parseInt(speedSlider.value, 10) || 100));
+    vizUiState.speedPct = state.speedPct;
     updateToolbarLabels();
   };
   const onZoomInput = () => {
     const parsed = parseInt(zoomSlider.value, 10);
     state.guitarZoom = Number.isFinite(parsed) ? Math.max(0.55, Math.min(1.65, parsed / 100)) : 1.0;
+    vizUiState.guitarZoom = state.guitarZoom;
     updateToolbarLabels();
   };
   const onTiltInput = () => {
     const parsed = parseInt(tiltSlider.value, 10);
     state.cameraTilt = Number.isFinite(parsed) ? Math.max(0, Math.min(1, parsed / 100)) : 0.0;
+    vizUiState.cameraTilt = state.cameraTilt;
   };
   const onCanvasWheel = (e) => {
     e.preventDefault();
     const delta = e.deltaY < 0 ? 0.07 : -0.07;
     state.guitarZoom = Math.max(0.55, Math.min(1.65, Math.round((state.guitarZoom + delta) * 100) / 100));
+    vizUiState.guitarZoom = state.guitarZoom;
     updateToolbarLabels();
   };
   const onCanvasDblClick = () => {
     state.guitarZoom = 1.0;
     state.cameraTilt = 0.0;
+    vizUiState.guitarZoom = 1.0;
+    vizUiState.cameraTilt = 0.0;
     updateToolbarLabels();
   };
   const onLoopClick = () => {
     state.loopEnabled = !state.loopEnabled;
+    vizUiState.loopEnabled = state.loopEnabled;
     updateToolbarLabels();
   };
   const onScaleClick = () => {
     state.showScaleBg = !state.showScaleBg;
+    vizUiState.showScaleBg = state.showScaleBg;
     updateToolbarLabels();
   };
   const onUpcomingClick = () => {
     state.showUpcoming = !state.showUpcoming;
+    vizUiState.showUpcoming = state.showUpcoming;
     updateToolbarLabels();
   };
   const onCamClick = () => {
     state.autoCenterCam = !state.autoCenterCam;
+    vizUiState.autoCenterCam = state.autoCenterCam;
     updateToolbarLabels();
   };
   const onFingersClick = () => {
     state.showFingers = !state.showFingers;
+    vizUiState.showFingers = state.showFingers;
     updateToolbarLabels();
   };
   const onPrevClick = () => stepEvent(-1);
@@ -2240,6 +2636,9 @@ export function mount(stageEl, hostApi = null, mountOpts = {}) {
       if (state.vizStyle !== nextStyle) {
         state.vizStyle = nextStyle;
         state.showScaleBg = (nextStyle === 'notes');
+        vizUiState.vizStyle = nextStyle;
+        vizUiState.showScaleBg = state.showScaleBg;
+        saveVizUiState();
         updateToolbarLabels();
       }
     });
@@ -2249,7 +2648,8 @@ export function mount(stageEl, hostApi = null, mountOpts = {}) {
   speedSlider.addEventListener('input', onSpeedInput);
   speedPresets.forEach(btn => {
     btn.addEventListener('click', () => {
-      state.speedPct = Number(btn.getAttribute('data-speed')) || 85;
+      state.speedPct = Math.max(10, Math.min(200, Number(btn.getAttribute('data-speed')) || 100));
+      vizUiState.speedPct = state.speedPct;
       updateToolbarLabels();
     });
   });
@@ -2260,7 +2660,14 @@ export function mount(stageEl, hostApi = null, mountOpts = {}) {
   fingersBtn.addEventListener('click', onFingersClick);
   if (typeof window !== 'undefined') window.addEventListener('keydown', onKeyDown);
 
-  loadSource(state.sourceId);
+  loadSource(state.sourceId).then(() => {
+    if (mountOpts?.autoPlay && !state.destroyed && state.sequence?.events?.length > 0) {
+      state.isPlaying = true;
+      state.lastFrameMs = performance.now();
+      state.triggeredEventIdx = -1;
+      updateToolbarLabels();
+    }
+  });
   state.rafId = requestAnimationFrame(tick);
 
   activeInstance = {

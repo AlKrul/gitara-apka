@@ -81,8 +81,8 @@ function dot3(a, b) {
 }
 
 /**
- * Buduje wspólną macierz widoku-projekcji (WebGL2 + nakładka 2D)
- * dokładnie wg oryginalnych kątów i ogniskowej widoku z HEAD.
+ * Buduje wspólną macierz widoku-projekcji (WebGL2 + nakładka 2D):
+ * punkt wyjścia (tilt=0) to ukośny widok 3D, a tilt=1 przechodzi do widoku z ręki grającego.
  */
 export function buildCameraMatrices({
   camCenterMm = 185,
@@ -99,10 +99,11 @@ export function buildCameraMatrices({
   const h = Math.max(100, Number(height) || 540);
   const aspect = w / h;
 
-  // Oryginalny widok grającego z HEAD: domyślnie (tilt=0) yaw=10°, pitch=12°, roll=16°
-  const yawRad = ((10 + t * 16) * Math.PI) / 180;
-  const pitchRad = ((12 + t * 18) * Math.PI) / 180;
-  const rollRad = ((16 + t * 22) * Math.PI) / 180;
+  // Domyślny kąt (tilt=0) to dawne maksimum 3D po skosie (yaw=26°, pitch=30°, roll=38°);
+  // suwak Kąt 3D (0 -> 1) pogłębia perspektywę do widoku z ręki grającego (yaw=58°, pitch=56°, roll=72°).
+  const yawRad = ((26 + t * 32) * Math.PI) / 180;
+  const pitchRad = ((30 + t * 26) * Math.PI) / 180;
+  const rollRad = ((38 + t * 34) * Math.PI) / 180;
 
   const camDist = 475 / z;
   const stageH = Math.max(200, h - tabBottom);

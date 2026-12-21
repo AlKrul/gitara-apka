@@ -88,6 +88,7 @@ import {
 } from './studioRenderer.js';
 import {
   BUILTIN_DEMO_FOLDER,
+  buildBuiltinDemoLibraryItems,
   collectLibraryFolders,
   convertExerciseTabToStudioSong,
   generateNextFolderName,
