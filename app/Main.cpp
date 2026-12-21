@@ -2233,9 +2233,14 @@ int runHeadlessCheck(bool embeddedOnly) {
         verifyWebAsset("/web/js/studio/studioInputs.js", "javascript") &&
         verifyWebAsset("/web/js/studio/studioSoundFont.js", "javascript") &&
         verifyWebAsset("/web/js/studio/studioView.js", "javascript");
+    const bool visualizerAssetsOk =
+        verifyWebAsset("/web/js/neckVisualizer3d.js", "javascript") &&
+        verifyWebAsset("/web/js/guitar3d/guitarBlueprints.js", "javascript") &&
+        verifyWebAsset("/web/js/guitar3d/guitarMeshBuilder.js", "javascript") &&
+        verifyWebAsset("/web/js/guitar3d/guitarWebGL.js", "javascript");
 
     return (!initJson.empty() && !fbJson.empty() && htmlOk &&
-            webDspOk && pitchPleaseOk && studioAssetsOk) ? 0 : 1;
+            webDspOk && pitchPleaseOk && studioAssetsOk && visualizerAssetsOk) ? 0 : 1;
 }
 
 int appMain(int argc, char** argv) {

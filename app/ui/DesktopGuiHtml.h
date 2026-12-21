@@ -469,6 +469,26 @@ select, input[type="number"] {
 .fb-hit-rect:hover {
   fill: rgba(243, 146, 55, 0.16);
 }
+.fb-str-toggle {
+  cursor: pointer;
+}
+.fb-str-toggle .fb-str-pill {
+  transition: stroke 0.12s ease, filter 0.12s ease;
+}
+.fb-str-toggle:hover .fb-str-pill {
+  stroke: var(--accent);
+  stroke-width: 1.65;
+  filter: brightness(1.16);
+}
+.fb-str-toggle:active .fb-str-pill {
+  filter: brightness(0.95);
+}
+.fb-str-reset-btn {
+  cursor: pointer;
+}
+.fb-str-reset-btn:hover rect {
+  filter: brightness(1.18);
+}
 
 /* Siatka kart akordów w stylu ze zrzutu ekranu (5 kolumn, czyste białe linie 6 strun) */
 .chord-cards-grid {
@@ -895,36 +915,6 @@ select, input[type="number"] {
   border-color: var(--accent);
   color: var(--accent);
 }
-.cc-str-mute-row {
-  display: grid;
-  grid-template-columns: repeat(6, 1fr);
-  gap: 4px;
-}
-.cc-str-mute-btn {
-  background: var(--bg-card);
-  border: 1px solid var(--border);
-  color: var(--text);
-  border-radius: 7px;
-  padding: 5px 2px;
-  font-size: 11.5px;
-  font-weight: 700;
-  cursor: pointer;
-  text-align: center;
-  transition: 0.12s;
-}
-.cc-str-mute-btn.enabled {
-  border-color: rgba(74, 222, 128, 0.45);
-  background: rgba(74, 222, 128, 0.10);
-  color: #4ade80;
-}
-.cc-str-mute-btn.muted {
-  border-color: rgba(239, 68, 68, 0.45);
-  background: rgba(239, 68, 68, 0.10);
-  color: #f87171;
-  text-decoration: line-through;
-  opacity: 0.85;
-}
-
 /* Wiersze list (Flażolety, Szukaj) */
 .harmonics-grid {
   display: grid;
@@ -3872,7 +3862,7 @@ button:focus-visible, select:focus-visible, input:focus-visible {
     <button id="navTrainingBtn" class="nav-btn" data-nav="training" onclick="switchMainSection('training')">Trening</button>
     <button id="navComposerBtn" class="nav-btn" data-nav="composer" onclick="switchMainSection('composer')">Kompozytor</button>
     <button id="navStudioBtn" class="nav-btn" data-nav="studio" onclick="switchMainView('studio', this)">Studio TAB</button>
-    <button id="navLabVizBtn" class="nav-btn" data-nav="lab_visualizer" onclick="switchMainView('lab_visualizer', this)">Wizualizer 3D (Lab)</button>
+    <button id="navLabVizBtn" class="nav-btn" data-nav="lab_visualizer" onclick="switchMainView('lab_visualizer', this)">Wizualizer 3D</button>
 
     <!-- Dolna sekcja lewego paska: Audio + Stroik i Ustawienia na samym dole po lewej -->
     <div class="audio-status-box">
@@ -6757,6 +6747,7 @@ function applyUiLanguage() {
   setHtml('navComposerBtn', `${uiIcon('music')} Kompozytor`, `${uiIcon('music')} Composer`);
   setHtml('navTrainingBtn', `${uiIcon('dumbbell')} Trening`, `${uiIcon('dumbbell')} Training`);
   setHtml('navStudioBtn', `${uiIcon('score')} Studio TAB`, `${uiIcon('score')} TAB Studio`);
+  setHtml('navLabVizBtn', `${uiIcon('guitar')} Wizualizer 3D`, `${uiIcon('guitar')} 3D Visualizer`);
   setHtml('navTunerBtn', `${uiIcon('sliders')} Stroik`, `${uiIcon('sliders')} Tuner`);
   setHtml('navSettingsBtn', `${uiIcon('settings')} Ustawienia`, `${uiIcon('settings')} Settings`);
   setHtml('micTitleLabel', 'Mikrofon', 'Microphone');
@@ -8355,6 +8346,42 @@ function scrollExerciseTabTo(where) {
   wrap.scrollTo({ top: targetTop, behavior: 'smooth' });
 }
 
+let labVisualizerLoadPromise = null;
+let labVisualizerLoadError = '';
+
+async function ensureLabVisualizerLoaded(forceRetry = false) {
+  if (window.LocalNeckVisualizer3D && typeof window.LocalNeckVisualizer3D.mount === 'function') {
+    return window.LocalNeckVisualizer3D;
+  }
+  if (forceRetry) {
+    labVisualizerLoadPromise = null;
+    labVisualizerLoadError = '';
+  }
+  if (!labVisualizerLoadPromise) {
+    labVisualizerLoadError = '';
+    labVisualizerLoadPromise = import('/web/js/neckVisualizer3d.js')
+      .then((mod) => {
+        if (mod && typeof mod.mount === 'function') {
+          window.LocalNeckVisualizer3D = mod;
+          const navBtn = document.getElementById('navLabVizBtn');
+          if (navBtn) navBtn.style.display = '';
+          if (state.mainView === 'studio' && window.StudioTab && typeof window.StudioTab.onLayoutResize === 'function') {
+            window.StudioTab.onLayoutResize();
+          }
+          return mod;
+        }
+        throw new Error('Brak eksportu mount() w /web/js/neckVisualizer3d.js');
+      })
+      .catch((e) => {
+        labVisualizerLoadError = (e && e.message) ? String(e.message) : String(e || 'Nieznany błąd ładowania');
+        labVisualizerLoadPromise = null;
+        console.warn('NeckVisualizer3D init failed:', e);
+        return null;
+      });
+  }
+  return labVisualizerLoadPromise;
+}
+
 async function initApp() {
   await loadSettings();
   applyTheme();
@@ -8390,18 +8417,7 @@ async function initApp() {
   } catch (e) {
     console.warn('TunerFilter init failed:', e);
   }
-  import('/web/js/neckVisualizer3d.js')
-    .then((mod) => {
-      if (mod && typeof mod.mount === 'function') {
-        window.LocalNeckVisualizer3D = mod;
-        const navBtn = document.getElementById('navLabVizBtn');
-        if (navBtn) navBtn.style.display = '';
-        if (state.mainView === 'studio' && window.StudioTab && typeof window.StudioTab.onLayoutResize === 'function') {
-          window.StudioTab.onLayoutResize();
-        }
-      }
-    })
-    .catch((e) => { console.warn('NeckVisualizer3D init failed:', e); });
+  await ensureLabVisualizerLoaded();
   try {
     window.UserLibrary = await import('/web/js/userLibrary.js');
     window.userLibraryStore = window.UserLibrary.createUserLibraryStore({ fetchFn: fetch, storage: localStorage });
@@ -9516,19 +9532,17 @@ function toggleDisabledString(s) {
   renderStageAndInspector();
 }
 
-function buildDisabledStringsChipsHtml() {
-  const nStr = getActiveStringCount();
-  const labels = getRootLabels();
-  const rows = [];
-  for (let s = nStr - 1; s >= 0; s--) {
-    const om = (state.customStringMidis && state.customStringMidis[s] !== undefined) ? state.customStringMidis[s] : [40, 45, 50, 55, 59, 64][s];
-    const lbl = labels[((om % 12) + 12) % 12];
-    const dis = isStringDisabled(s);
-    rows.push(`<button type="button" class="cc-str-mute-btn ${dis ? 'muted' : 'enabled'}"
-                       onclick="toggleDisabledString(${s})"
-                       title="${dis ? `Włącz strunę ${nStr - s} (${lbl})` : `Wyłącz / ukryj strunę ${nStr - s} (${lbl})`}">${nStr - s}:${lbl}</button>`);
-  }
-  return `<div class="cc-str-mute-row" style="grid-template-columns:repeat(${nStr}, 1fr);">${rows.join('')}</div>`;
+function enableAllStrings() {
+  if (!Array.isArray(state.disabledStrings) || state.disabledStrings.length === 0) return;
+  state.disabledStrings = [];
+  state.selectedChordVoicingIdx = 0;
+  state.detectSelectedVoicingIdx = -1;
+  syncActiveSlotPositionFromMask(true);
+  syncActiveSectionFromState();
+  saveSettings();
+  renderFretboardToolbarForActiveTab();
+  drawFretboard();
+  renderStageAndInspector();
 }
 
 function getActiveChordMaskSpanBounds() {
@@ -9800,10 +9814,10 @@ function drawFretboard(skipStudioRefresh = false) {
 
   const nStrings = getActiveStringCount();
   const maxFret = isHarmonicsTab ? state.harmonicMaxFret : state.maxDisplayedFret;
-  const leftNutX = hasMaskRail ? 80 : 62;
+  const leftNutX = hasMaskRail ? 114 : 62;
   const openFretX = hasMaskRail ? (leftNutX - 24) : (leftNutX * 0.48);
   const rightPad = 22;
-  const topPad = isSweepTab ? 52 : 30;
+  const topPad = isSweepTab ? 52 : (hasMaskRail ? 36 : 30);
   const bottomPad = hasMaskRail ? 76 : 44;
   const boardW = W - leftNutX - rightPad;
   const boardH = (nStrings === 4 ? Math.round((H - topPad - bottomPad) * 0.84) : (H - topPad - bottomPad));
@@ -10314,7 +10328,7 @@ function drawFretboard(skipStudioRefresh = false) {
     const row = nStrings - 1 - s;
     const cy = topPad + row * stringH;
     const cx = (f === 0) ? openFretX : (leftNutX + (f - 0.5) * fretW);
-    const cellW = (f === 0) ? Math.max(42, openFretX * 1.45) : fretW;
+    const cellW = (f === 0) ? (hasMaskRail ? 42 : Math.max(42, openFretX * 1.45)) : fretW;
 
     const masked = isCellMasked(s, f);
     const nodeOpacity = masked ? '0.20' : '1.0';
@@ -10371,7 +10385,7 @@ function drawFretboard(skipStudioRefresh = false) {
         // Wyciszona struna () w wybranym chwycie akordu (przy siodełku lub tuż przed kapodastrem)
         const muteX = (activeChordCapo > 0)
           ? (leftNutX + (activeChordCapo - 0.84) * fretW)
-          : (hasMaskRail ? (cx - 17) : (cx * 0.55));
+          : (hasMaskRail ? (cx - 14) : (cx * 0.55));
         svg += `<text x="${muteX}" y="${cy + 4.5}" fill="#ef4444" font-family="Segoe UI, sans-serif" font-size="13" font-weight="800" text-anchor="middle">✕</text>`;
       }
 
@@ -10850,8 +10864,8 @@ function drawFretboard(skipStudioRefresh = false) {
   if (hasMaskRail) {
     const { left: curMaskLeft, right: curMaskRight } = getActiveMaskArrays();
     const railLabel = (state.mainView === 'practice' && state.subtab === 'chord') ? '◄ Obszar akordu ►' : '◄ Maskowanie ►';
-    const farLeftX = 31;
-    const leftEdgeX = (fretVal) => (fretVal <= 0) ? 32.5 : (leftNutX + (fretVal - 1) * fretW);
+    const farLeftX = 64;
+    const leftEdgeX = (fretVal) => (fretVal <= 0) ? 65.5 : (leftNutX + (fretVal - 1) * fretW);
     const farRightX = leftNutX + boardW + 2;
     const rightEdgeX = (fretVal) => (fretVal >= maxFret) ? farRightX : (leftNutX + fretVal * fretW);
 
@@ -10893,9 +10907,9 @@ function drawFretboard(skipStudioRefresh = false) {
     // 3. Szyna suwaka pod gryfem
     const botLeftX = leftEdgeX(curMaskLeft[0]);
     const botRightX = rightEdgeX(curMaskRight[0]);
-    const botLeftThumbX = Math.max(42, Math.min(W - 42, botLeftX));
-    const botRightThumbX = Math.max(42, Math.min(W - 42, botRightX));
-    const railLeft = 32.5;
+    const botLeftThumbX = Math.max(46, Math.min(W - 44, botLeftX));
+    const botRightThumbX = Math.max(46, Math.min(W - 44, botRightX));
+    const railLeft = 65.5;
     const railRight = farRightX;
     const botRailY = topPad + boardH + Math.max(58, maskPadY + 35);
     const railTrackFill = isMinimal ? (lightMode ? '#e2e8f0' : '#181b22') : '#1c1612';
@@ -10922,6 +10936,33 @@ function drawFretboard(skipStudioRefresh = false) {
         <text x="${botRightThumbX}" y="${botRailY + 3.5}" fill="${thumbTextFill}" font-size="9" font-weight="700" text-anchor="middle">${railLabel}</text>
       </g>`;
 
+    // Pionowy panel przełączników strun WŁ./WYŁ. po lewej stronie gryfu
+    let disabledStrCountFb = 0;
+    for (let sCheck = 0; sCheck < nStrings; sCheck++) {
+      if (isStringDisabled(sCheck)) disabledStrCountFb++;
+    }
+    const activeStrCountFb = Math.max(1, nStrings - disabledStrCountFb);
+    const pillH = Math.min(22, Math.max(15, Math.floor(stringH - 3)));
+    const swH = Math.min(11, Math.max(8, pillH - 10));
+    const swR = Math.max(2.6, (swH - 3.2) * 0.5);
+    const strRailTop = 3;
+    const strRailBot = Math.min(H - 4, topPad + boardH + Math.round(pillH * 0.5) + 5);
+    const strRailBg = isMinimal ? (lightMode ? '#f1f5f9' : '#14171f') : (lightMode ? '#f5f0e8' : '#17120e');
+    const strRailStroke = isMinimal ? (lightMode ? '#cbd5e1' : '#2a303d') : (lightMode ? '#d6c7b4' : '#3a2d22');
+    const strHeadFill = isMinimal ? (lightMode ? '#475569' : '#94a3b8') : (lightMode ? '#6b5a49' : '#b8a693');
+    svg += `<rect x="3" y="${strRailTop}" width="52" height="${Math.max(24, strRailBot - strRailTop)}" rx="8" fill="${strRailBg}" stroke="${strRailStroke}" stroke-width="1"/>`;
+    if (disabledStrCountFb > 0) {
+      svg += `
+        <g class="fb-str-reset-btn" onmousedown="event.stopPropagation();enableAllStrings()">
+          <title>Włącz z powrotem wszystkie struny (1 klik)</title>
+          <rect x="6" y="5.5" width="46" height="15" rx="5" fill="${lightMode ? '#fee2e2' : 'rgba(127,29,29,0.55)'}" stroke="#ef4444" stroke-width="1"/>
+          <text x="29" y="16" fill="${lightMode ? '#991b1b' : '#fecaca'}" font-family="Segoe UI, system-ui, sans-serif" font-size="8.6" font-weight="800" text-anchor="middle">↺ ${activeStrCountFb}/${nStrings}</text>
+        </g>`;
+    } else {
+      svg += `<text x="29" y="15.5" fill="${strHeadFill}" font-family="Segoe UI, system-ui, sans-serif" font-size="8.2" font-weight="800" letter-spacing="0.5" text-anchor="middle">STRUNY</text>`;
+      svg += `<line x1="8" y1="20.5" x2="50" y2="20.5" stroke="${strRailStroke}" stroke-width="1" opacity="0.8"/>`;
+    }
+
     for (let row = 0; row < nStrings; row++) {
       const s = maskLastRow - row;
       const cy = topPad + row * stringH;
@@ -10929,30 +10970,60 @@ function drawFretboard(skipStudioRefresh = false) {
       const y2 = bandBot(row);
       const strOff = isStringDisabled(s);
       if (strOff) {
-        svg += `<rect x="${leftNutX}" y="${y1}" width="${farRightX - leftNutX}" height="${y2 - y1}" fill="${lightMode ? 'rgba(127,29,29,0.22)' : 'rgba(69,10,10,0.44)'}" pointer-events="none"/>`;
-        svg += `<line x1="${leftNutX}" y1="${cy}" x2="${farRightX}" y2="${cy}" stroke="rgba(239,68,68,0.48)" stroke-width="1.4" stroke-dasharray="4,4" pointer-events="none"/>`;
+        svg += `<rect x="${farLeftX}" y="${y1}" width="${farRightX - farLeftX}" height="${y2 - y1}" fill="${lightMode ? 'rgba(127,29,29,0.22)' : 'rgba(69,10,10,0.44)'}" pointer-events="none"/>`;
+        svg += `<line x1="${farLeftX}" y1="${cy}" x2="${farRightX}" y2="${cy}" stroke="rgba(239,68,68,0.48)" stroke-width="1.4" stroke-dasharray="4,4" pointer-events="none"/>`;
       }
       const lx = leftEdgeX(curMaskLeft[s]);
       const rx = rightEdgeX(curMaskRight[s]);
       svg += `
         <g style="cursor:ew-resize" opacity="${strOff ? '0.35' : '1'}" onmousedown="startMaskCurtainDrag(event, 'left', 'string', ${s})">
-          <rect x="${lx - 9}" y="${cy - stringH*0.48}" width="18" height="${stringH*0.96}" fill="transparent"/>
+          <rect x="${lx - 8}" y="${cy - stringH*0.48}" width="16" height="${stringH*0.96}" fill="transparent"/>
           <circle cx="${lx}" cy="${cy}" r="5" fill="${fbAccent}" stroke="${boardBg}" stroke-width="1.4"/>
         </g>
         <g style="cursor:ew-resize" opacity="${strOff ? '0.35' : '1'}" onmousedown="startMaskCurtainDrag(event, 'right', 'string', ${s})">
-          <rect x="${rx - 9}" y="${cy - stringH*0.48}" width="18" height="${stringH*0.96}" fill="transparent"/>
+          <rect x="${rx - 8}" y="${cy - stringH*0.48}" width="16" height="${stringH*0.96}" fill="transparent"/>
           <circle cx="${rx}" cy="${cy}" r="5" fill="${fbAccent}" stroke="${boardBg}" stroke-width="1.4"/>
         </g>`;
       const openMidiS = Array.isArray(state.customStringMidis) ? state.customStringMidis[s] : undefined;
       const strShort = (openMidiS !== undefined) ? getRootLabels()[((openMidiS % 12) + 12) % 12] : `S${s + 1}`;
-      const muteFill = strOff ? '#7f1d1d' : (isMinimal ? (lightMode ? '#f1f5f9' : '#181b22') : '#1e1813');
-      const muteStroke = strOff ? '#ef4444' : (isMinimal ? (lightMode ? '#cbd5e1' : '#313746') : '#574637');
-      const muteTxt = strOff ? '#fecaca' : (isMinimal && lightMode ? '#334155' : '#c4b8aa');
+      const strNum = nStrings - s;
+      const isLastActive = (!strOff && activeStrCountFb <= 1);
+      const pillY = cy - pillH * 0.5;
+      const swX = 29;
+      const swW = 19;
+      const swY = cy - swH * 0.5;
+      const swRx = (swH * 0.5).toFixed(1);
+      const knobCx = strOff ? (swX + swH * 0.5) : (swX + swW - swH * 0.5);
+      const pillFill = strOff
+        ? (lightMode ? '#fef2f2' : 'rgba(127, 29, 29, 0.42)')
+        : (isMinimal ? (lightMode ? '#ffffff' : '#1b202b') : (lightMode ? '#fdfaf5' : '#221a14'));
+      const pillStroke = strOff
+        ? '#ef4444'
+        : (lightMode ? '#86efac' : 'rgba(74, 222, 128, 0.40)');
+      const labelFill = strOff
+        ? (lightMode ? '#b91c1c' : '#fca5a5')
+        : (lightMode ? '#1e293b' : '#f3ece2');
+      const trackFill = strOff
+        ? (lightMode ? '#fee2e2' : '#3b1214')
+        : (lightMode ? '#16a34a' : '#22c55e');
+      const trackStroke = strOff
+        ? '#ef4444'
+        : (lightMode ? '#15803d' : '#4ade80');
+      const knobFill = strOff ? '#ef4444' : '#ffffff';
+      const labelFontSize = strShort.length > 1 ? '8.8' : '10';
+      const titleTxt = isLastActive
+        ? `Struna ${strNum} (${strShort}) — ostatnia aktywna struna (co najmniej 1 musi być włączona)`
+        : (strOff
+            ? `Włącz strunę ${strNum} (${strShort}) — 1 klik`
+            : `Wyłącz strunę ${strNum} (${strShort}) — 1 klik`);
       svg += `
-        <g style="cursor:pointer" onmousedown="event.stopPropagation();toggleDisabledString(${s})">
-          <title>${strOff ? 'Włącz strunę ' + strShort + ' (1 klik)' : 'Wyłącz strunę ' + strShort + ' (1 klik)'}</title>
-          <rect x="4" y="${cy - 9}" width="24" height="18" rx="${isMinimal ? '6' : '4'}" fill="${muteFill}" stroke="${muteStroke}" stroke-width="1.2"/>
-          <text x="16" y="${cy + 3.5}" fill="${muteTxt}" font-family="Segoe UI, system-ui, sans-serif" font-size="9.5" font-weight="800" text-anchor="middle">${strOff ? '✕' : strShort}</text>
+        <g class="fb-str-toggle ${strOff ? 'is-off' : 'is-on'}" data-fb-str-toggle="${s}" role="switch" aria-checked="${strOff ? 'false' : 'true'}" onmousedown="event.stopPropagation();toggleDisabledString(${s})">
+          <title>${titleTxt}</title>
+          <rect class="fb-str-pill" x="6" y="${pillY.toFixed(1)}" width="46" height="${pillH}" rx="6" fill="${pillFill}" stroke="${pillStroke}" stroke-width="1.2"/>
+          <text x="17.5" y="${(cy + 3.5).toFixed(1)}" fill="${labelFill}" font-family="Segoe UI, system-ui, sans-serif" font-size="${labelFontSize}" font-weight="800" text-anchor="middle">${strShort}</text>
+          ${strOff ? `<line x1="11.5" y1="${cy.toFixed(1)}" x2="23.5" y2="${cy.toFixed(1)}" stroke="${labelFill}" stroke-width="1.3" stroke-linecap="round"/>` : ''}
+          <rect x="${swX}" y="${swY.toFixed(1)}" width="${swW}" height="${swH}" rx="${swRx}" fill="${trackFill}" stroke="${trackStroke}" stroke-width="0.9"/>
+          <circle cx="${knobCx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${swR.toFixed(1)}" fill="${knobFill}"/>
         </g>`;
     }
   }
@@ -10967,7 +11038,7 @@ function computeMaskFretFromEvent(e) {
   if (!svgEl || !g) return 0;
   const rect = svgEl.getBoundingClientRect();
   const svgX = (e.clientX - rect.left) * (g.W / Math.max(1, rect.width));
-  if (svgX < g.leftNutX * 0.55) return 0;
+  if (svgX < g.leftNutX - 10) return 0;
   const f = Math.round((svgX - g.leftNutX) / g.fretW + 0.5);
   return Math.max(0, Math.min(g.maxFret, f));
 }
@@ -11489,7 +11560,7 @@ function syncNavigationChrome() {
     } else {
       title.style.display = 'block';
       const titles = {
-        lab_visualizer: t('Wizualizer 3D (Lab)', '3D Visualizer (Lab)'),
+        lab_visualizer: t('Wizualizer 3D', '3D Visualizer'),
         tuner: t('← Stroik (Tuner)', '← Tuner'),
         settings: t('Ustawienia', 'Settings')
       };
@@ -12577,8 +12648,18 @@ async function renderStageAndInspector() {
       const initSrc = state.labVisualizerInitialSource || null;
       state.labVisualizerInitialSource = null;
       window.LocalNeckVisualizer3D.mount(stage, window.__gitaraStudioHost, { initialSource: initSrc });
+    } else if (labVisualizerLoadError) {
+      stage.innerHTML = `<div style="padding:28px;color:var(--text-muted);text-align:center;display:flex;flex-direction:column;align-items:center;gap:10px;">
+        <div>Nie udało się załadować modułu <code>/web/js/neckVisualizer3d.js</code>: ${escapeHtmlText(labVisualizerLoadError)}</div>
+        <button type="button" class="chip-btn" onclick="ensureLabVisualizerLoaded(true).then(() => { if (state.mainView === 'lab_visualizer') renderStageAndInspector(); })">↻ Spróbuj ponownie</button>
+      </div>`;
     } else {
-      stage.innerHTML = '<div style="padding:28px;color:var(--text-muted);text-align:center;">Moduł <code>web/js/neckVisualizer3d.js</code> jest jeszcze ładowany lub niedostępny.</div>';
+      stage.innerHTML = '<div style="padding:28px;color:var(--text-muted);text-align:center;">Ładowanie Wizualizera 3D...</div>';
+      ensureLabVisualizerLoaded().then(() => {
+        if (mySeq === stageRenderSeq && state.mainView === 'lab_visualizer') {
+          renderStageAndInspector();
+        }
+      });
     }
     return;
   }
@@ -14710,10 +14791,6 @@ async function renderStageAndInspector() {
           </div>
           ${buildChordPositionPresetsHtml()}
           <div>
-            <div style="font-size:10.5px;color:var(--text-muted);font-weight:700;margin-bottom:4px;">Wyłącz struny (1 klik)</div>
-            ${buildDisabledStringsChipsHtml()}
-          </div>
-          <div>
             <div style="font-size:10.5px;color:var(--text-muted);font-weight:700;margin-bottom:4px;">Filtr chwytów (rozpiętość)</div>
             <div class="btn-grid-3">
               <button type="button" class="chip-btn ${effSharpness==='mild'?'active':''}" style="padding:5px 4px;font-size:10.5px;" onclick="setChordSharpnessFilter('mild')">Wygodne</button>
@@ -14829,10 +14906,6 @@ async function renderStageAndInspector() {
         <div>
           <div class="section-label">POZYCJA NA GRYFIE (OBSZAR)</div>
           ${buildChordPositionPresetsHtml()}
-          <div style="margin-top:8px;">
-            <div class="section-label" style="margin-bottom:4px;">WYŁĄCZ STRUNY (1 KLIK)</div>
-            ${buildDisabledStringsChipsHtml()}
-          </div>
         </div>
         <div>
           <div class="section-label">FILTR CHWYTÓW (ROZPIĘTOŚĆ)</div>
@@ -15264,12 +15337,8 @@ async function renderStageAndInspector() {
           </div>
         </div>
         <div>
-          <div class="section-label">POZYCJA NA GRYFIE I STRUNY</div>
+          <div class="section-label">POZYCJA NA GRYFIE (OBSZAR)</div>
           ${buildChordPositionPresetsHtml()}
-          <div style="margin-top:8px;">
-            <div class="section-label" style="margin-bottom:4px;">WYŁĄCZ STRUNY (1 KLIK)</div>
-            ${buildDisabledStringsChipsHtml()}
-          </div>
         </div>
         <div>
           <div class="section-label">SKALA (FILTRUJ AKORDY PASUJĄCE DO SKALI)</div>
@@ -31554,10 +31623,8 @@ window.__gitaraStudioHost = {
     notifyStageLayoutChanged(false);
   },
   openLabVisualizer: (opts = {}) => {
-    if (window.LocalNeckVisualizer3D) {
-      state.labVisualizerInitialSource = opts?.source || 'studio_song';
-      switchMainView('lab_visualizer', document.getElementById('navLabVizBtn'));
-    }
+    state.labVisualizerInitialSource = opts?.source || 'studio_song';
+    switchMainView('lab_visualizer', document.getElementById('navLabVizBtn'));
   },
   getStudioSongSnapshot: () => (
     window.StudioTab && typeof window.StudioTab.getCurrentSongSnapshot === 'function'

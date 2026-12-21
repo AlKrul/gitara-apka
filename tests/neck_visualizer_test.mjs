@@ -206,3 +206,21 @@ console.log(`[OK] Visualizer 3D Test 1: Triangulacja i generowanie siatek 3D dla
   }
   console.log('[OK] Visualizer 3D Test 7: Dokładne podświetlenie struny do progu f, styl 2D Sweep i pełne biblioteki w 3D');
 }
+
+// 8. Weryfikacja pakowania do samodzielnego .exe i stabilnego ładowania bez wyścigu
+{
+  const mainCpp = fs.readFileSync(new URL('../app/Main.cpp', import.meta.url), 'utf8');
+  for (const asset of [
+    '/web/js/neckVisualizer3d.js',
+    '/web/js/guitar3d/guitarBlueprints.js',
+    '/web/js/guitar3d/guitarMeshBuilder.js',
+    '/web/js/guitar3d/guitarWebGL.js'
+  ]) {
+    assert.ok(mainCpp.includes(`verifyWebAsset("${asset}"`), `runHeadlessCheck powinien weryfikować ${asset}`);
+  }
+  const html = fs.readFileSync(new URL('../app/ui/DesktopGuiHtml.h', import.meta.url), 'utf8');
+  assert.ok(html.includes('async function ensureLabVisualizerLoaded'), 'Brak helpera ensureLabVisualizerLoaded');
+  assert.ok(html.includes('await ensureLabVisualizerLoaded();'), 'initApp powinno czekać na załadowanie Wizualizera 3D');
+  assert.equal(html.includes('Wizualizer 3D (Lab)'), false, 'Etykieta (Lab) powinna zostać zastąpiona produkcyjną nazwą Wizualizer 3D');
+  console.log('[OK] Visualizer 3D Test 8: Weryfikacja zasobów .exe i stabilne ładowanie modułu');
+}

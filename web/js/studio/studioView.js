@@ -1296,7 +1296,7 @@ function renderAllStudio() {
   }
 
   const isListen = (studioUi.workMode === 'listen');
-  const hasLabViz = (typeof window !== 'undefined' && Boolean(window.LocalNeckVisualizer3D));
+  const hasLabViz = (typeof window !== 'undefined' && Boolean(window.LocalNeckVisualizer3D || window.__gitaraStudioHost?.openLabVisualizer));
   const openMenu = studioUi.toolbarMenu;
   const dualSwitchHtml = `<div class="studio-dual-mode-switch" data-tip-name="Tryb pracy Studia TAB" data-tip-desc="▶ Odsłuch: czysty odtwarzacz z dużym TAB-em, pętlą A–B i blokadą przypadkowej edycji. ✎ Edycja: pełne narzędzia zapisu.">
     <button type="button" class="is-listen ${isListen ? 'active' : ''}" data-action="set-work-mode" data-mode="listen">${uiIcon('play')} Odsłuch</button>
