@@ -10,7 +10,7 @@ Samodzielna aplikacja gitarowa na Windows i Linux, oparta na C++20, WebGL2 oraz 
 - **Trening** — Sweep Picking z całą kolejnością lub izolacją klikniętego taktu, arpeggia, flażolety oraz kształcenie słuchu.
 - **Kompozytor** — układanie progresji akordów z podpowiedziami harmonicznymi w trybach *Auto / Podtrzymaj / Domknij* oraz ścisłym lub z kolorem, Pulpit Biblioteki z folderami i bezpośredni eksport do Studio TAB.
 - **Studio TAB** — wielościeżkowy edytor tabulatury i nut z trybami `Edycja / Odsłuch`, pętlą A–B, bezpośrednim edytorem BPM, klockowym metronomem, sekwencerem perkusji, obsługą SoundFont2 `.sf2` oraz importem i eksportem GP5, MIDI i JSON.
-- **Wizualizer 3D** — gryf 3D WebGL2 zsynchronizowany z tabulaturą: 2 przełączane style widoku `Nuty` oraz `Progi Pro` i 5 modeli gitar: *Superstrat*, *Superstrat FR / Floyd Rose*, *Les Paul*, *Akustyk*, *Bas 4-str.*
+- **Wizualizer 3D** — gryf 3D WebGL2 zsynchronizowany z tabulaturą: 2 przełączane style widoku `Nuty` oraz `Progi Pro` i 5 modeli gitar: *Superstrat*, *Superstrat FR / Floyd Rose*, *Les Paul*, *Akustyk*, *Bas 4-str.* Kamera: środkowy przycisk myszy + przeciągnięcie obraca, kółko przybliża, dwuklik resetuje
 - **Stroik DSP i Mikrofon na żywo** — stabilizowany stroik z kalibracją A4 w zakresie 432–448 Hz oraz polifoniczne rozpoznawanie dźwięków i akordów przez **PitchPlease WASM** i [dechorder](https://github.com/Airflame/dechorder).
 
 ---

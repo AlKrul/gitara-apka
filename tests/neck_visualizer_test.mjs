@@ -19,6 +19,9 @@ import {
   VERTEX_STRIDE,
   buildCameraMatrices,
   buildGuitarMesh,
+  cleanInsetPoly,
+  clampOrbit,
+  orbitFromDrag,
   ensureCCW,
   projectWorldPoint,
   samplePathCmds,
@@ -71,7 +74,7 @@ console.log(`[OK] Visualizer 3D Test 1: Triangulacja i generowanie siatek 3D dla
   console.log('[OK] Visualizer 3D Test 2: Triangulacja płyty akustyka z otworem rezonansowym');
 }
 
-// 3. Główka Ibanez RG / Prestige (ostry szpic, haczyk i smukła talia bez brzucha) + parametryczne klucze
+// 3. Główka i korpus RG wg zdjęć referencyjnych, ciągłość gryf-główka + parametryczne klucze
 //    oraz wyróżniki Superstrat (heban, biały binding, sharktooth_notched) vs Superstrat FR (palisander, Floyd, outline, blokada)
 {
   assert.equal(GUITAR_MODELS.superstrat.woodType, 'ebony');
@@ -91,15 +94,57 @@ console.log(`[OK] Visualizer 3D Test 1: Triangulacja i generowanie siatek 3D dla
   const meshFloyd = buildGuitarMesh('superstrat_fr', 6);
   assert.ok(meshFloyd.vertexCount > meshHardtail.vertexCount, 'Superstrat FR powinien zawierać dodatkową geometrię HSH + Floyd Rose + blokadę siodełka');
 
-  const ibanezHead = samplePathCmds(getModelContours(GUITAR_MODELS.superstrat, 6).headCmds, 10);
-  const tipPt = ibanezHead.reduce((best, p) => (p[0] < best[0] ? p : best), [0, 0]);
-  assert.ok(tipPt[0] <= -195 && tipPt[1] >= 0 && tipPt[1] < 12, `Główka Ibanez RG powinna mieć ostry dziób w lewo, got [${tipPt[0]}, ${tipPt[1]}]`);
-  const chinMaxY = Math.max(...ibanezHead.filter(p => p[0] <= -20 && p[0] >= -55).map(p => p[1]));
-  const waistMaxY = Math.max(...ibanezHead.filter(p => p[0] <= -120).map(p => p[1]));
-  const hasTopHook = ibanezHead.some(p => p[0] <= -165 && p[1] <= -12);
-  assert.ok(chinMaxY > 28 && chinMaxY < 35, `Główka Ibanez RG powinna mieć zgrabny dolny róg przy siodełku (chinMaxY=${chinMaxY.toFixed(1)})`);
-  assert.ok(waistMaxY < 20, `Główka Ibanez RG nie powinna mieć brzucha w przedniej części (waistMaxY=${waistMaxY.toFixed(1)})`);
-  assert.ok(hasTopHook, 'Główka Ibanez RG powinna mieć charakterystyczny górny haczyk przy końcu główki');
+  // Obrys wg reference/3.jpg i 6.jpg: dziób ucieka na stronę wiolinową (-Y), klucze po stronie basowej (+Y)
+  for (const id of ['superstrat', 'superstrat_fr']) {
+    const model = GUITAR_MODELS[id];
+    const off = model.headOffsetMm;
+    const head = samplePathCmds(getModelContours(model, 6).headCmds, 10);
+    const tip = head.reduce((best, p) => (p[0] < best[0] ? p : best), [0, 0]);
+    assert.ok(Math.abs(tip[0] + 177.6 + off) < 3 && tip[1] < -30 && tip[1] > -42, `${id}: dziób główki w złym miejscu: ${tip}`);
+    const ear = Math.max(...head.map(p => p[1]));
+    const chin = Math.min(...head.map(p => p[1]));
+    assert.ok(Math.abs(ear - 36.5) < 1 && Math.abs(chin + 40.5) < 1, `${id}: rogi przy siodełku ${ear}, ${chin}`);
+    const tuners = computeTunerLayout(model, 6);
+    assert.ok(tuners.every(t => t.dirY > 0.9 && t.edgeY > t.postY), `${id}: klucze powinny wychodzić na stronę basową`);
+    for (let s = 1; s < 6; s++) assert.ok(tuners[s].postX < tuners[s - 1].postX, `${id}: E6 najbliżej siodełka`);
+    const body = samplePathCmds(getModelContours(model, 6).bodyCmds, 5);
+    const hornBass = Math.min(...body.filter(p => p[1] > 60).map(p => p[0]));
+    const hornTreble = Math.min(...body.filter(p => p[1] < -60).map(p => p[0]));
+    assert.ok(hornBass < hornTreble - 50, `${id}: dłuższy róg powinien być po stronie basowej`);
+  }
+
+  // Ciągłość gryf -> główka: tył (klon) nie może mieć szczeliny ani uskoku w rejonie siodełka
+  for (const modelId of MODEL_IDS) {
+    const { vertices } = buildGuitarMesh(modelId, 6);
+    const backAt = new Map();
+    for (let i = 0; i < vertices.length; i += VERTEX_STRIDE) {
+      if (vertices[i + 11] !== 3 || vertices[i] < -44 || vertices[i] > 20) continue;
+      const x = Math.round(vertices[i] * 100) / 100;
+      backAt.set(x, Math.min(backAt.get(x) ?? Infinity, vertices[i + 2]));
+    }
+    const xs = [...backAt.keys()].sort((a, b) => b - a);
+    assert.ok(xs[0] > 0 && xs[xs.length - 1] < -40, `${modelId}: brak powierzchni łączącej gryf z główką`);
+    for (let i = 1; i < xs.length; i++) {
+      const dx = xs[i - 1] - xs[i];
+      assert.ok(dx <= 15, `${modelId}: przerwa ${dx.toFixed(1)} mm między gryfem a główką`);
+      const dz = Math.abs(backAt.get(xs[i]) - backAt.get(xs[i - 1]));
+      assert.ok(dz <= 0.4 + dx * 0.6, `${modelId}: uskok ${dz.toFixed(2)} mm przy x=${xs[i]}`);
+    }
+  }
+
+  // Zaokrąglona krawędź korpusu: odsunięty kontur musi się w pełni triangulować (bez cięciw w wycięciach)
+  {
+    const body = ensureCCW(samplePathCmds(getModelContours(GUITAR_MODELS.superstrat, 6).bodyCmds, 5));
+    const n = body.length;
+    const insetPts = body.map((p, i) => {
+      const a = body[(i - 1 + n) % n];
+      const b = body[(i + 1) % n];
+      const l = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      return [p[0] - ((b[1] - a[1]) / l) * 3, p[1] + ((b[0] - a[0]) / l) * 3];
+    });
+    const poly = cleanInsetPoly(body, insetPts, body.map(() => 3));
+    assert.equal(triangulateSimplePoly(poly).length, poly.length - 2, 'Odsunięty kontur korpusu nie trianguluje się w całości');
+  }
 
   for (const modelId of MODEL_IDS) {
     const model = GUITAR_MODELS[modelId];
@@ -179,6 +224,28 @@ console.log(`[OK] Visualizer 3D Test 1: Triangulacja i generowanie siatek 3D dla
     prevMaxX = pt.x;
   }
   console.log('[OK] Visualizer 3D Test 4: Domyślna kamera po skosie (26/30/38), widok z ręki (58/56/72) i spójność projekcji progów 0..24');
+}
+
+// 4b. Obrót środkowym przyciskiem: punkt bliższy kamerze podąża za kursorem, a kamera zostaje przed frontem
+{
+  const args = { camCenterMm: 185, zoom: 1, width: 1280, height: 720, tabBottom: 130 };
+  for (const tilt of [0, 0.5, 1]) {
+    for (const [dx, dy] of [[20, 0], [-20, 0], [0, 20], [0, -20]]) {
+      const a = buildCameraMatrices({ ...args, tilt });
+      const o = orbitFromDrag(tilt, { yaw: 0, pitch: 0 }, dx, dy);
+      const b = buildCameraMatrices({ ...args, tilt, orbitYaw: o.yaw, orbitPitch: o.pitch });
+      const near = a.target.map((v, i) => v - a.fwd[i] * 60);
+      const p = projectWorldPoint(a, ...near);
+      const q = projectWorldPoint(b, ...near);
+      assert.ok((q.x - p.x) * dx + (q.y - p.y) * dy > 0, `Obrót (tilt=${tilt}) niezgodny z ruchem myszy ${dx},${dy}`);
+    }
+    for (const [y, p] of [[999, 999], [-999, -999], [999, -999]]) {
+      const o = clampOrbit(tilt, y, p);
+      const cam = buildCameraMatrices({ ...args, tilt, orbitYaw: o.yaw, orbitPitch: o.pitch });
+      assert.ok(cam.eye[2] > 0, 'Kamera nie może przejść za gryf');
+    }
+  }
+  console.log('[OK] Visualizer 3D Test 4b: Obracanie kamery przeciągnięciem myszy i limity');
 }
 
 // 5. Konwersja 6-strunowej sekwencji na bas 4-strunowy (zawsze 4 struny, progi 0..24)

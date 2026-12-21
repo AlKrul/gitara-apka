@@ -15,10 +15,13 @@
  */
 
 import {
+  SHARKTOOTH_OUTLINE_UV,
+  SHARKTOOTH_SOLID_UV,
   computeTunerLayout,
   fretToPhysicalMm,
   getFretboardSurfaceZ,
   getGuitarModel,
+  getFretboardCrownDropMm,
   getHeadstockZ,
   getModelContours,
   getNeckHalfW,
@@ -80,6 +83,37 @@ function dot3(a, b) {
   return a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 }
 
+const DEG = Math.PI / 180;
+// Kamera zostaje przed frontem gitary: nakładka 2D (struny, nuty) nie jest zasłaniana przez model
+const ORBIT_LIMIT_DEG = 72;
+
+function baseCameraAngles(tilt) {
+  const t = Math.max(0, Math.min(1, Number(tilt) || 0));
+  return { yaw: 26 + t * 32, pitch: 30 + t * 26, roll: 38 + t * 34 };
+}
+
+/** Ogranicza ręczny obrót (odchylenie w stopniach od kąta z suwaka) do dozwolonego zakresu. */
+export function clampOrbit(tilt, orbitYaw = 0, orbitPitch = 0) {
+  const base = baseCameraAngles(tilt);
+  const lim = (v) => Math.max(-ORBIT_LIMIT_DEG, Math.min(ORBIT_LIMIT_DEG, v));
+  return {
+    yaw: lim(base.yaw + (Number(orbitYaw) || 0)) - base.yaw,
+    pitch: lim(base.pitch + (Number(orbitPitch) || 0)) - base.pitch
+  };
+}
+
+/**
+ * Przelicza przeciągnięcie myszy (px ekranu) na nowy obrót. Kamera jest przechylona (roll),
+ * więc ruch rzutujemy na jej osie - gitara obraca się zawsze w stronę, w którą idzie kursor.
+ */
+export function orbitFromDrag(tilt, start, dxPx, dyPx, degPerPx = 0.3) {
+  const roll = baseCameraAngles(tilt).roll * DEG;
+  const alongYaw = dxPx * Math.cos(roll) + dyPx * Math.sin(roll);
+  const alongPitch = -dxPx * Math.sin(roll) + dyPx * Math.cos(roll);
+  const from = clampOrbit(tilt, start.yaw, start.pitch); // suwak mógł w międzyczasie zmienić zakres
+  return clampOrbit(tilt, from.yaw - alongYaw * degPerPx, from.pitch - alongPitch * degPerPx);
+}
+
 /**
  * Buduje wspólną macierz widoku-projekcji (WebGL2 + nakładka 2D):
  * punkt wyjścia (tilt=0) to ukośny widok 3D, a tilt=1 przechodzi do widoku z ręki grającego.
@@ -87,13 +121,14 @@ function dot3(a, b) {
 export function buildCameraMatrices({
   camCenterMm = 185,
   tilt = 0.0,
+  orbitYaw = 0,
+  orbitPitch = 0,
   zoom = 1.0,
   width = 960,
   height = 540,
   tabBottom = 0,
   scaleLenMm = 648
 }) {
-  const t = Math.max(0, Math.min(1, Number(tilt) || 0));
   const z = Math.max(0.55, Math.min(1.65, Number(zoom) || 1.0));
   const w = Math.max(100, Number(width) || 960);
   const h = Math.max(100, Number(height) || 540);
@@ -101,9 +136,12 @@ export function buildCameraMatrices({
 
   // Domyślny kąt (tilt=0) to dawne maksimum 3D po skosie (yaw=26°, pitch=30°, roll=38°);
   // suwak Kąt 3D (0 -> 1) pogłębia perspektywę do widoku z ręki grającego (yaw=58°, pitch=56°, roll=72°).
-  const yawRad = ((26 + t * 32) * Math.PI) / 180;
-  const pitchRad = ((30 + t * 26) * Math.PI) / 180;
-  const rollRad = ((38 + t * 34) * Math.PI) / 180;
+  // Obrót środkowym przyciskiem myszy dodaje się do kąta z suwaka.
+  const base = baseCameraAngles(tilt);
+  const orbit = clampOrbit(tilt, orbitYaw, orbitPitch);
+  const yawRad = (base.yaw + orbit.yaw) * DEG;
+  const pitchRad = (base.pitch + orbit.pitch) * DEG;
+  const rollRad = base.roll * DEG;
 
   const camDist = 475 / z;
   const stageH = Math.max(200, h - tabBottom);
@@ -470,6 +508,134 @@ export function triangulatePolyWithCircularHole(rawOuterPts, holeCx, holeCy, hol
 // Konstruktor geometrii 3D instrumentu
 // =========================================================
 
+function lerp(a, b, t) {
+  return a + (b - a) * t;
+}
+
+function smooth01(t) {
+  const c = Math.max(0, Math.min(1, t));
+  return c * c * (3 - 2 * c);
+}
+
+/** Dzieli trójkąty na mniejsze, bez pęknięć (o podziale krawędzi decyduje wyłącznie jej długość). */
+function subdivideTris(pts, tris, maxLen) {
+  const out = [];
+  const stack = tris.map(([a, b, c]) => [pts[a], pts[b], pts[c]]);
+  while (stack.length > 0) {
+    const [a, b, c] = stack.pop();
+    const ab = Math.hypot(a[0] - b[0], a[1] - b[1]);
+    const bc = Math.hypot(b[0] - c[0], b[1] - c[1]);
+    const ca = Math.hypot(c[0] - a[0], c[1] - a[1]);
+    const m = Math.max(ab, bc, ca);
+    if (m <= maxLen) {
+      out.push([a, b, c]);
+    } else if (m === ab) {
+      const q = [(a[0] + b[0]) * 0.5, (a[1] + b[1]) * 0.5];
+      stack.push([a, q, c], [q, b, c]);
+    } else if (m === bc) {
+      const q = [(b[0] + c[0]) * 0.5, (b[1] + c[1]) * 0.5];
+      stack.push([a, b, q], [a, q, c]);
+    } else {
+      const q = [(c[0] + a[0]) * 0.5, (c[1] + a[1]) * 0.5];
+      stack.push([a, b, q], [q, b, c]);
+    }
+  }
+  return out;
+}
+
+/** Przycina wielokąt do półpłaszczyzny x >= xCut (keepAbove) albo x <= xCut. */
+function clipPolyX(pts, xCut, keepAbove) {
+  const inside = (p) => (keepAbove ? p[0] >= xCut : p[0] <= xCut);
+  const out = [];
+  for (let i = 0; i < pts.length; i++) {
+    const a = pts[i];
+    const b = pts[(i + 1) % pts.length];
+    if (inside(a)) out.push(a);
+    if (inside(a) !== inside(b)) {
+      const t = (xCut - a[0]) / (b[0] - a[0]);
+      out.push([xCut, lerp(a[1], b[1], t)]);
+    }
+  }
+  return out.filter((p, i) => {
+    const q = out[(i + 1) % out.length];
+    return Math.hypot(p[0] - q[0], p[1] - q[1]) > 1e-5;
+  });
+}
+
+/** Zewnętrzne normalne 2D konturu CCW: wygładzone na łukach, rozdzielone na ostrych narożnikach. */
+function outlineNormals(pts, creaseCos = 0.86) {
+  const n = pts.length;
+  const edge = [];
+  for (let i = 0; i < n; i++) {
+    const a = pts[i];
+    const b = pts[(i + 1) % n];
+    const l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+    edge.push([(b[1] - a[1]) / l, -(b[0] - a[0]) / l]);
+  }
+  const avg = [];
+  const start = []; // normalna na początku krawędzi i
+  const end = [];   // normalna na końcu krawędzi i
+  for (let i = 0; i < n; i++) {
+    const e0 = edge[(i - 1 + n) % n];
+    const e1 = edge[i];
+    const l = Math.hypot(e0[0] + e1[0], e0[1] + e1[1]) || 1;
+    avg.push([(e0[0] + e1[0]) / l, (e0[1] + e1[1]) / l]);
+  }
+  for (let i = 0; i < n; i++) {
+    const ni = (i + 1) % n;
+    const dot = (u, v) => u[0] * v[0] + u[1] * v[1];
+    start.push(dot(edge[(i - 1 + n) % n], edge[i]) > creaseCos ? avg[i] : edge[i]);
+    end.push(dot(edge[i], edge[ni]) > creaseCos ? avg[ni] : edge[i]);
+  }
+  return { edge, avg, start, end };
+}
+
+/** Szerokość fazy ograniczona w wąskich miejscach (czubki rogów), żeby pierścienie się nie przecinały. */
+function limitInsets(pts, avg, want) {
+  const n = pts.length;
+  const lim = want.map((w, i) => {
+    if (w <= 1.5) return w;
+    const o = pts[i];
+    const d = [-avg[i][0], -avg[i][1]];
+    let hit = Infinity;
+    for (let k = 0; k < n; k++) {
+      if (k === i || (k + 1) % n === i) continue;
+      const a = pts[k];
+      const b = pts[(k + 1) % n];
+      const ex = b[0] - a[0];
+      const ey = b[1] - a[1];
+      const den = d[0] * ey - d[1] * ex;
+      if (Math.abs(den) < 1e-9) continue;
+      const t = ((a[0] - o[0]) * ey - (a[1] - o[1]) * ex) / den;
+      const u = ((a[0] - o[0]) * d[1] - (a[1] - o[1]) * d[0]) / den;
+      if (t > 0.05 && u >= 0 && u <= 1 && t < hit) hit = t;
+    }
+    return Math.min(w, hit * 0.42);
+  });
+  let cur = lim;
+  for (let pass = 0; pass < 6; pass++) {
+    cur = cur.map((v, i) => Math.min(lim[i], (cur[(i - 1 + n) % n] + v + cur[(i + 1) % n]) / 3));
+  }
+  return cur;
+}
+
+/** Odsunięty kontur bez pętli: odrzuca punkty, które wypadły bliżej krawędzi niż zadane odsunięcie. */
+export function cleanInsetPoly(pts, insetPts, insets) {
+  const distToOutline = (p) => {
+    let best = Infinity;
+    for (let i = 0; i < pts.length; i++) {
+      const a = pts[i];
+      const b = pts[(i + 1) % pts.length];
+      const ex = b[0] - a[0];
+      const ey = b[1] - a[1];
+      const t = Math.max(0, Math.min(1, ((p[0] - a[0]) * ex + (p[1] - a[1]) * ey) / (ex * ex + ey * ey || 1)));
+      best = Math.min(best, Math.hypot(p[0] - a[0] - ex * t, p[1] - a[1] - ey * t));
+    }
+    return best;
+  };
+  return insetPts.filter((p, i) => distToOutline(p) > insets[i] * 0.9);
+}
+
 class MeshWriter {
   constructor() {
     this.data = [];
@@ -587,58 +753,192 @@ class MeshWriter {
     }
   }
 
-  pushExtrudedPoly(rawPts, zBot, zTop, bevelMm, topCol, sideCol, topMat, sideMat, zFn = null, domeFn = null) {
+  /** Ściana boczna wzdłuż konturu CCW z gładkimi normalnymi; zA/zB to funkcje (x, y) -> z. */
+  pushWall(pts, zA, zB, col, matId, { offset = 0, skip = null } = {}) {
+    const { avg, start, end } = outlineNormals(pts);
+    for (let i = 0; i < pts.length; i++) {
+      const ni = (i + 1) % pts.length;
+      if (skip && skip(pts[i], pts[ni])) continue;
+      const p = [pts[i][0] + avg[i][0] * offset, pts[i][1] + avg[i][1] * offset];
+      const q = [pts[ni][0] + avg[ni][0] * offset, pts[ni][1] + avg[ni][1] * offset];
+      const n0 = [start[i][0], start[i][1], 0];
+      const n1 = [end[i][0], end[i][1], 0];
+      const pA = [p[0], p[1], zA(p[0], p[1])];
+      const pB = [p[0], p[1], zB(p[0], p[1])];
+      const qA = [q[0], q[1], zA(q[0], q[1])];
+      const qB = [q[0], q[1], zB(q[0], q[1])];
+      this.pushTri(pA, pB, qB, n0, n0, n1, [0, 0], [0, 1], [1, 1], col, matId);
+      this.pushTri(pA, qB, qA, n0, n1, n1, [0, 0], [1, 1], [1, 0], col, matId);
+    }
+  }
+
+  /**
+   * Bryła z konturu: zaokrąglona krawędź (ćwierćelipsa) + gładkie boki + spód.
+   * opts: drop - spadek krawędzi w Z, roundBack - zaokrąglenie również spodu,
+   *       insetFn/dropFn - lokalna szerokość i spadek fazy (np. ścięcie pod przedramię).
+   */
+  pushExtrudedPoly(rawPts, zBot, zTop, bevelMm, topCol, sideCol, topMat, sideMat, zFn = null, domeFn = null, opts = {}) {
     const pts = ensureCCW(rawPts);
     const n = pts.length;
     if (n < 3) return;
     const tris = triangulateSimplePoly(pts);
+    const { avg, start, end } = outlineNormals(pts);
+    const height = zTop - zBot;
+    const baseZ = (x, y) => (zFn ? zFn(x, y) : zTop);
+    const topZ = (x, y) => baseZ(x, y) + (domeFn ? domeFn(x, y) : 0);
+    const drops = pts.map(p => (opts.dropFn ? opts.dropFn(p[0], p[1]) : (opts.drop ?? bevelMm * 0.45)));
+    const insets = limitInsets(pts, avg, pts.map(p => (opts.insetFn ? opts.insetFn(p[0], p[1]) : bevelMm)));
+    // Na ostrych narożnikach dwusieczna jest dłuższa, żeby odsunięcie od obu krawędzi było równe
+    const miter = avg.map((v, i) => 1 / Math.max(0.35, v[0] * start[i][0] + v[1] * start[i][1]));
+    const steps = bevelMm > 0.1 ? (bevelMm >= 1.5 ? 5 : 2) : 0;
 
-    // Wyznacz środek i krawędziowy bevel dla wierzchołków
-    const insetPts = [];
-    for (let i = 0; i < n; i++) {
-      const pPrev = pts[(i - 1 + n) % n];
-      const pCurr = pts[i];
-      const pNext = pts[(i + 1) % n];
-      const e1 = norm3([pCurr[0] - pPrev[0], pCurr[1] - pPrev[1], 0]);
-      const e2 = norm3([pNext[0] - pCurr[0], pNext[1] - pCurr[1], 0]);
-      // Zewnętrzna normalna dla CCW w XY: (e.y, -e.x) -> wewnętrzna: (-e.y, e.x)
-      const in1 = [-e1[1], e1[0]];
-      const in2 = [-e2[1], e2[0]];
-      const avgIn = norm3([in1[0] + in2[0], in1[1] + in2[1], 0]);
-      insetPts.push([pCurr[0] + avgIn[0] * bevelMm, pCurr[1] + avgIn[1] * bevelMm]);
-    }
-
-    const evalZTop = (x, y, isInner) => {
-      const base = zFn ? zFn(x, y) : zTop;
-      if (!isInner) return base - bevelMm * 0.45;
-      return base + (domeFn ? domeFn(x, y) : 0);
+    const ringPt = (i, k, back) => {
+      const a = (k / Math.max(1, steps)) * Math.PI * 0.5;
+      const ins = steps ? insets[i] * miter[i] * (1 - Math.cos(a)) : 0;
+      const x = pts[i][0] - avg[i][0] * ins;
+      const y = pts[i][1] - avg[i][1] * ins;
+      if (back) return [x, y, baseZ(pts[i][0], pts[i][1]) - height + drops[i] * (1 - Math.sin(a))];
+      const dome = domeFn ? domeFn(x, y) * Math.sin(a) : 0;
+      return [x, y, baseZ(x, y) + dome - (steps ? drops[i] * (1 - Math.sin(a)) : 0)];
     };
-    const evalZBot = (x, y) => (zFn ? zFn(x, y) : zTop) - (zTop - zBot);
+    const ringN = (nrm, i, k, back) => {
+      const a = (k / Math.max(1, steps)) * Math.PI * 0.5;
+      const o = Math.cos(a) * drops[i];
+      return norm3([nrm[0] * o, nrm[1] * o, (back ? -1 : 1) * Math.sin(a) * insets[i] + 1e-6]);
+    };
+    const pushRounding = (back, col, matId) => {
+      for (let i = 0; i < n; i++) {
+        const ni = (i + 1) % n;
+        for (let k = 0; k < steps; k++) {
+          const a0 = ringPt(i, k, back);
+          const b0 = ringPt(ni, k, back);
+          const a1 = ringPt(i, k + 1, back);
+          const b1 = ringPt(ni, k + 1, back);
+          const na0 = ringN(start[i], i, k, back);
+          const nb0 = ringN(end[i], ni, k, back);
+          const na1 = ringN(start[i], i, k + 1, back);
+          const nb1 = ringN(end[i], ni, k + 1, back);
+          this.pushTri(a0, b0, b1, na0, nb0, nb1, [0, 0], [1, 0], [1, 1], col, matId);
+          this.pushTri(a0, b1, a1, na0, nb1, na1, [0, 0], [1, 1], [0, 1], col, matId);
+        }
+      }
+    };
 
-    const innerTop = insetPts.map(p => [p[0], p[1], evalZTop(p[0], p[1], true)]);
-    const outerTop = pts.map(p => [p[0], p[1], evalZTop(p[0], p[1], false)]);
-    const outerBot = pts.map(p => [p[0], p[1], evalZBot(p[0], p[1])]);
-
-    // Płaszczyzna górna
-    for (const [ia, ib, ic] of tris) {
-      const a = innerTop[ia];
-      const b = innerTop[ib];
-      const c = innerTop[ic];
-      this.pushFlatTri(a, b, c, topCol, topMat);
+    // Płaszczyzna górna (wypukły top jest zagęszczany, żeby kopuła była gładka)
+    const flatPoly = (back) => {
+      const ring = pts.map((_, i) => ringPt(i, steps, back));
+      const poly = steps > 0 ? ensureCCW(cleanInsetPoly(pts, ring, insets)) : ring;
+      const polyTris = triangulateSimplePoly(poly);
+      // Ostre narożniki małych elementów (odsunięcie < 0.9) zostają przy triangulacji konturu
+      return (poly.length >= 3 && polyTris.length === poly.length - 2 && poly.length > ring.length * 0.5)
+        ? { ring: poly, tris: polyTris }
+        : { ring, tris };
+    };
+    const top = flatPoly(false);
+    const flatTris = domeFn ? subdivideTris(top.ring, top.tris, 26) : top.tris.map(t => t.map(i => top.ring[i]));
+    const nrmAt = (x, y) => norm3([
+      (topZ(x - 0.5, y) - topZ(x + 0.5, y)),
+      (topZ(x, y - 0.5) - topZ(x, y + 0.5)),
+      1
+    ]);
+    for (const t of flatTris) {
+      const [a, b, c] = t.map(p => [p[0], p[1], topZ(p[0], p[1])]);
+      this.pushTri(a, b, c, nrmAt(a[0], a[1]), nrmAt(b[0], b[1]), nrmAt(c[0], c[1]),
+        [a[0] * 0.01, a[1] * 0.01], [b[0] * 0.01, b[1] * 0.01], [c[0] * 0.01, c[1] * 0.01], topCol, topMat);
     }
+    pushRounding(false, topCol, topMat);
 
-    // Faza (bevel) + ścianki boczne + spód
+    const backRound = Boolean(opts.roundBack) && steps > 0;
+    const outerTop = pts.map((_, i) => ringPt(i, 0, false));
+    const outerBot = pts.map((p, i) => (backRound
+      ? ringPt(i, 0, true)
+      : [p[0], p[1], baseZ(p[0], p[1]) - height]));
     for (let i = 0; i < n; i++) {
       const ni = (i + 1) % n;
-      if (bevelMm > 0.1) {
-        this.pushFlatTri(outerTop[i], outerTop[ni], innerTop[ni], topCol, topMat);
-        this.pushFlatTri(outerTop[i], innerTop[ni], innerTop[i], topCol, topMat);
-      }
-      this.pushFlatTri(outerTop[i], outerBot[i], outerBot[ni], sideCol, sideMat);
-      this.pushFlatTri(outerTop[i], outerBot[ni], outerTop[ni], sideCol, sideMat);
+      const n0 = [start[i][0], start[i][1], 0];
+      const n1 = [end[i][0], end[i][1], 0];
+      this.pushTri(outerTop[i], outerBot[i], outerBot[ni], n0, n0, n1, [0, 0], [0, 1], [1, 1], sideCol, sideMat);
+      this.pushTri(outerTop[i], outerBot[ni], outerTop[ni], n0, n1, n1, [0, 0], [1, 1], [1, 0], sideCol, sideMat);
     }
-    for (const [ia, ib, ic] of tris) {
-      this.pushFlatTri(outerBot[ia], outerBot[ic], outerBot[ib], sideCol, sideMat);
+    if (backRound) pushRounding(true, sideCol, sideMat);
+    const down = [0, 0, -1];
+    const bottom = backRound ? flatPoly(true) : { ring: outerBot, tris };
+    const zBack = backRound ? ringPt(0, steps, true)[2] : null;
+    for (const [ia, ib, ic] of bottom.tris) {
+      const [a, b, c] = [ia, ic, ib].map(i => [bottom.ring[i][0], bottom.ring[i][1], backRound ? zBack : bottom.ring[i][2]]);
+      this.pushTri(a, b, c, down, down, down, [0, 0], [1, 0], [0, 1], sideCol, sideMat);
+    }
+  }
+
+  /** Klocek z zaokrąglonymi górnymi krawędziami (siodełka, blokady, przystawki). */
+  pushRoundedBox(x1, y1, x2, y2, zBot, zTop, r, col, matId, zFn = null) {
+    const pts = [];
+    const c = Math.min(r * 1.4, (x2 - x1) * 0.45, (y2 - y1) * 0.45);
+    [[x2 - c, y1 + c, -0.5], [x2 - c, y2 - c, 0], [x1 + c, y2 - c, 0.5], [x1 + c, y1 + c, 1]].forEach(([cx, cy, a0]) => {
+      for (let k = 0; k <= 3; k++) {
+        const a = (a0 + k / 6) * Math.PI;
+        pts.push([cx + c * Math.cos(a), cy + c * Math.sin(a)]);
+      }
+    });
+    this.pushExtrudedPoly(pts, zBot, zTop, r, col, col, matId, matId, zFn, null, { drop: r });
+  }
+
+  /** Siatka [rząd][kolumna] punktów z normalnymi liczonymi z sąsiadów (gładkie przejścia lofta). */
+  pushGrid(P, colFn, matId) {
+    const R = P.length;
+    const C = P[0].length;
+    const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+    const N = P.map((row, r) => row.map((_, c) => {
+      const dr = sub(P[Math.min(R - 1, r + 1)][c], P[Math.max(0, r - 1)][c]);
+      const dc = sub(P[r][Math.min(C - 1, c + 1)], P[r][Math.max(0, c - 1)]);
+      return norm3(cross3(dr, dc));
+    }));
+    for (let r = 0; r < R - 1; r++) {
+      for (let c = 0; c < C - 1; c++) {
+        for (const [i, j] of [[r, c], [r + 1, c], [r + 1, c + 1], [r, c], [r + 1, c + 1], [r, c + 1]]) {
+          this.pushVertex(P[i][j], N[i][j], [P[i][j][0] * 0.01, j / C], colFn(P[i][j][0]), matId);
+        }
+      }
+    }
+  }
+
+  /** Rurka wzdłuż łamanej (struny na główce, zwoje na kołkach, wajcha). */
+  pushTube(path, radius, segs, col, matId) {
+    const P = path.map((p, i) => {
+      const a = path[Math.max(0, i - 1)];
+      const b = path[Math.min(path.length - 1, i + 1)];
+      const dir = norm3([b[0] - a[0], b[1] - a[1], b[2] - a[2]]);
+      const ref = Math.abs(dir[2]) < 0.9 ? [0, 0, 1] : [1, 0, 0];
+      const u = norm3(cross3(dir, ref));
+      const v = cross3(dir, u);
+      const ring = [];
+      for (let k = 0; k <= segs; k++) {
+        const ang = (k / segs) * Math.PI * 2;
+        const nrm = [0, 1, 2].map(j => u[j] * Math.cos(ang) + v[j] * Math.sin(ang));
+        ring.push({ p: [0, 1, 2].map(j => p[j] + nrm[j] * radius), n: nrm });
+      }
+      return ring;
+    });
+    for (let r = 0; r < P.length - 1; r++) {
+      for (let c = 0; c < segs; c++) {
+        for (const q of [P[r][c], P[r + 1][c], P[r + 1][c + 1], P[r][c], P[r + 1][c + 1], P[r][c + 1]]) {
+          this.pushVertex(q.p, q.n, [0, 0], col, matId);
+        }
+      }
+    }
+  }
+
+  /** Płaski wzór (inkrustacja) ułożony dokładnie na promieniu podstrunnicy. */
+  pushSurfacePoly(rawPts, model, nStr, lift, col, matId) {
+    const pts = ensureCCW(rawPts);
+    for (const tri of subdivideTris(pts, triangulateSimplePoly(pts), 6)) {
+      for (const [x, y] of tri) {
+        this.pushVertex(
+          [x, y, getFretboardSurfaceZ(model, x, y, nStr) + lift],
+          norm3([0, y / model.fbRadiusMm, 1]),
+          [x * 0.01, y * 0.01], col, matId
+        );
+      }
     }
   }
 }
@@ -746,14 +1046,22 @@ function buildDreadnoughtBody(mw, model, contours, colTop, colSide, colBinding) 
   return { bridgeX };
 }
 
+// Najwyższy punkt wypukłego topu (baza + kopuła 8.5 mm) zostaje tuż pod podstrunnicą
+const LES_PAUL_TOP_Z = -8.7;
+
 function evalLesPaulTopZ(model, contours, x, y) {
-  const baseTop = -5.0;
+  const baseTop = LES_PAUL_TOP_Z;
   const cx = (contours.joinX + contours.bridgeX) * 0.48;
   const dx = (x - cx) / 180;
   const dy = y / 145;
   const r2 = Math.min(1, dx * dx + dy * dy);
   const dome = (model.archtopDomeMm || 8.5) * Math.pow(Math.max(0, 1 - r2), 1.35);
   return baseTop + dome;
+}
+
+function armContour(x, y, bridgeX) {
+  const d = x - (bridgeX - 648);
+  return y > 0 ? smooth01((d - 590) / 70) * smooth01((790 - d) / 60) * smooth01((y - 40) / 60) : 0;
 }
 
 function buildHardware(mw, model, contours, nStr) {
@@ -875,75 +1183,113 @@ function buildHardware(mw, model, contours, nStr) {
     return;
   }
 
-  // Ibanez RG Superstrat: HH (hardtail) lub HSH + mostek Floyd Rose (superstrat_fr)
+  // Superstrat RG: HH + hardtail (zdj. 6) albo HSH + Floyd Rose (superstrat_fr, zdj. 4-5)
   const isFloyd = (model.bridgeStyle === 'floyd');
-  const neckPuX = Math.max(fretToPhysicalMm(24.35, model.scaleLenMm) + 20, joinX + 54);
-  const bridgePuX = bridgeX - 48;
-  const humPositions = [neckPuX, bridgePuX];
-  humPositions.forEach(px => {
-    mw.pushBox(px - 19, -40, px + 19, 40, 0.0, 2.4, [0.05, 0.05, 0.06], 6);
-    mw.pushBox(px - 17, -36, px - 1, 36, 2.4, 6.0, [0.09, 0.09, 0.11], 6);
-    mw.pushBox(px + 1, -36, px + 17, 36, 2.4, 6.0, [0.09, 0.09, 0.11], 6);
-    for (let s = 0; s < nStr; s++) {
-      const sy = getStringYMm(model, px, s, nStr);
-      mw.pushCylinderZ(px - 9, sy, 5.9, 6.7, 1.8, 1.8, 10, hwCol, 4);
-      mw.pushCylinderZ(px + 9, sy, 5.9, 6.7, 1.8, 1.8, 10, hwCol, 4);
-    }
+  const black = [0.055, 0.055, 0.062];
+  const pole = [0.62, 0.64, 0.68];
+  const saddleCol = hwCol.map(v => Math.min(1, v * 1.35));
+  const neckPuX = Math.max(fretToPhysicalMm(24.35, model.scaleLenMm) + 24, joinX + 54);
+  const bridgePuX = bridgeX - 41;
+  const halfSpan = (px) => Math.abs(getStringYMm(model, px, 0, nStr)) + 9;
+
+  [neckPuX, bridgePuX].forEach(px => {
+    const hs = halfSpan(px);
+    // Uszy mocujące + dwie cewki z nabiegunnikami
+    mw.pushRoundedBox(px - 8, -hs - 7, px + 8, hs + 7, -1.0, 1.6, 0.6, black, 6);
+    [-1, 1].forEach(sg => mw.pushCylinderZ(px, sg * (hs + 3.8), 1.5, 2.3, 1.9, 1.7, 14, hwCol, 4));
+    mw.pushRoundedBox(px - 18.5, -hs, px + 18.5, hs, -1.0, 3.2, 0.8, black, 6);
+    [-9.2, 9.2].forEach(dx => {
+      mw.pushRoundedBox(px + dx - 8.6, -hs + 1, px + dx + 8.6, hs - 1, 3.0, 5.4, 0.9, [0.075, 0.075, 0.085], 6);
+      for (let s = 0; s < nStr; s++) {
+        mw.pushCylinderZ(px + dx, getStringYMm(model, px, s, nStr), 5.3, 5.9, 2.3, 2.0, 16, pole, 4);
+      }
+    });
   });
+
   if (isFloyd) {
-    // Środkowy single-coil (konfiguracja HSH w RG Prestige)
+    // Środkowy single-coil (HSH)
     const midPuX = (neckPuX + bridgePuX) * 0.5;
-    mw.pushBox(midPuX - 10, -39, midPuX + 10, 39, 0.0, 5.6, [0.07, 0.07, 0.08], 6);
+    const hsm = halfSpan(midPuX);
+    mw.pushRoundedBox(midPuX - 9, -hsm - 2, midPuX + 9, hsm + 2, -1.0, 5.0, 1.2, black, 6);
     for (let s = 0; s < nStr; s++) {
-      const sy = getStringYMm(model, midPuX, s, nStr);
-      mw.pushCylinderZ(midPuX, sy, 5.5, 6.4, 1.85, 1.85, 10, [0.76, 0.78, 0.82], 4);
+      mw.pushCylinderZ(midPuX, getStringYMm(model, midPuX, s, nStr), 4.9, 5.6, 2.3, 2.1, 16, pole, 4);
     }
 
-    // Frezowana komora + dwupunktowy mostek Floyd Rose (siodełka blokowane, mikrostroiki, wajcha)
-    mw.pushBox(bridgeX - 19, -47, bridgeX + 46, 47, -2.0, 0.25, [0.025, 0.026, 0.032], 6);
-    mw.pushCylinderZ(bridgeX - 11, -38, 0.0, 4.6, 3.6, 3.6, 14, hwCol, 4);
-    mw.pushCylinderZ(bridgeX - 11, 38, 0.0, 4.6, 3.6, 3.6, 14, hwCol, 4);
-    mw.pushBox(bridgeX - 12, -42, bridgeX + 35, 42, 1.2, 3.8, hwCol, 4);
-    mw.pushBox(bridgeX + 14, -40, bridgeX + 35, 40, 3.8, 5.6, hwCol, 4);
+    // Floyd Rose: wnęka, słupki, płyta, siodełka blokowane, śruby i mikrostroiki
+    const hb = halfSpan(bridgeX);
+    mw.pushRoundedBox(bridgeX - 20, -hb - 6, bridgeX + 50, hb + 6, -2.0, 0.12, 0.1, [0.012, 0.012, 0.015], 6);
+    [-1, 1].forEach(sg => {
+      mw.pushCylinderZ(bridgeX - 10, sg * (hb + 0.5), 0.0, 4.4, 4.8, 4.6, 24, hwCol, 4);
+      mw.pushCylinderZ(bridgeX - 10, sg * (hb + 0.5), 4.3, 4.5, 2.4, 2.4, 6, black, 6);
+    });
+    mw.pushRoundedBox(bridgeX - 9, -hb, bridgeX + 24, hb, 0.8, 3.0, 0.8, hwCol, 4);
+    mw.pushRoundedBox(bridgeX + 22, -hb + 2, bridgeX + 42, hb - 2, 0.8, 4.6, 1.4, hwCol, 4);
     for (let s = 0; s < nStr; s++) {
       const sy = getStringYMm(model, bridgeX, s, nStr);
-      // Siodełko + blok struny
-      mw.pushBox(bridgeX - 7, sy - 3.6, bridgeX + 12, sy + 3.6, 3.8, 7.2, [0.16, 0.17, 0.20], 4);
-      // Śruba zaciskowa + radełkowany mikrostroik
-      mw.pushCylinderZ(bridgeX + 17, sy, 5.5, 7.5, 2.2, 2.0, 10, [0.30, 0.32, 0.36], 4);
-      mw.pushCylinderZ(bridgeX + 27, sy, 5.5, 9.2, 3.1, 3.1, 12, hwCol, 4);
+      mw.pushRoundedBox(bridgeX - 5, sy - 4.0, bridgeX + 17, sy + 4.0, 2.9, 5.1, 0.7, saddleCol, 4);
+      mw.pushRoundedBox(bridgeX + 5, sy - 3.2, bridgeX + 15, sy + 3.2, 5.0, 7.0, 0.8, hwCol, 4);
+      mw.pushCylinderZ(bridgeX - 1.5, sy, 5.0, 5.8, 1.9, 1.7, 14, pole, 4);
+      // Długa śruba blokująca + radełkowany mikrostroik
+      mw.pushCylinderAxis([bridgeX + 15, sy, 5.4], [bridgeX + 47, sy, 6.4], 1.7, 12, saddleCol, 4);
+      mw.pushCylinderZ(bridgeX + 34, sy, 4.4, 10.2, 3.5, 3.3, 20, saddleCol, 4);
     }
-    // Gniazdo i ramię tremolo (wajcha)
-    mw.pushCylinderZ(bridgeX + 2, 41, 3.6, 7.6, 3.2, 2.8, 12, hwCol, 4);
-    mw.pushCylinderAxis([bridgeX + 2, 41, 7.2], [bridgeX + 28, 43, 13.5], 1.95, 10, [0.68, 0.71, 0.76], 4);
-    mw.pushCylinderAxis([bridgeX + 28, 43, 13.5], [bridgeX + 94, 54, 15.5], 1.85, 10, [0.68, 0.71, 0.76], 4);
-    mw.pushCylinderAxis([bridgeX + 92, 53.6, 15.4], [bridgeX + 106, 56, 15.9], 2.25, 10, [0.08, 0.08, 0.09], 6);
+    // Wajcha po stronie wiolinowej
+    const ay = -(hb - 2);
+    mw.pushCylinderZ(bridgeX + 10, ay, 2.8, 8.0, 4.4, 4.0, 20, hwCol, 4);
+    const arm = [];
+    for (let k = 0; k <= 20; k++) {
+      const t = k / 20;
+      arm.push([bridgeX + 10 - 96 * smooth01(t * 0.62) * 1.25, ay - 16 * smooth01(t * 1.4) - 10 * t, 8 + 14 * smooth01(t * 2.2)]);
+    }
+    mw.pushTube(arm, 2.4, 14, saddleCol, 4);
+    const e0 = arm[18];
+    const e1 = arm[20];
+    mw.pushTube([e0, e1, [e1[0] + (e1[0] - e0[0]) * 0.6, e1[1] + (e1[1] - e0[1]) * 0.6, e1[2]]], 3.3, 14, black, 6);
   } else {
-    // Stały mostek hardtail z siodełkami (cosmo black)
-    mw.pushBox(bridgeX - 13, -41, bridgeX + 19, 41, 0.0, 3.0, hwCol, 4);
+    // Stały mostek z indywidualnymi siodełkami i śrubami menzury (zdj. 6)
+    const hb = halfSpan(bridgeX);
+    mw.pushRoundedBox(bridgeX - 11, -hb + 1, bridgeX + 31, hb - 1, 0.0, 2.6, 0.8, hwCol, 4);
+    mw.pushRoundedBox(bridgeX + 27, -hb + 1, bridgeX + 31, hb - 1, 2.0, 7.4, 0.8, hwCol, 4);
     for (let s = 0; s < nStr; s++) {
       const sy = getStringYMm(model, bridgeX, s, nStr);
-      mw.pushBox(bridgeX - 6, sy - 3.6, bridgeX + 7, sy + 3.6, 3.0, 5.6, [0.28, 0.29, 0.33], 4);
+      mw.pushRoundedBox(bridgeX - 4, sy - 4.3, bridgeX + 14, sy + 4.3, 2.5, 5.0, 0.8, saddleCol, 4);
+      [-2.7, 2.7].forEach(dy => mw.pushCylinderZ(bridgeX + 3, sy + dy, 4.9, 6.2, 1.0, 0.9, 8, pole, 4));
+      mw.pushCylinderAxis([bridgeX + 13, sy, 4.4], [bridgeX + 28, sy, 4.4], 1.1, 8, pole, 4);
+      mw.pushCylinderZ(bridgeX + 21, sy, 2.4, 2.75, 2.2, 2.2, 14, black, 6);
     }
   }
-  // Szczelina przełącznika 5-poz. + 2 metalowe gałki
-  mw.pushBox(bridgeX - 52, 54, bridgeX - 24, 59, 0.0, 1.4, [0.04, 0.04, 0.05], 6);
-  mw.pushBox(bridgeX - 42, 54, bridgeX - 36, 59, 1.4, 7.0, [0.12, 0.12, 0.14], 6);
-  [[bridgeX - 48, 86], [bridgeX + 14, 104]].forEach(([kx, ky]) => {
-    mw.pushCylinderZ(kx, ky, 0.0, 9.5, 8.2, 7.8, 18, hwCol, 4);
+
+  // Sterowanie po stronie wiolinowej: 2 gałki, przełącznik 5-poz. i zaczepy paska
+  [[618, -72], [669.5, -121]].forEach(([kx0, ky]) => {
+    const kx = kx0 + bridgeX - 648;
+    mw.pushCylinderZ(kx, ky, 0.0, 1.0, 10.2, 10.0, 32, hwCol, 4);
+    mw.pushCylinderZ(kx, ky, 1.0, 14.5, 9.0, 8.5, 32, hwCol, 4);
+    mw.pushCylinderZ(kx, ky, 14.5, 15.4, 8.5, 7.4, 32, hwCol, 4, saddleCol);
+    mw.pushRoundedBox(kx - 7.4, ky - 0.5, kx - 1.5, ky + 0.5, 15.0, 15.6, 0.1, [0.9, 0.9, 0.9], 6);
+  });
+  const swX = bridgeX - 52;
+  const slot = [[-19, -8.5], [-18.2, -10.4], [18.6, 6.6], [18, 8.6]].map(([dx, dy]) => [swX - dx, -104 + dy]);
+  mw.pushExtrudedPoly(slot, -1.0, 0.25, 0.05, [0.01, 0.01, 0.012], [0.01, 0.01, 0.012], 6, 6);
+  [-1, 1].forEach(sg => mw.pushCylinderZ(swX - sg * 23, -104 + sg * 10.8, 0.0, 1.2, 2.6, 2.2, 14, hwCol, 4));
+  mw.pushCylinderAxis([swX + 9, -108.4, 0], [swX + 10, -108.8, 9], 1.6, 10, hwCol, 4);
+  mw.pushCylinderAxis([swX + 10, -108.8, 6], [swX + 11, -109.2, 16], 3.4, 16, black, 6);
+  const midZ = -model.bodyThicknessMm * 0.5;
+  [[[334, 106], [-0.93, 0.36]], [[783, 6], [1, 0.05]]].forEach(([[bx0, by], [dx, dy]]) => {
+    const bx = bx0 + bridgeX - 648;
+    const at = (l) => [bx + dx * l, by + dy * l, midZ];
+    mw.pushCylinderAxis(at(-1), at(9), 3.4, 16, hwCol, 4);
+    mw.pushCylinderAxis(at(9), at(12.5), 6.6, 20, hwCol, 4);
   });
 }
 
 function buildNeckAndFretboard(mw, model, nStr) {
   const scaleLenMm = model.scaleLenMm;
-  const joinX = fretToPhysicalMm(model.joinFret, scaleLenMm);
   const fMax = 24.35;
   const xEnd = fretToPhysicalMm(fMax, scaleLenMm);
-  const segsY = 8;
+  const segsY = 12;
 
   const colA = model.colors.boardA;
   const colB = model.colors.boardB;
-  const colNeckBack = model.colors.neckBack;
   const colBind = model.colors.binding;
 
   // 1. Zakrzywiona (radius) powierzchnia podstrunnicy + binding + boki i spód szyjki
@@ -1002,8 +1348,8 @@ function buildNeckAndFretboard(mw, model, nStr) {
       );
     }
 
-    // Boczne ścianki podstrunnicy (z=0 .. z=2.7) z wyraźnym kremowym bindingiem lub drewnem
-    const zEdge = 2.7;
+    // Boczne ścianki podstrunnicy (z=0 .. krawędź korony) z bindingiem lub drewnem
+    const zEdge = 2.6;
     const wallMat = model.hasBinding ? 6 : 1;
     const wallCol = model.hasBinding ? colBind : colB;
     mw.pushFlatTri([x0, -hw0, zEdge], [x0, -hw0, 0], [x1, -hw1, 0], wallCol, wallMat);
@@ -1011,65 +1357,19 @@ function buildNeckAndFretboard(mw, model, nStr) {
     mw.pushFlatTri([x1, hw1, zEdge], [x1, hw1, 0], [x0, hw0, 0], wallCol, wallMat);
     mw.pushFlatTri([x1, hw1, zEdge], [x0, hw0, 0], [x0, hw0, zEdge], wallCol, wallMat);
     if (model.hasBinding) {
-      const bw = 1.05;
-      const ztTop0 = getFretboardSurfaceZ(model, x0, -hw0, nStr) + 0.06;
-      const ztIn0 = getFretboardSurfaceZ(model, x0, -hw0 + bw, nStr) + 0.06;
-      const ztTop1 = getFretboardSurfaceZ(model, x1, -hw1, nStr) + 0.06;
+      const bw = 1.5;
+      const ztTop0 = getFretboardSurfaceZ(model, x0, -hw0, nStr) + 0.05;
+      const ztIn0 = getFretboardSurfaceZ(model, x0, -hw0 + bw, nStr) + 0.05;
+      const ztTop1 = getFretboardSurfaceZ(model, x1, -hw1, nStr) + 0.05;
       const ztIn1 = getFretboardSurfaceZ(model, x1, -hw1 + bw, nStr) + 0.06;
       mw.pushQuad([x0, -hw0, ztTop0], [x1, -hw1, ztTop1], [x1, -hw1 + bw, ztIn1], [x0, -hw0 + bw, ztIn0], colBind, 6);
-      const zbTop0 = getFretboardSurfaceZ(model, x0, hw0, nStr) + 0.06;
-      const zbIn0 = getFretboardSurfaceZ(model, x0, hw0 - bw, nStr) + 0.06;
-      const zbTop1 = getFretboardSurfaceZ(model, x1, hw1, nStr) + 0.06;
+      const zbTop0 = getFretboardSurfaceZ(model, x0, hw0, nStr) + 0.05;
+      const zbIn0 = getFretboardSurfaceZ(model, x0, hw0 - bw, nStr) + 0.05;
+      const zbTop1 = getFretboardSurfaceZ(model, x1, hw1, nStr) + 0.05;
       const zbIn1 = getFretboardSurfaceZ(model, x1, hw1 - bw, nStr) + 0.06;
       mw.pushQuad([x0, hw0 - bw, zbIn0], [x1, hw1 - bw, zbIn1], [x1, hw1, zbTop1], [x0, hw0, zbTop0], colBind, 6);
     }
 
-    // Gładki 12-segmentowy profil szyjki Modern C z analitycznymi normalnymi
-    if (x0 < joinX + 8) {
-      const depth0 = 16.2 + (x0 / Math.max(1, joinX)) * 2.4;
-      const depth1 = 16.2 + (x1 / Math.max(1, joinX)) * 2.4;
-      const neckProfilePts = 12;
-      const evalModernCNormal = (a, hw, depth) => {
-        if (a <= 1e-4) return [0, -1, 0];
-        if (a >= Math.PI - 1e-4) return [0, 1, 0];
-        const sinA = Math.sin(a);
-        const cosA = Math.cos(a);
-        const dy = hw * sinA;
-        const dz = -depth * 0.88 * Math.pow(Math.max(1e-4, sinA), -0.12) * cosA;
-        return norm3([0, dz, -dy]);
-      };
-      for (let ip = 0; ip < neckProfilePts; ip++) {
-        const a0 = (ip / neckProfilePts) * Math.PI;
-        const a1 = ((ip + 1) / neckProfilePts) * Math.PI;
-        const py00 = -hw0 * Math.cos(a0);
-        const pz00 = -depth0 * Math.pow(Math.max(0, Math.sin(a0)), 0.88);
-        const py01 = -hw0 * Math.cos(a1);
-        const pz01 = -depth0 * Math.pow(Math.max(0, Math.sin(a1)), 0.88);
-
-        const py10 = -hw1 * Math.cos(a0);
-        const pz10 = -depth1 * Math.pow(Math.max(0, Math.sin(a0)), 0.88);
-        const py11 = -hw1 * Math.cos(a1);
-        const pz11 = -depth1 * Math.pow(Math.max(0, Math.sin(a1)), 0.88);
-
-        const n00 = evalModernCNormal(a0, hw0, depth0);
-        const n01 = evalModernCNormal(a1, hw0, depth0);
-        const n10 = evalModernCNormal(a0, hw1, depth1);
-        const n11 = evalModernCNormal(a1, hw1, depth1);
-
-        mw.pushTri(
-          [x0, py00, pz00], [x0, py01, pz01], [x1, py11, pz11],
-          n00, n01, n11,
-          [x0 * 0.01, a0], [x0 * 0.01, a1], [x1 * 0.01, a1],
-          colNeckBack, 3
-        );
-        mw.pushTri(
-          [x0, py00, pz00], [x1, py11, pz11], [x1, py10, pz10],
-          n00, n11, n10,
-          [x0 * 0.01, a0], [x1 * 0.01, a1], [x1 * 0.01, a0],
-          colNeckBack, 3
-        );
-      }
-    }
   }
   // Zaślepka końca podstrunnicy (próg 24)
   const hwEnd = getNeckHalfW(model, xEnd, nStr);
@@ -1081,7 +1381,7 @@ function buildNeckAndFretboard(mw, model, nStr) {
   for (const f of INLAY_FRETS) {
     const mx = fretToPhysicalMm(f - 0.5, scaleLenMm);
     const hwM = getNeckHalfW(model, mx, nStr);
-    const sideDotCol = model.id === 'superstrat' ? [0.85, 0.85, 0.88] : [0.92, 0.90, 0.84];
+    const sideDotCol = model.hasBinding ? [0.05, 0.05, 0.055] : [0.92, 0.90, 0.84]; // czarne kropki na jasnym bindingu
     const sz = 1.1;
     const zC = 1.3;
     mw.pushQuad(
@@ -1089,7 +1389,7 @@ function buildNeckAndFretboard(mw, model, nStr) {
       [mx + sz, hwM + 0.14, zC + sz],
       [mx + sz, hwM + 0.14, zC - sz],
       [mx - sz, hwM + 0.14, zC - sz],
-      sideDotCol, 5, [0, 1, 0]
+      sideDotCol, model.hasBinding ? 6 : 5, [0, 1, 0]
     );
   }
 
@@ -1108,95 +1408,16 @@ function buildNeckAndFretboard(mw, model, nStr) {
       const yBotA = getStringYMm(model, xA, inset, nStr);
       const yTopB = getStringYMm(model, xB, nStr - 1 - inset - 0.08, nStr);
       const yBotB = getStringYMm(model, xB, inset + 0.08, nStr);
-      // Podzielony na 2 pasy wzdłuż Y, żeby dokładnie leżał na zakrzywieniu radiusa
-      const yMidA = (yTopA + yBotA) * 0.5;
-      const yMidB = (yTopB + yBotB) * 0.5;
-      const pushInlayStrip = (ya0, ya1, yb0, yb1) => {
-        const z0 = getFretboardSurfaceZ(model, xA, ya0, nStr) + 0.12;
-        const z1 = getFretboardSurfaceZ(model, xA, ya1, nStr) + 0.12;
-        const z2 = getFretboardSurfaceZ(model, xB, yb1, nStr) + 0.12;
-        const z3 = getFretboardSurfaceZ(model, xB, yb0, nStr) + 0.12;
-        mw.pushQuad([xA, ya0, z0], [xB, yb0, z3], [xB, yb1, z2], [xA, ya1, z1], inlayCol, 5);
-      };
-      pushInlayStrip(yTopA, yMidA, yTopB, yMidB);
-      pushInlayStrip(yMidA, yBotA, yMidB, yBotB);
-    } else if (model.inlayShape === 'sharktooth_notched' || model.inlayShape === 'sharktooth') {
-      const xNutSide = fretToPhysicalMm(f - 0.88, scaleLenMm);
-      const xFretSide = fretToPhysicalMm(f - 0.14, scaleLenMm);
-      const sStart = nStr - 0.68;
-      const sEnd = 0.65;
-      const spanX = xFretSide - xNutSide;
-      const txBaseNut = 0.08;
-      const txBaseFret = 0.80;
-      const txTip = 0.90;
-      const pushNotchedBand = (vMin, vMax, segs, nutFn, fretFn) => {
-        for (let k = 0; k < segs; k++) {
-          const v0 = vMin + (vMax - vMin) * (k / segs);
-          const v1 = vMin + (vMax - vMin) * ((k + 1) / segs);
-          const s0 = sStart + (sEnd - sStart) * v0;
-          const s1 = sStart + (sEnd - sStart) * v1;
-          const xn0 = xNutSide + spanX * nutFn(v0);
-          const xf0 = xNutSide + spanX * fretFn(v0);
-          const xn1 = xNutSide + spanX * nutFn(v1);
-          const xf1 = xNutSide + spanX * fretFn(v1);
-          const yn0 = getStringYMm(model, xn0, s0, nStr);
-          const yf0 = getStringYMm(model, xf0, s0, nStr);
-          const yn1 = getStringYMm(model, xn1, s1, nStr);
-          const yf1 = getStringYMm(model, xf1, s1, nStr);
-          const zn0 = getFretboardSurfaceZ(model, xn0, yn0, nStr) + 0.18;
-          const zf0 = getFretboardSurfaceZ(model, xf0, yf0, nStr) + 0.18;
-          const zn1 = getFretboardSurfaceZ(model, xn1, yn1, nStr) + 0.18;
-          const zf1 = getFretboardSurfaceZ(model, xf1, yf1, nStr) + 0.18;
-          mw.pushQuad([xn0, yn0, zn0], [xf0, yf0, zf0], [xf1, yf1, zf1], [xn1, yn1, zn1], inlayCol, 5);
-        }
-      };
-      const fretEdge = (v) => txBaseFret + (txTip - txBaseFret) * Math.min(1, Math.max(0, (v - 0.02) / 0.90));
-      pushNotchedBand(0.02, 0.40, 3, (v) => txBaseNut + 0.08 * ((v - 0.02) / 0.38), fretEdge);
-      pushNotchedBand(0.40, 0.92, 5, (v) => 0.44 + (txTip - 0.44) * ((v - 0.40) / 0.52), fretEdge);
-    } else if (model.inlayShape === 'sharktooth_outline') {
-      const xNutSide = fretToPhysicalMm(f - 0.88, scaleLenMm);
-      const xFretSide = fretToPhysicalMm(f - 0.14, scaleLenMm);
-      const sStart = nStr - 0.68;
-      const sEnd = 0.62;
-      const spanX = xFretSide - xNutSide;
-      const halfStrokeMm = Math.max(0.40, Math.min(0.80, spanX * 0.044));
-      const ptAt = ([tx, v]) => {
-        const px = xNutSide + spanX * tx;
-        const py = getStringYMm(model, px, sStart + (sEnd - sStart) * v, nStr);
-        return [px, py];
-      };
-      // Charakterystyczny ażurowy kontur "piorunowego" zęba Ibanez RG Prestige (zdj. 3-4)
-      const poly = [
-        [0.68, 0.12],
-        [0.16, 0.24],
-        [0.50, 0.48],
-        [0.36, 0.50],
-        [0.82, 0.92],
-        [0.70, 0.28]
-      ].map(ptAt);
-      for (let i = 0; i < poly.length - 1; i++) {
-        const pA = poly[i];
-        const pB = poly[i + 1];
-        const dx = pB[0] - pA[0];
-        const dy = pB[1] - pA[1];
-        const len = Math.hypot(dx, dy) || 1;
-        const nx = (-dy / len) * halfStrokeMm;
-        const ny = (dx / len) * halfStrokeMm;
-        const subSegs = 2;
-        for (let k = 0; k < subSegs; k++) {
-          const u0 = k / subSegs;
-          const u1 = (k + 1) / subSegs;
-          const x0 = pA[0] + dx * u0;
-          const y0 = pA[1] + dy * u0;
-          const x1 = pA[0] + dx * u1;
-          const y1 = pA[1] + dy * u1;
-          const a0 = [x0 + nx, y0 + ny, getFretboardSurfaceZ(model, x0 + nx, y0 + ny, nStr) + 0.19];
-          const b0 = [x0 - nx, y0 - ny, getFretboardSurfaceZ(model, x0 - nx, y0 - ny, nStr) + 0.19];
-          const a1 = [x1 + nx, y1 + ny, getFretboardSurfaceZ(model, x1 + nx, y1 + ny, nStr) + 0.19];
-          const b1 = [x1 - nx, y1 - ny, getFretboardSurfaceZ(model, x1 - nx, y1 - ny, nStr) + 0.19];
-          mw.pushQuad(a0, a1, b1, b0, inlayCol, 5);
-        }
-      }
+      mw.pushSurfacePoly([[xA, yTopA], [xB, yTopB], [xB, yBotB], [xA, yBotA]], model, nStr, 0.05, inlayCol, 5);
+    } else if (model.inlayShape === 'sharktooth_notched' || model.inlayShape === 'sharktooth_outline') {
+      const uv = model.inlayShape === 'sharktooth_notched' ? SHARKTOOTH_SOLID_UV : SHARKTOOTH_OUTLINE_UV;
+      const xNutWire = fretToPhysicalMm(f - 1, scaleLenMm);
+      const xBridgeWire = fretToPhysicalMm(f, scaleLenMm);
+      const poly = uv.map(([u, v]) => {
+        const px = lerp(xNutWire, xBridgeWire, u);
+        return [px, getNeckHalfW(model, px, nStr) * (1 - 2 * v)];
+      });
+      mw.pushSurfacePoly(poly, model, nStr, 0.05, inlayCol, 5);
     } else {
       const mx = fretToPhysicalMm(f - 0.5, scaleLenMm);
       const targets = (f === 12 || f === 24) ? [1.25, nStr - 2.25] : [(nStr - 1) * 0.5];
@@ -1208,49 +1429,40 @@ function buildNeckAndFretboard(mw, model, nStr) {
     }
   }
 
-  // 4. 3D siodełko na x = 0 (standardowe lub metalowa blokada Floyd Rose z 3 klockami i śrubami imbusowymi)
+  // 4. Siodełko na x = 0: zwykłe albo blokada z 3 klockami i śrubami imbusowymi (zdj. 4)
   const hwNut = getNeckHalfW(model, 0, nStr);
-  const nutSegs = 6;
   if (model.hasLockingNut) {
-    const lockW = 6.8;
     const hwCol = model.colors.hardware;
-    for (let iy = 0; iy < nutSegs; iy++) {
-      const f0 = -1 + (2 * iy) / nutSegs;
-      const f1 = -1 + (2 * (iy + 1)) / nutSegs;
-      const y0 = hwNut * f0;
-      const y1 = hwNut * f1;
-      const z0 = getFretboardSurfaceZ(model, 0, y0, nStr) + 2.0;
-      const z1 = getFretboardSurfaceZ(model, 0, y1, nStr) + 2.0;
-      const zb0 = getFretboardSurfaceZ(model, 0, y0, nStr) - 0.2;
-      const zb1 = getFretboardSurfaceZ(model, 0, y1, nStr) - 0.2;
-      mw.pushQuad([-lockW, y0, z0], [0, y0, z0], [0, y1, z1], [-lockW, y1, z1], hwCol, 4);
-      mw.pushQuad([-lockW, y1, z1], [-lockW, y1, zb1], [-lockW, y0, zb0], [-lockW, y0, z0], hwCol, 4);
-      mw.pushQuad([0, y0, z0], [0, y0, zb0], [0, y1, zb1], [0, y1, z1], hwCol, 4);
+    const shelf = model.headOffsetMm || 7;
+    mw.pushRoundedBox(-shelf + 0.4, -hwNut - 0.4, 0.4, hwNut + 0.4, -0.4, 3.4, 0.6, hwCol, 4);
+    const crown = getFretboardCrownDropMm(model, hwNut);
+    for (let k = 0; k < 3; k++) {
+      const sa = Math.round((k * nStr) / 3);
+      const sb = Math.max(sa, Math.round(((k + 1) * nStr) / 3) - 1);
+      const yMid = (getStringYMm(model, 0, sa, nStr) + getStringYMm(model, 0, sb, nStr)) * 0.5;
+      const half = hwNut / 3 - 0.5;
+      const zc = 3.3 + (k === 1 ? crown * 0.8 : crown * 0.3);
+      mw.pushRoundedBox(-shelf + 1.0, yMid - half, -0.6, yMid + half, 3.0, zc + 4.0, 1.5, hwCol, 4);
+      mw.pushCylinderZ(-shelf * 0.5, yMid, zc + 3.8, zc + 6.6, 3.5, 3.2, 24, hwCol, 4);
+      mw.pushCylinderZ(-shelf * 0.5, yMid, zc + 6.55, zc + 6.75, 1.75, 1.75, 6, [0.01, 0.01, 0.012], 6);
     }
-    const pairs = [[0, 1], [Math.floor(nStr * 0.5) - 1, Math.floor(nStr * 0.5)], [nStr - 2, nStr - 1]];
-    pairs.forEach(([sa, sb]) => {
-      const ya = getStringYMm(model, 0, sa, nStr);
-      const yb = getStringYMm(model, 0, sb, nStr);
-      const yMid = (ya + yb) * 0.5;
-      const halfPadY = Math.max(4.5, Math.abs(ya - yb) * 0.65);
-      const zBase = getFretboardSurfaceZ(model, 0, yMid, nStr) + 2.0;
-      mw.pushBox(-5.6, yMid - halfPadY, -1.0, yMid + halfPadY, zBase, zBase + 1.85, [0.16, 0.17, 0.20], 4);
-      mw.pushCylinderZ(-3.3, yMid, zBase + 1.85, zBase + 3.25, 2.2, 2.1, 10, [0.34, 0.36, 0.42], 4);
-    });
   } else {
+    // Przekrój siodełka przeciągnięty po promieniu podstrunnicy, z pełnymi bokami
     const nutW = 4.2;
-    for (let iy = 0; iy < nutSegs; iy++) {
-      const f0 = -1 + (2 * iy) / nutSegs;
-      const f1 = -1 + (2 * (iy + 1)) / nutSegs;
-      const y0 = hwNut * f0;
-      const y1 = hwNut * f1;
-      const z0 = getFretboardSurfaceZ(model, 0, y0, nStr) + 1.65;
-      const z1 = getFretboardSurfaceZ(model, 0, y1, nStr) + 1.65;
-      const zb0 = getFretboardSurfaceZ(model, 0, y0, nStr) - 0.1;
-      const zb1 = getFretboardSurfaceZ(model, 0, y1, nStr) - 0.1;
-      mw.pushQuad([-nutW, y0, z0], [0, y0, z0], [0, y1, z1], [-nutW, y1, z1], model.colors.nut, 6);
-      mw.pushQuad([-nutW, y1, z1], [-nutW, y1, zb1], [-nutW, y0, zb0], [-nutW, y0, z0], model.colors.nut, 6);
-      mw.pushQuad([0, y0, z0], [0, y0, zb0], [0, y1, zb1], [0, y1, z1], model.colors.nut, 6);
+    const rows = [];
+    for (let iy = 0; iy <= 16; iy++) {
+      const y = lerp(-hwNut, hwNut, iy / 16);
+      const zt = getFretboardSurfaceZ(model, 0, y, nStr) + 1.5;
+      rows.push([
+        [0, y, -0.6], [0, y, zt - 0.5], [-0.25, y, zt - 0.12], [-0.7, y, zt],
+        [-nutW + 1.2, y, zt - 0.35], [-nutW + 0.4, y, zt - 0.8], [-nutW, y, zt - 1.4], [-nutW, y, -1.6]
+      ]);
+    }
+    mw.pushGrid(rows, () => model.colors.nut, 6);
+    for (const [row, ny] of [[rows[0], -1], [rows[rows.length - 1], 1]]) {
+      for (let k = 1; k < row.length - 1; k++) {
+        mw.pushTri(row[0], row[k], row[k + 1], [0, ny, 0], [0, ny, 0], [0, ny, 0], [0, 0], [1, 0], [1, 1], model.colors.nut, 6);
+      }
     }
   }
 
@@ -1258,11 +1470,11 @@ function buildNeckAndFretboard(mw, model, nStr) {
   const fretCol = [0.86, 0.88, 0.92];
   const halfFw = 0.70;
   const fretH = 1.28;
-  const fretYSegs = 6;
-  const fretCrossSegs = 6;
+  const fretYSegs = 10;
+  const fretCrossSegs = 8;
   for (let f = 1; f <= 24; f++) {
     const fx = fretToPhysicalMm(f, scaleLenMm);
-    const hwF = getNeckHalfW(model, fx, nStr) - 0.5;
+    const hwF = getNeckHalfW(model, fx, nStr) - 0.35;
     for (let iy = 0; iy < fretYSegs; iy++) {
       const a0 = -1 + (2 * iy) / fretYSegs;
       const a1 = -1 + (2 * (iy + 1)) / fretYSegs;
@@ -1291,106 +1503,223 @@ function buildNeckAndFretboard(mw, model, nStr) {
         );
       }
     }
+    // Sfazowane końcówki progu
+    for (const sg of [-1, 1]) {
+      const zb = getFretboardSurfaceZ(model, fx, hwF, nStr) - 0.06;
+      const nCap = norm3([0, sg, 0.45]);
+      for (let ic = 0; ic < fretCrossSegs; ic++) {
+        const at = (k) => {
+          const a = (-0.48 + (0.96 * k) / fretCrossSegs) * Math.PI;
+          return [fx + Math.sin(a) * halfFw, sg * hwF, zb + Math.cos(a) * fretH];
+        };
+        mw.pushTri([fx, sg * (hwF + 0.45), zb], at(ic), at(ic + 1), nCap, nCap, nCap, [0, 0], [0, 0], [0, 0], fretCol, 4);
+      }
+    }
+  }
+}
+
+/** Skrajne Y konturu główki dla danego x (obie krawędzie). */
+function headSpanAt(pts, x) {
+  let lo = Infinity;
+  let hi = -Infinity;
+  for (let i = 0; i < pts.length; i++) {
+    const a = pts[i];
+    const b = pts[(i + 1) % pts.length];
+    if ((a[0] - x) * (b[0] - x) > 0) continue;
+    const dx = b[0] - a[0];
+    const ys = Math.abs(dx) < 1e-9 ? [a[1], b[1]] : [lerp(a[1], b[1], (x - a[0]) / dx)];
+    for (const y of ys) {
+      lo = Math.min(lo, y);
+      hi = Math.max(hi, y);
+    }
+  }
+  return [lo, hi];
+}
+
+/**
+ * Tył szyjki i główki jako JEDNA ciągła powierzchnia: profil C szyjki płynnie rozszerza się
+ * i spłaszcza (przejście za siodełkiem), aż staje się płytą główki. Dzięki wspólnym
+ * przekrojom i normalnym nie ma szczeliny ani uskoku między gryfem a główką.
+ */
+function buildNeckBackAndHead(mw, model, contours, nStr) {
+  const headOff = model.headOffsetMm || 0;
+  const isRg = (model.headStyle === 'ibanez_inline');
+  const thick = isRg ? 13.5 : 14.0;
+  const edgeR = 0.7;                      // zaokrąglenie krawędzi frontu
+  const xBlend = -(headOff + 44);         // od tego miejsca główka jest zwykłą płytą
+  const xHeel = contours.joinX + (isRg ? 46 : 10);
+  const neckDepth = (x) => 16.2 + (Math.max(0, x) / Math.max(1, contours.joinX)) * 2.4;
+  const headZ = (x) => getHeadstockZ(model, x);
+
+  // Kontur z dodatkowymi punktami w miejscach załamania płaszczyzny frontu
+  const kinks = model.headStepped
+    ? [-2, -5, -8, -11, -14, -17, -20, -22]
+    : (headOff > 0 ? [-headOff] : []);
+  const cuts = [...kinks, xBlend];
+  const raw = ensureCCW(samplePathCmds(contours.headCmds, isRg ? 10 : 14));
+  const pts = [];
+  for (let i = 0; i < raw.length; i++) {
+    const a = raw[i];
+    const b = raw[(i + 1) % raw.length];
+    pts.push(a);
+    cuts
+      .map(x => (x - a[0]) / (b[0] - a[0]))
+      .filter(t => t > 1e-3 && t < 1 - 1e-3)
+      .sort((p, q) => p - q)
+      .forEach(t => pts.push([lerp(a[0], b[0], t), lerp(a[1], b[1], t)]));
+  }
+
+  // --- Loft szyjka -> główka
+  const stations = [];
+  for (let x = xHeel; x > 0.5; x -= 14) stations.push(x);
+  const outlineXs = pts.map(p => p[0]).filter(x => x < 0 && x > xBlend);
+  for (let x = 0; x > xBlend; x -= 1.5) outlineXs.push(x);
+  outlineXs.push(xBlend);
+  outlineXs.sort((a, b) => b - a);
+  for (const x of outlineXs) {
+    if (stations.length === 0 || stations[stations.length - 1] - x > 0.35 || x === xBlend) stations.push(x);
+  }
+  const zEnd = headZ(xBlend) - thick;
+  const slope = model.headStepped ? 0 : Math.tan(((model.headTiltDeg || 12) * Math.PI) / 180);
+  const backZ = (x) => {
+    if (x >= 0) return -neckDepth(x);
+    const t = x / xBlend;
+    const h1 = 2 * t ** 3 - 3 * t ** 2 + 1;
+    const h2 = -2 * t ** 3 + 3 * t ** 2;
+    const h3 = t ** 3 - t ** 2;
+    return h1 * -neckDepth(0) + h2 * zEnd + h3 * slope * xBlend;
+  };
+  const K = 28;
+  const loft = stations.map(x => {
+    const flat = smooth01((-x - headOff * 0.7) / (-xBlend - headOff * 0.7 - 10));
+    let [lo, hi] = x >= 0 ? [-getNeckHalfW(model, x, nStr), getNeckHalfW(model, x, nStr)] : headSpanAt(pts, x);
+    if (x === xBlend) [lo, hi] = headSpanAt(pts, x + 1e-4);
+    const zTop = x >= 0 ? 0 : headZ(x) - edgeR;
+    const zBack = backZ(x);
+    const zSide = lerp(zTop - 0.6, zBack + 0.8, flat);
+    const ey = lerp(1.0, 0.05, flat);
+    const ez = lerp(0.88, 0.05, flat);
+    const row = [[x, lo, zTop]];
+    for (let k = 0; k <= K; k++) {
+      const a = (k / K) * Math.PI;
+      const ca = Math.cos(a);
+      const y = -Math.sign(ca) * Math.pow(Math.abs(ca), ey);
+      const dz = (k === 0 || k === K) ? 0 : Math.pow(Math.sin(a), ez);
+      row.push([x, lerp(lo, hi, (y + 1) * 0.5), lerp(zSide, zBack, dz)]);
+    }
+    row.push([x, hi, zTop]);
+    return row;
+  });
+  const { neckBack, headSide, binding, headFace } = model.colors;
+  mw.pushGrid(loft, (x) => {
+    const t = smooth01(-x / 24);
+    return [0, 1, 2].map(i => lerp(neckBack[i], headSide[i], t));
+  }, 3);
+
+  // --- Dalsza część główki: pionowe boki + płaski tył
+  const isCutEdge = (a, b) => Math.abs(a[0] - xBlend) < 1e-4 && Math.abs(b[0] - xBlend) < 1e-4;
+  const slab = ensureCCW(clipPolyX(pts, xBlend, false));
+  mw.pushWall(slab, (x) => headZ(x) - edgeR, (x) => headZ(x) - thick, headSide, 3, { skip: isCutEdge });
+  const down = norm3([slope, 0, -1]);
+  for (const [a, b, c] of triangulateSimplePoly(slab)) {
+    const q = [a, c, b].map(i => [slab[i][0], slab[i][1], headZ(slab[i][0]) - thick]);
+    mw.pushTri(q[0], q[1], q[2], down, down, down, [0, 0], [1, 0], [0, 1], headSide, 3);
+  }
+
+  // --- Front: zaokrąglona krawędź, opcjonalny binding i lakierowana płaszczyzna (bez nakładania się)
+  const { avg, start, end } = outlineNormals(pts);
+  const faceMat = model.id === 'acoustic' ? 1 : 0;
+  const isNutEdge = (a, b) => a[0] > -0.05 && b[0] > -0.05;
+  const miter = avg.map((a, i) => 1 / Math.max(0.5, a[0] * start[i][0] + a[1] * start[i][1]));
+  const inset = (i, d) => [pts[i][0] - avg[i][0] * d * miter[i], pts[i][1] - avg[i][1] * d * miter[i]];
+  const rimCol = model.hasHeadBinding ? binding : headFace;
+  const rimMat = model.hasHeadBinding ? 6 : faceMat;
+  const rimSteps = 3;
+  for (let i = 0; i < pts.length; i++) {
+    const ni = (i + 1) % pts.length;
+    if (isNutEdge(pts[i], pts[ni])) continue;
+    const at = (idx, k) => {
+      const a = (k / rimSteps) * Math.PI * 0.5;
+      const [x, y] = inset(idx, edgeR * (1 - Math.cos(a)));
+      return [x, y, headZ(x) - edgeR * (1 - Math.sin(a))];
+    };
+    const nAt = (nrm, k) => {
+      const a = (k / rimSteps) * Math.PI * 0.5;
+      return norm3([nrm[0] * Math.cos(a), nrm[1] * Math.cos(a), Math.sin(a)]);
+    };
+    for (let k = 0; k < rimSteps; k++) {
+      mw.pushTri(at(i, k), at(ni, k), at(ni, k + 1), nAt(start[i], k), nAt(end[i], k), nAt(end[i], k + 1), [0, 0], [1, 0], [1, 1], rimCol, rimMat);
+      mw.pushTri(at(i, k), at(ni, k + 1), at(i, k + 1), nAt(start[i], k), nAt(end[i], k + 1), nAt(start[i], k + 1), [0, 0], [1, 1], [0, 1], rimCol, rimMat);
+    }
+    if (model.hasHeadBinding) {
+      const q = [[i, edgeR], [ni, edgeR], [ni, 2.1], [i, 2.1]].map(([idx, d]) => {
+        const [x, y] = inset(idx, d);
+        return [x, y, headZ(x) + 0.05];
+      });
+      mw.pushQuad(q[0], q[1], q[2], q[3], binding, 6, [0, 0, 1]);
+    }
+  }
+  if (model.hasHeadBinding) {
+    mw.pushWall(pts, (x) => headZ(x) - edgeR, (x) => headZ(x) - 2.6, binding, 6, { offset: 0.06, skip: isNutEdge });
+  }
+  const faceIn = model.hasHeadBinding ? 1.4 : edgeR; // pod bindingiem lakier kończy się schowany
+  const facePoly = cleanInsetPoly(pts, pts.map((_, i) => inset(i, faceIn)), pts.map(() => faceIn));
+  const strips = [Infinity, ...kinks, -Infinity];
+  for (let k = 0; k < strips.length - 1; k++) {
+    let part = facePoly;
+    if (Number.isFinite(strips[k])) part = clipPolyX(part, strips[k], false);
+    if (Number.isFinite(strips[k + 1])) part = clipPolyX(part, strips[k + 1], true);
+    if (part.length < 3) continue;
+    part = ensureCCW(part);
+    for (const [a, b, c] of triangulateSimplePoly(part)) {
+      const q = [a, b, c].map(i => [part[i][0], part[i][1], headZ(part[i][0])]);
+      const xm = (q[0][0] + q[1][0] + q[2][0]) / 3;
+      const nrm = norm3([(headZ(xm - 0.2) - headZ(xm + 0.2)) / 0.4, 0, 1]);
+      mw.pushTri(q[0], q[1], q[2], nrm, nrm, nrm, [0, 0], [1, 0], [0, 1], headFace, faceMat);
+    }
   }
 }
 
 function buildHeadstockAndTuners(mw, model, contours, nStr) {
-  const { headCmds } = contours;
-  const headPts = ensureCCW(samplePathCmds(headCmds, 16));
+  buildNeckBackAndHead(mw, model, contours, nStr);
   const headZFn = (x) => getHeadstockZ(model, x);
-  const isIbanez = (model.headStyle === 'ibanez_inline');
-  const headThickZ = isIbanez ? -11.5 : -13.0;
-  const headBevel = isIbanez ? 1.2 : 1.1;
-  const headSideMat = 3; // naturalne drewno boku główki (klon/mahoń)
-
-  // Główka 3D (pochylona pod kątem 11-13° lub schodkowana Fender)
-  mw.pushExtrudedPoly(
-    headPts,
-    headThickZ,
-    0.0,
-    headBevel,
-    model.colors.headFace,
-    model.colors.headSide,
-    model.id === 'acoustic' ? 1 : 0,
-    headSideMat,
-    headZFn,
-    null
-  );
-
-  // Wyraźny biały binding wokół czarnego frontu główki (Superstrat wg zdj. 1-2)
-  if (model.hasHeadBinding) {
-    const N = headPts.length;
-    const outDirs = [];
-    for (let i = 0; i < N; i++) {
-      const pPrev = headPts[(i - 1 + N) % N];
-      const pCurr = headPts[i];
-      const pNext = headPts[(i + 1) % N];
-      const e1x = pCurr[0] - pPrev[0];
-      const e1y = pCurr[1] - pPrev[1];
-      const l1 = Math.hypot(e1x, e1y) || 1;
-      const e2x = pNext[0] - pCurr[0];
-      const e2y = pNext[1] - pCurr[1];
-      const l2 = Math.hypot(e2x, e2y) || 1;
-      const n1x = e1y / l1;
-      const n1y = -e1x / l1;
-      const n2x = e2y / l2;
-      const n2y = -e2x / l2;
-      let ax = n1x + n2x;
-      let ay = n1y + n2y;
-      const al = Math.hypot(ax, ay) || 1;
-      ax /= al;
-      ay /= al;
-      const miter = Math.min(1.65, 1 / Math.max(0.45, ax * n1x + ay * n1y));
-      outDirs.push([ax * miter, ay * miter]);
-    }
-    const bCol = model.colors.binding;
-    for (let i = 0; i < N; i++) {
-      const ni = (i + 1) % N;
-      // Pomijamy krawędź styku z siodełkiem (x ≈ 0)
-      if (Math.abs(headPts[i][0]) < 1.0 && Math.abs(headPts[ni][0]) < 1.0) continue;
-      const p0 = headPts[i];
-      const p1 = headPts[ni];
-      const d0 = outDirs[i];
-      const d1 = outDirs[ni];
-      const in0 = [p0[0] - d0[0] * 1.45, p0[1] - d0[1] * 1.45];
-      const in1 = [p1[0] - d1[0] * 1.45, p1[1] - d1[1] * 1.45];
-      const out0 = [p0[0] + d0[0] * 0.22, p0[1] + d0[1] * 0.22];
-      const out1 = [p1[0] + d1[0] * 0.22, p1[1] + d1[1] * 0.22];
-      const zi0 = headZFn(in0[0]);
-      const zi1 = headZFn(in1[0]);
-      const zo0 = headZFn(out0[0]);
-      const zo1 = headZFn(out1[0]);
-      // Górna faza/rant bindingu na froncie
-      mw.pushFlatTri([in0[0], in0[1], zi0 + 0.14], [out0[0], out0[1], zo0 - 1.1], [out1[0], out1[1], zo1 - 1.1], bCol, 6);
-      mw.pushFlatTri([in0[0], in0[1], zi0 + 0.14], [out1[0], out1[1], zo1 - 1.1], [in1[0], in1[1], zi1 + 0.14], bCol, 6);
-      // Boczny pasek bindingu oddzielający czarny front od jasnego klonu
-      mw.pushFlatTri([out0[0], out0[1], zo0 - 1.1], [out0[0], out0[1], zo0 - 1.55], [out1[0], out1[1], zo1 - 1.55], bCol, 6);
-      mw.pushFlatTri([out0[0], out0[1], zo0 - 1.1], [out1[0], out1[1], zo1 - 1.55], [out1[0], out1[1], zo1 - 1.1], bCol, 6);
-    }
-  }
-
-  // Belka dociskowa strun (string retainer bar) przy Floyd Rose + osłona pręta
+  const isRg = (model.headStyle === 'ibanez_inline');
+  const headOff = model.headOffsetMm || 0;
   const hwCol = model.colors.hardware;
+
+  // Płaska belka dociskowa strun za blokadą siodełka (zdj. 4)
+  let retainer = null;
   if (model.hasLockingNut) {
-    const retX = -14.5;
-    const hwRet = getNeckHalfW(model, 0, nStr) - 2.2;
-    const retZ = getHeadstockZ(model, retX);
-    mw.pushCylinderAxis([retX, -hwRet, retZ + 3.8], [retX, hwRet, retZ + 3.8], 1.15, 10, hwCol, 4);
-    mw.pushCylinderZ(retX, -hwRet * 0.46, retZ, retZ + 4.3, 1.3, 1.3, 8, hwCol, 4);
-    mw.pushCylinderZ(retX, hwRet * 0.46, retZ, retZ + 4.3, 1.3, 1.3, 8, hwCol, 4);
+    const retX = -(headOff + 9);
+    const hwRet = getNeckHalfW(model, 0, nStr) + 1.0;
+    const z = headZFn(retX);
+    retainer = { x: retX, z: z + 2.1 };
+    mw.pushRoundedBox(retX - 3.2, -hwRet, retX + 3.2, hwRet, z + 2.4, z + 5.4, 1.1, hwCol, 4);
+    [-1, 1].forEach(sg => {
+      mw.pushCylinderZ(retX, sg * hwRet * 0.62, z, z + 6.2, 2.5, 2.3, 16, hwCol, 4);
+      mw.pushCylinderZ(retX, sg * hwRet * 0.62, z + 6.15, z + 6.35, 1.2, 1.2, 6, [0.01, 0.01, 0.012], 6);
+    });
   }
 
-  // Dzwonek / osłona pręta regulacyjnego (wyraźnie uniesiona ponad z=0.0 bez Z-fightingu)
-  if (!model.headStepped) {
-    const trStart = model.hasLockingNut ? -17.5 : -4.5;
-    const trTip = model.hasLockingNut ? -43.0 : -32.0;
+  if (isRg) {
+    // Osłona pręta: ścięty czworokąt przykręcony 3 wkrętami (zdj. 3-4)
+    const d0 = headOff + (headOff > 0 ? 1.5 : 4.6);
+    const cover = [[d0, 12.5], [d0, -15.5], [headOff + 47, -15.0], [headOff + 47, -7.0], [headOff + 27, 4.5]]
+      .map(([d, y]) => [-d, y]);
+    mw.pushExtrudedPoly(cover, 0.0, 1.5, 0.5, [0.045, 0.045, 0.05], [0.03, 0.03, 0.035], 6, 6, (x) => headZFn(x) + 1.5);
+    [[headOff + 11, 8.0], [headOff + 11, -12.4], [headOff + 43.5, -11.4]].forEach(([d, y]) => {
+      const z = headZFn(-d) + 1.45;
+      mw.pushCylinderZ(-d, y, z, z + 0.7, 1.7, 1.3, 14, hwCol, 4);
+    });
+  } else if (!model.headStepped) {
+    // Dzwonek / osłona pręta regulacyjnego
     const trPts = ensureCCW(samplePathCmds([
-      ['M', trStart, -8.0],
-      ['Q', (trStart + trTip) * 0.55, -4.8, trTip, 0],
-      ['Q', (trStart + trTip) * 0.55, 4.8, trStart, 8.0],
+      ['M', -4.5, -8.0],
+      ['Q', -20.1, -4.8, -32.0, 0],
+      ['Q', -20.1, 4.8, -4.5, 8.0],
       ['Z']
     ], 8));
-    mw.pushExtrudedPoly(trPts, 0.25, 1.35, 0.28, [0.05, 0.05, 0.065], [0.13, 0.13, 0.16], 6, 6, headZFn, null);
+    mw.pushExtrudedPoly(trPts, 0.0, 1.35, 0.4, [0.05, 0.05, 0.065], [0.13, 0.13, 0.16], 6, 6, (x) => headZFn(x) + 1.35, null);
   } else {
     // Drzewko dociskowe Fender Jazz Bass
     const stX = -62;
@@ -1407,10 +1736,37 @@ function buildHeadstockAndTuners(mw, model, contours, nStr) {
 
   for (const t of tuners) {
     const sc = t.keyScale || 1.0;
-    // Sześciokątna nakrętka/tulejka + smukły kołek nawijający z główką
-    mw.pushCylinderZ(t.postX, t.postY, t.postZ + 0.1, t.postZ + 1.4, 3.5 * sc, 3.2 * sc, 6, hwCol, 4);
-    mw.pushCylinderZ(t.postX, t.postY, t.postZ + 1.3, t.postZ + 7.4, 1.65 * sc, 1.55 * sc, 12, hwCol, 4);
-    mw.pushCylinderZ(t.postX, t.postY, t.postZ + 7.1, t.postZ + 8.0, 1.95 * sc, 1.65 * sc, 12, hwCol, 4);
+    const rg = (t.keyStyle === 'rg');
+    const rPost = (rg ? 2.7 : 2.4) * sc;
+    // Podkładka, nakrętka i kołek nawijający z przewężeniem na zwoje i zaokrągloną główką
+    mw.pushCylinderZ(t.postX, t.postY, t.postZ - 0.4, t.postZ + 0.9, 5.4 * sc, 5.1 * sc, 28, hwCol, 4);
+    mw.pushCylinderZ(t.postX, t.postY, t.postZ + 0.9, t.postZ + 2.3, 4.3 * sc, 3.9 * sc, rg ? 28 : 6, hwCol, 4);
+    mw.pushCylinderZ(t.postX, t.postY, t.postZ + 2.2, t.postZ + 6.4, rPost, rPost * 0.86, 20, hwCol, 4);
+    mw.pushCylinderZ(t.postX, t.postY, t.postZ + 6.4, t.postZ + 8.6, rPost * 0.86, rPost, 20, hwCol, 4);
+    mw.pushCylinderZ(t.postX, t.postY, t.postZ + 8.6, t.postZ + 9.4, rPost, rPost * 0.6, 20, hwCol, 4);
+    pushHeadString(mw, model, t, rPost, nStr, retainer);
+
+    if (rg) {
+      // Obudowa przekładni na tylnej płaszczyźnie główki, trzpień i owalny motylek
+      const nx = t.dirX;
+      const ny = t.dirY;
+      const at = (along, out) => [t.postX - ny * along + nx * out, t.postY + nx * along + ny * out];
+      const box = [[-7, -6.5], [7, -6.5], [7, 9], [-7, 9]].map(([a, o]) => at(a * sc, o * sc));
+      mw.pushExtrudedPoly(box, t.edgeZ - 4.5, t.postZ - 13.2, 1.2, hwCol, hwCol, 4, 4, null, null, { roundBack: true, drop: 1.2 });
+      const s0 = at(0, 8 * sc);
+      const s1 = [t.edgeX + nx * 6 * sc, t.edgeY + ny * 6 * sc];
+      mw.pushCylinderAxis([s0[0], s0[1], t.edgeZ], [s1[0], s1[1], t.edgeZ], 2.5 * sc, 16, hwCol, 4);
+      const btn = [];
+      for (let k = 0; k < 36; k++) {
+        const a = (k / 36) * Math.PI * 2;
+        const e = 0.72;                    // superelipsa: zaokrąglony prostokąt jak na zdj. 3
+        const la = 6.9 * sc * Math.sign(Math.cos(a)) * Math.pow(Math.abs(Math.cos(a)), e);
+        const lo = 5.9 * sc * Math.sign(Math.sin(a)) * Math.pow(Math.abs(Math.sin(a)), e);
+        btn.push([s1[0] - ny * la + nx * (lo + 5.2 * sc), s1[1] + nx * la + ny * (lo + 5.2 * sc)]);
+      }
+      mw.pushExtrudedPoly(btn, t.edgeZ - 3.6 * sc, t.edgeZ + 3.6 * sc, 2.6 * sc, keyCol, keyCol, keyMat, keyMat, null, null, { roundBack: true, drop: 2.2 * sc });
+      continue;
+    }
 
     // Puszka mechanizmu z tyłu główki + krótki trzpień z kołnierzem przy krawędzi
     mw.pushCylinderZ(t.postX, t.postY, t.postZ - 14.0, t.postZ - 9.8, 5.0 * sc, 5.0 * sc, 12, hwCol, 4);
@@ -1461,6 +1817,40 @@ function buildHeadstockAndTuners(mw, model, contours, nStr) {
   return tuners;
 }
 
+/** Odcinek struny za siodełkiem: siodełko -> (belka) -> kołek, z trzema zwojami wokół kołka. */
+function pushHeadString(mw, model, t, rPost, nStr, retainer) {
+  const s = t.stringIdx;
+  const u = s / Math.max(1, nStr - 1);
+  const r = lerp(model.id === 'bass' ? 1.05 : 0.58, model.id === 'bass' ? 0.6 : 0.2, u);
+  const wound = s < Math.ceil(nStr / 2);
+  const col = wound ? (model.id === 'acoustic' ? [0.72, 0.52, 0.30] : [0.62, 0.60, 0.57]) : [0.82, 0.83, 0.86];
+  const y0 = getStringYMm(model, 0, s, nStr);
+  const z0 = getFretboardSurfaceZ(model, 0, y0, nStr) + 1.75;
+  const wrapR = rPost * 0.92 + r;
+  const zWrap = t.postZ + 5.6;
+  const path = [[0, y0, z0]];
+  if (retainer) {
+    const yr = lerp(y0, t.postY, 0.18);
+    path.push([retainer.x + 3.4, yr, retainer.z], [retainer.x - 3.4, yr, retainer.z]);
+  } else {
+    path.push([-4.0, lerp(y0, t.postY, 0.03), z0 - 0.5]);
+  }
+  // Styczna do kołka od strony osi gryfu (tak nawija się strunę w układzie 6-w-rzędzie)
+  const from = path[path.length - 1];
+  const side = t.dirY > 0 ? -1 : 1;
+  const base = Math.atan2(from[1] - t.postY, from[0] - t.postX);
+  const dist = Math.hypot(from[0] - t.postX, from[1] - t.postY);
+  const a0 = base + side * Math.acos(Math.min(1, wrapR / dist));
+  const turns = 3;
+  const steps = turns * 14;
+  const pitch = Math.min(1.3, r * 2.05);
+  for (let k = 0; k <= steps; k++) {
+    const a = a0 + side * (k / steps) * turns * Math.PI * 2;
+    path.push([t.postX + wrapR * Math.cos(a), t.postY + wrapR * Math.sin(a), zWrap - (k / steps) * pitch * turns]);
+  }
+  mw.pushTube(path, r, 7, col, 4);
+}
+
 const meshCache = new Map();
 
 export function buildGuitarMesh(modelId = 'superstrat', nStr = 6) {
@@ -1477,9 +1867,10 @@ export function buildGuitarMesh(modelId = 'superstrat', nStr = 6) {
   if (model.bodyStyle === 'dreadnought') {
     buildDreadnoughtBody(mw, model, contours, model.colors.bodyTop, model.colors.bodySide, model.colors.binding);
   } else {
-    const bodyPts = ensureCCW(samplePathCmds(contours.bodyCmds, 14));
+    const isRgBody = (model.bodyStyle === 'doublecut');
+    const bodyPts = ensureCCW(samplePathCmds(contours.bodyCmds, isRgBody ? 5 : 18));
     const isSinglecut = (model.bodyStyle === 'singlecut');
-    const bodyTopBaseZ = isSinglecut ? -5.0 : 0.0;
+    const bodyTopBaseZ = isSinglecut ? LES_PAUL_TOP_Z : 0.0;
     const archDome = (isSinglecut && model.archtopDomeMm > 0)
       ? (x, y) => evalLesPaulTopZ(model, contours, x, y) - bodyTopBaseZ
       : null;
@@ -1494,7 +1885,14 @@ export function buildGuitarMesh(modelId = 'superstrat', nStr = 6) {
       0,
       model.id === 'lespaul' ? 3 : 0,
       null,
-      archDome
+      archDome,
+      isRgBody ? {
+        drop: model.edgeDropMm,
+        roundBack: model.roundBack,
+        // Ścięcie pod przedramię po stronie basowej (szeroki refleks na zdj. 6)
+        insetFn: (x, y) => model.bevelMm + 26 * armContour(x, y, contours.bridgeX),
+        dropFn: (x, y) => model.edgeDropMm + 6 * armContour(x, y, contours.bridgeX)
+      } : {}
     );
 
     // Kremowy binding wokół rantu korpusu Les Paul (lekko wysunięty o 0.15 mm bez Z-fightingu)

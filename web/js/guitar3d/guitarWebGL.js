@@ -1,9 +1,14 @@
 /**
- * Lekki renderer WebGL2 (PBR-lite + proceduralne słoje drewna, lakier i metal) dla modeli gitar 3D.
+ * Renderer WebGL2 modeli gitar 3D: materiały PBR (lakier, drewno, metal, masa perłowa), proceduralne
+ * studio w odbiciach, miękki cień z mapy głębi i korekcja tonalna w przestrzeni liniowej.
  * Zero zewnętrznych bibliotek — działa w 100% offline w jednym pliku .exe.
  */
 
 import { VERTEX_STRIDE } from './guitarMeshBuilder.js';
+
+const LIGHT_DIR = [-0.34, -0.52, 0.78];
+const SHADOW_W = 4096;
+const SHADOW_H = 2048;
 
 const VERT_SRC = `#version 300 es
 precision highp float;
@@ -20,29 +25,45 @@ out vec3 vWorldPos;
 out vec3 vNormal;
 out vec2 vUv;
 out vec3 vColor;
-out float vMatId;
+flat out int vMatId;
 
 void main() {
   vWorldPos = aPos;
   vNormal = aNormal;
   vUv = aUv;
   vColor = aColor;
-  vMatId = aMatId;
+  vMatId = int(aMatId + 0.5);
   gl_Position = uViewProj * vec4(aPos, 1.0);
 }
 `;
 
+const SHADOW_VERT_SRC = `#version 300 es
+precision highp float;
+layout(location = 0) in vec3 aPos;
+uniform mat4 uLightProj;
+void main() { gl_Position = uLightProj * vec4(aPos, 1.0); }
+`;
+
+const SHADOW_FRAG_SRC = `#version 300 es
+precision mediump float;
+void main() {}
+`;
+
 const FRAG_SRC = `#version 300 es
 precision highp float;
+precision highp sampler2DShadow;
 
 in vec3 vWorldPos;
 in vec3 vNormal;
 in vec2 vUv;
 in vec3 vColor;
-in float vMatId;
+flat in int vMatId;
 
 uniform vec3 uCamPos;
-uniform float uTimeSec;
+uniform vec3 uLightDir;
+uniform mat4 uLightProj;
+uniform sampler2DShadow uShadowMap;
+uniform float uHasShadow;
 
 out vec4 outColor;
 
@@ -56,146 +77,227 @@ float noise2(vec2 p) {
   vec2 i = floor(p);
   vec2 f = fract(p);
   vec2 u = f * f * (3.0 - 2.0 * f);
-  float a = hash21(i);
-  float b = hash21(i + vec2(1.0, 0.0));
-  float c = hash21(i + vec2(0.0, 1.0));
-  float d = hash21(i + vec2(1.0, 1.0));
-  return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);
+  return mix(mix(hash21(i), hash21(i + vec2(1.0, 0.0)), u.x),
+             mix(hash21(i + vec2(0.0, 1.0)), hash21(i + vec2(1.0, 1.0)), u.x), u.y);
 }
 
-float fbm2(vec2 p) {
+// Szum wygaszany do średniej, gdy jest drobniejszy niż piksel (brak migotania słojów w oddali)
+float noiseAA(vec2 p) {
+  vec2 w = fwidth(p);
+  float fade = 1.0 - smoothstep(0.35, 1.1, max(w.x, w.y));
+  return mix(0.5, noise2(p), fade);
+}
+
+float fbmAA(vec2 p) {
   float v = 0.0;
   float amp = 0.5;
-  for (int i = 0; i < 3; i++) {
-    v += amp * noise2(p);
-    p *= 2.07;
+  for (int i = 0; i < 4; i++) {
+    v += amp * noiseAA(p);
+    p = p * 2.07 + 17.3;
     amp *= 0.5;
   }
-  return v;
+  return v / 0.9375;
+}
+
+float box(vec2 p, vec2 c, vec2 h, float soft) {
+  vec2 d = abs(p - c) - h;
+  return (1.0 - smoothstep(-soft, soft, d.x)) * (1.0 - smoothstep(-soft, soft, d.y));
+}
+
+// Proceduralne studio: duży softbox nad instrumentem, wąski pas z boku i ciepłe odbicie od podłogi
+vec3 studioEnv(vec3 d, float rough) {
+  float soft = mix(0.05, 0.75, rough);
+  float up = d.z * 0.5 + 0.5;
+  vec3 col = mix(vec3(0.055, 0.045, 0.038), vec3(0.105, 0.112, 0.130), smoothstep(0.0, 1.0, up));
+  vec2 p = d.xy / max(0.18, d.z + 0.35);
+  float front = smoothstep(-0.30, 0.10 + soft * 0.4, d.z);
+  float energy = mix(1.0, 0.10, smoothstep(0.05, 0.60, rough));
+  col += vec3(1.00, 0.97, 0.93) * 1.55 * energy * front * box(p, vec2(-0.30, -0.95), vec2(1.05, 0.30), soft);
+  col += vec3(0.80, 0.88, 1.00) * 0.75 * energy * front * box(p, vec2(1.35, 0.25), vec2(0.16, 0.95), soft);
+  col += vec3(1.00, 0.86, 0.70) * 0.42 * energy * front * box(p, vec2(-0.55, 1.10), vec2(0.70, 0.10), soft);
+  return col;
+}
+
+float shadowAt(vec3 pos, vec3 N) {
+  if (uHasShadow < 0.5) return 1.0;
+  vec4 lp = uLightProj * vec4(pos + N * 0.55, 1.0);
+  vec3 q = lp.xyz * 0.5 + 0.5;
+  if (q.x <= 0.0 || q.x >= 1.0 || q.y <= 0.0 || q.y >= 1.0) return 1.0;
+  vec2 texel = 1.0 / vec2(textureSize(uShadowMap, 0));
+  float s = 0.0;
+  for (int i = -2; i <= 2; i++) {
+    for (int j = -2; j <= 2; j++) {
+      s += texture(uShadowMap, vec3(q.xy + vec2(float(i), float(j)) * texel * 1.6, q.z - 0.0004));
+    }
+  }
+  return s / 25.0;
+}
+
+float ggx(float ndoth, float a) {
+  float a2 = a * a;
+  float d = ndoth * ndoth * (a2 - 1.0) + 1.0;
+  return a2 / (3.14159 * d * d);
+}
+
+vec3 envBrdf(vec3 f0, float rough, float ndotv) {
+  vec4 r = rough * vec4(-1.0, -0.0275, -0.572, 0.022) + vec4(1.0, 0.0425, 1.04, -0.04);
+  float a004 = min(r.x * r.x, exp2(-9.28 * ndotv)) * r.x + r.y;
+  vec2 ab = vec2(-1.04, 1.04) * a004 + r.zw;
+  return f0 * ab.x + ab.y;
 }
 
 void main() {
   vec3 N = normalize(vNormal);
   vec3 V = normalize(uCamPos - vWorldPos);
   if (dot(N, V) < 0.0) N = -N;
-  int mat = int(floor(vMatId + 0.5));
 
-  vec3 baseCol = vColor;
-  float specPower = 38.0;
-  float specStrength = 0.35;
-  float metalness = 0.0;
-  float fresnelBoost = 0.25;
+  vec3 base = pow(vColor, vec3(2.2));
+  base = mix(base, vec3(dot(base, vec3(0.30, 0.59, 0.11))), 0.14);
+  float rough = 0.5;
+  float metal = 0.0;
+  float coat = 0.0;
+  float spec = 0.04;
 
-  if (mat == 0) {
-    // Lakier korpusu / fortepianowa czerń główki (czysty połysk bez brązowienia czerni)
-    float flake = hash21(floor(vWorldPos.xy * 1.9));
-    baseCol *= (0.96 + 0.06 * flake);
-    specPower = 94.0;
-    specStrength = 0.78;
-    fresnelBoost = 0.44;
-  } else if (mat == 1) {
-    // Podstrunnica (palisander: wyraźne podłużne słoje, sęki i pory + ciasne AO przy progach)
-    float grain = fbm2(vec2(vWorldPos.x * 0.018, vWorldPos.y * 1.45));
-    float darkVein = sin(vWorldPos.y * 2.15 + grain * 6.4) * 0.5 + 0.5;
-    float fineFibers = noise2(vec2(vWorldPos.x * 0.14, vWorldPos.y * 5.2));
-    float pore = noise2(vec2(vWorldPos.x * 1.25, vWorldPos.y * 3.6));
-    baseCol *= mix(0.62, 1.38, grain * 0.48 + darkVein * 0.34 + fineFibers * 0.18);
-    baseCol *= mix(0.80, 1.06, pore);
+  if (vMatId == 0) {
+    // Lakier: baza + przezroczysta, wypolerowana warstwa
+    rough = 0.42;
+    spec = 0.02;
+    coat = 1.0;
+  } else if (vMatId == 1) {
+    // Podstrunnica: podłużne słoje, włókna i pory
+    float grain = fbmAA(vec2(vWorldPos.x * 0.016, vWorldPos.y * 1.05));
+    float vein = sin(vWorldPos.y * 1.7 + grain * 7.0 + vWorldPos.x * 0.006) * 0.5 + 0.5;
+    float fiber = noiseAA(vec2(vWorldPos.x * 0.10, vWorldPos.y * 5.6));
+    float pore = noiseAA(vec2(vWorldPos.x * 0.55, vWorldPos.y * 7.5));
+    base *= mix(0.48, 1.62, grain * 0.46 + vein * 0.24 + fiber * 0.30);
+    base *= mix(1.0, 0.50, smoothstep(0.66, 0.90, pore));
 
-    // Ciasna okluzja (AO) wokół drutów progów i siodełka bez przyciemniania środka progu
     float nearFret = abs(fract(vUv.x + 0.5) - 0.5);
     float fretMask = step(0.35, vUv.x) * step(vUv.x, 24.35);
-    float fretAO = mix(1.0, mix(0.32, 1.0, smoothstep(0.0, 0.044, nearFret)), fretMask);
-    float nutAO = mix(0.38, 1.0, smoothstep(0.0, 0.055, vUv.x));
-    float edgeVignette = mix(0.86, 1.05, 1.0 - pow(clamp(abs(vUv.y), 0.0, 1.0), 2.4));
-    baseCol *= fretAO * nutAO * edgeVignette;
-
-    specPower = 44.0;
-    specStrength = 0.34;
-    fresnelBoost = 0.22;
-  } else if (mat == 2) {
-    // Ciepły cedr/świerk top akustyka (drobne gęste równoległe słoje, wierny odcień oryginału)
-    float ring = sin(vWorldPos.y * 1.55 + fbm2(vWorldPos.xy * 0.045) * 1.6) * 0.5 + 0.5;
-    float silking = noise2(vec2(vWorldPos.x * 0.32, vWorldPos.y * 0.06));
-    baseCol *= mix(0.93, 1.08, ring * 0.65 + silking * 0.35);
-    specPower = 52.0;
-    specStrength = 0.44;
-    fresnelBoost = 0.30;
-  } else if (mat == 3) {
-    // Mahoń / klon (boczki i szyjka)
-    float grain = fbm2(vec2(vWorldPos.x * 0.032, (vWorldPos.y + vWorldPos.z) * 0.30));
-    baseCol *= mix(0.84, 1.16, grain);
-    specPower = 36.0;
-    specStrength = 0.30;
-    fresnelBoost = 0.22;
-  } else if (mat == 4) {
-    // Metal (chrom / stal nierdzewna progów i kluczy) z wysokim kontrastem odbić
-    metalness = 0.88;
-    specPower = 88.0;
-    specStrength = 1.35;
-    fresnelBoost = 0.62;
-  } else if (mat == 5) {
-    // Masa perłowa (wyraźna, elegancka iryzacja)
-    float pearl = sin(vWorldPos.x * 0.12 + vWorldPos.y * 0.18) * 0.5 + 0.5;
-    baseCol *= mix(0.92, 1.06, pearl);
-    specPower = 48.0;
-    specStrength = 0.45;
-    fresnelBoost = 0.24;
+    float ao = mix(1.0, mix(0.55, 1.0, smoothstep(0.0, 0.05, nearFret)), fretMask);
+    base *= ao;
+    rough = mix(0.50, 0.66, fiber);
+    spec = 0.022;
+  } else if (vMatId == 2) {
+    // Świerk / cedr topu akustyka
+    float ring = sin(vWorldPos.y * 1.55 + fbmAA(vWorldPos.xy * 0.045) * 2.2) * 0.5 + 0.5;
+    ring = mix(ring, 0.5, smoothstep(0.8, 2.4, fwidth(vWorldPos.y * 1.55)));
+    float silk = noiseAA(vec2(vWorldPos.x * 0.32, vWorldPos.y * 0.06));
+    base *= mix(0.80, 1.16, ring * 0.65 + silk * 0.35);
+    rough = 0.45;
+    coat = 0.55;
+  } else if (vMatId == 3) {
+    // Klon / mahoń: spokojne słoje wzdłuż gryfu, satynowe wykończenie
+    float cross = vWorldPos.y * 0.55 + vWorldPos.z * 0.85;
+    float grain = fbmAA(vec2(vWorldPos.x * 0.010, cross * 0.42));
+    float line = noiseAA(vec2(vWorldPos.x * 0.022, cross * 2.6));
+    base *= mix(0.74, 1.24, grain * 0.6 + line * 0.4);
+    rough = 0.46;
+    coat = 0.25;
+  } else if (vMatId == 4) {
+    metal = 1.0;
+    // Kolory osprzętu były dobrane jako albedo - podnosimy je do realnej odbijalności
+    base = mix(base, vec3(dot(base, vec3(0.333))), 0.2) * 0.85 + 0.075;
+    rough = 0.26;
+  } else if (vMatId == 5) {
+    // Masa perłowa: płatki o różnym połysku i delikatna iryzacja zależna od kąta
+    vec2 c = vWorldPos.xy * vec2(0.20, 0.34);
+    float flake = fbmAA(c + 3.0 * noise2(c * 0.6));
+    float ph = flake * 9.0 + dot(N, V) * 5.0;
+    vec3 iri = 0.5 + 0.5 * cos(vec3(0.0, 2.1, 4.2) + ph);
+    base *= mix(0.60, 1.10, flake) * mix(vec3(1.0), 0.72 + 0.56 * iri, 0.24);
+    rough = 0.26;
+    spec = 0.07;
+    coat = 0.35;
   } else {
-    // Tworzywo / kość / kremowy binding / pickguard tortoise
-    if (baseCol.r > baseCol.b * 1.4 && baseCol.r < 0.38) {
-      float tort = fbm2(vWorldPos.xy * 0.14);
-      baseCol = mix(vec3(0.08, 0.03, 0.02), vec3(0.46, 0.15, 0.05), smoothstep(0.32, 0.72, tort));
+    if (vColor.r > vColor.b * 1.4 && vColor.r < 0.38) {
+      float tort = fbmAA(vWorldPos.xy * 0.14);
+      base = mix(vec3(0.006, 0.002, 0.001), vec3(0.18, 0.022, 0.006), smoothstep(0.38, 0.66, tort));
     }
-    specPower = 44.0;
-    specStrength = 0.34;
-    fresnelBoost = 0.22;
+    rough = 0.38;
+    coat = 0.25;
   }
 
-  // Oświetlenie studyjne — ciepłe na drewnie, neutralne chłodno-białe na czarnym lakierze i chromie
-  vec3 L1 = normalize(vec3(-0.34, -0.52, 0.78));
-  vec3 L2 = normalize(vec3(0.48, 0.44, 0.75));
-  vec3 Lrim = normalize(vec3(-0.18, -0.85, 0.42));
+  // Poszerzenie połysku tam, gdzie normalna zmienia się szybciej niż piksel (progi, struny)
+  vec3 dx = dFdx(N);
+  vec3 dy = dFdy(N);
+  float variance = min(0.20, 0.35 * (dot(dx, dx) + dot(dy, dy)));
+  rough = sqrt(clamp(rough * rough + variance, 0.0, 1.0));
+  float coatRough = sqrt(clamp(0.0064 + variance, 0.0, 1.0));
 
-  float diff1 = max(dot(N, L1), 0.0);
-  float diff2 = max(dot(N, L2), 0.0);
+  vec3 L1 = uLightDir;
+  vec3 L2 = normalize(vec3(0.48, 0.44, 0.75));
+  float ndotv = max(dot(N, V), 1e-3);
+  float nl1 = max(dot(N, L1), 0.0);
+  float nl2 = max(dot(N, L2), 0.0);
+  float sh = nl1 > 0.0 ? shadowAt(vWorldPos, N) : 0.0;
+
+  vec3 key = vec3(1.0, 0.955, 0.90) * 2.35 * sh;
+  vec3 fill = vec3(0.80, 0.88, 1.0) * 0.55;
+  vec3 amb = mix(vec3(0.20, 0.165, 0.14), vec3(0.40, 0.41, 0.44), N.z * 0.5 + 0.5) * mix(0.72, 1.0, sh);
+
+  vec3 f0 = mix(vec3(spec), base, metal);
+  vec3 albedo = base * (1.0 - metal);
+  vec3 lit = albedo * (amb + key * nl1 * 0.62 + fill * nl2 * 0.62);
 
   vec3 H1 = normalize(L1 + V);
   vec3 H2 = normalize(L2 + V);
-  float spec1 = pow(max(dot(N, H1), 0.0), specPower);
-  float spec2 = pow(max(dot(N, H2), 0.0), specPower * 0.65);
+  float a = max(0.02, rough * rough);
+  float vis = 0.25 / mix(1.0, ndotv, 0.6);
+  lit += f0 * vis * (key * nl1 * min(ggx(max(dot(N, H1), 0.0), a), 14.0) + fill * nl2 * min(ggx(max(dot(N, H2), 0.0), a), 14.0));
 
-  float ndotv = max(dot(N, V), 0.0);
-  float fresnel = pow(1.0 - ndotv, 3.2);
-  float rim = fresnel * (0.45 + 0.55 * max(dot(N, Lrim), 0.0));
-
-  float isCoolGloss = (mat == 0 || mat == 4) ? 1.0 : 0.0;
-  float lum = dot(baseCol, vec3(0.299, 0.587, 0.114));
-  float darkPaint = (mat == 0) ? (1.0 - smoothstep(0.03, 0.12, lum)) : 0.0;
-  vec3 ambLow = mix(vec3(0.10, 0.085, 0.075), vec3(0.035, 0.038, 0.045), isCoolGloss);
-  vec3 ambHigh = mix(vec3(0.22, 0.19, 0.165), vec3(0.105, 0.110, 0.125), isCoolGloss);
-  vec3 hemiAmb = mix(ambLow, ambHigh, N.z * 0.5 + 0.5);
-  float keyScale = mix(1.0, 0.58, darkPaint);
-  vec3 diffuseLight = hemiAmb + vec3(0.94, 0.90, 0.85) * diff1 * keyScale + vec3(0.32, 0.34, 0.38) * diff2 * keyScale;
-
-  vec3 specTint = mix(vec3(0.95, 0.97, 1.0), baseCol, metalness * 0.45);
   vec3 R = reflect(-V, N);
-  float envMain = smoothstep(0.38, 0.95, R.z * 0.78 - R.y * 0.42) * 0.36;
-  float envAccent = pow(max(0.0, R.z * 0.60 + R.x * 0.45), 6.0) * 0.22;
-  float paintSheen = (mat == 0) ? smoothstep(0.55, 0.98, R.z * 0.82 - R.y * 0.38) * 0.09 : 0.0;
-  float envBand = (mat == 4) ? (envMain + envAccent) : paintSheen;
-  vec3 specLight = specTint * (spec1 * specStrength + spec2 * specStrength * 0.38 + envBand);
-  vec3 rimTint = mix(vec3(0.95, 0.78, 0.54), vec3(0.74, 0.78, 0.86), isCoolGloss);
-  vec3 rimLight = mix(rimTint, baseCol * 1.45, metalness) * rim * fresnelBoost;
+  float occl = mix(0.55, 1.0, sh);
+  lit += studioEnv(R, rough) * envBrdf(f0, rough, ndotv) * occl * mix(1.0, 2.1, metal);
 
-  vec3 lit = baseCol * diffuseLight * (1.0 - metalness * 0.45) + specLight + rimLight;
-  // Miękka kompresja jasnych świateł bez wypalania detali
-  lit = lit / (vec3(1.0) + lit * 0.34);
-  lit = clamp(lit, 0.0, 1.0);
+  if (coat > 0.0) {
+    float fc = (0.04 + 0.96 * pow(1.0 - ndotv, 5.0)) * coat;
+    lit *= 1.0 - fc;
+    lit += studioEnv(R, coatRough) * fc * 0.80 * occl;
+    float ac = max(0.006, coatRough * coatRough);
+    lit += key * nl1 * fc * 0.25 * min(ggx(max(dot(N, H1), 0.0), ac), 22.0);
+  }
 
-  outColor = vec4(lit, 1.0);
+  // Filmowa krzywa tonalna (ACES) i kodowanie sRGB + drobny dithering przeciw pasom na czerni
+  vec3 x = lit * 0.74;
+  x = clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0);
+  x = pow(x, vec3(1.0 / 2.2));
+  x += (hash21(gl_FragCoord.xy) - 0.5) / 255.0;
+  outColor = vec4(x, 1.0);
 }
 `;
+
+/** Rzut ortograficzny światła obejmujący całą siatkę (kierunek X mapy wzdłuż gryfu). */
+export function buildLightProj(vertices, stride) {
+  const l = Math.hypot(...LIGHT_DIR);
+  const w = LIGHT_DIR.map(v => v / l);
+  const d = w[0];
+  const ul = Math.hypot(1 - d * d, d * w[1], d * w[2]);
+  const u = [(1 - d * d) / ul, (-d * w[1]) / ul, (-d * w[2]) / ul];
+  const v = [w[1] * u[2] - w[2] * u[1], w[2] * u[0] - w[0] * u[2], w[0] * u[1] - w[1] * u[0]];
+  const lo = [Infinity, Infinity, Infinity];
+  const hi = [-Infinity, -Infinity, -Infinity];
+  for (let i = 0; i < vertices.length; i += stride) {
+    [u, v, w].forEach((ax, k) => {
+      const t = ax[0] * vertices[i] + ax[1] * vertices[i + 1] + ax[2] * vertices[i + 2];
+      if (t < lo[k]) lo[k] = t;
+      if (t > hi[k]) hi[k] = t;
+    });
+  }
+  const m = new Float32Array(16);
+  [u, v, w].forEach((ax, k) => {
+    const a = lo[k] - 3;
+    const b = hi[k] + 3;
+    const sg = k === 2 ? -1 : 1;           // bliżej światła = mniejsza głębia
+    const sc = (2 * sg) / (b - a);
+    m[k] = ax[0] * sc;
+    m[4 + k] = ax[1] * sc;
+    m[8 + k] = ax[2] * sc;
+    m[12 + k] = (-sg * (a + b)) / (b - a);
+  });
+  m[15] = 1;
+  return m;
+}
 
 function compileShader(gl, type, src) {
   const sh = gl.createShader(type);
@@ -274,11 +376,60 @@ export function createGuitarWebGLRenderer(canvas) {
     };
   }
 
-  const uViewProjLoc = gl.getUniformLocation(prog, 'uViewProj');
-  const uCamPosLoc = gl.getUniformLocation(prog, 'uCamPos');
-  const uTimeSecLoc = gl.getUniformLocation(prog, 'uTimeSec');
+  const loc = (name) => gl.getUniformLocation(prog, name);
+  const uViewProjLoc = loc('uViewProj');
+  const uCamPosLoc = loc('uCamPos');
+  const uLightDirLoc = loc('uLightDir');
+  const uLightProjLoc = loc('uLightProj');
+  const uShadowMapLoc = loc('uShadowMap');
+  const uHasShadowLoc = loc('uHasShadow');
+  const shadowProg = linkProgram(gl, SHADOW_VERT_SRC, SHADOW_FRAG_SRC);
+  const uShadowLightProjLoc = shadowProg ? gl.getUniformLocation(shadowProg, 'uLightProj') : null;
+  const maxSize = Math.min(gl.getParameter(gl.MAX_TEXTURE_SIZE) || 4096, gl.getParameter(gl.MAX_RENDERBUFFER_SIZE) || 4096);
+  const lightLen = Math.hypot(...LIGHT_DIR);
   const gpuCache = new Map();
   let disposed = false;
+
+  // Siatka i światło są nieruchome, więc mapa cienia powstaje raz na model
+  function renderShadowMap(vao, vertexCount, lightProj) {
+    if (!shadowProg) return null;
+    const tex = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+    gl.texStorage2D(gl.TEXTURE_2D, 1, gl.DEPTH_COMPONENT24, Math.min(maxSize, SHADOW_W), Math.min(maxSize, SHADOW_H));
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_COMPARE_MODE, gl.COMPARE_REF_TO_TEXTURE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_COMPARE_FUNC, gl.LEQUAL);
+    const fbo = gl.createFramebuffer();
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, tex, 0);
+    gl.drawBuffers([gl.NONE]);
+    const ok = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
+    if (ok) {
+      gl.viewport(0, 0, Math.min(maxSize, SHADOW_W), Math.min(maxSize, SHADOW_H));
+      gl.enable(gl.DEPTH_TEST);
+      gl.depthFunc(gl.LEQUAL);
+      gl.clear(gl.DEPTH_BUFFER_BIT);
+      gl.enable(gl.POLYGON_OFFSET_FILL);
+      gl.polygonOffset(1.5, 2);
+      gl.useProgram(shadowProg);
+      gl.uniformMatrix4fv(uShadowLightProjLoc, false, lightProj);
+      gl.bindVertexArray(vao);
+      gl.drawArrays(gl.TRIANGLES, 0, vertexCount);
+      gl.bindVertexArray(null);
+      gl.disable(gl.POLYGON_OFFSET_FILL);
+    }
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.deleteFramebuffer(fbo);
+    gl.viewport(0, 0, canvas.width, canvas.height);
+    if (!ok) {
+      gl.deleteTexture(tex);
+      return null;
+    }
+    return tex;
+  }
 
   function getOrUploadMesh(meshData) {
     const key = `${meshData.model.id}:${meshData.nStr}`;
@@ -303,24 +454,28 @@ export function createGuitarWebGLRenderer(canvas) {
     gl.vertexAttribPointer(4, 1, gl.FLOAT, false, strideBytes, 44);
 
     gl.bindVertexArray(null);
-    const entry = { vao, vbo, vertexCount: meshData.vertexCount };
+    const lightProj = buildLightProj(meshData.vertices, VERTEX_STRIDE);
+    const shadowTex = renderShadowMap(vao, meshData.vertexCount, lightProj);
+    const entry = { vao, vbo, vertexCount: meshData.vertexCount, lightProj, shadowTex };
     gpuCache.set(key, entry);
     return entry;
   }
 
   return {
     isAvailable: () => !disposed && Boolean(gl && prog),
-    resize(w, h, dpr) {
+    /** Ustawia bufor obrazu w pikselach; zwraca faktyczny rozmiar (po ograniczeniu przez GPU). */
+    resize(pixelW, pixelH) {
       if (disposed) return;
-      const pw = Math.max(1, Math.floor(w * dpr));
-      const ph = Math.max(1, Math.floor(h * dpr));
+      const k = Math.min(1, maxSize / Math.max(1, pixelW, pixelH));
+      const pw = Math.max(1, Math.round(pixelW * k));
+      const ph = Math.max(1, Math.round(pixelH * k));
       if (canvas.width !== pw || canvas.height !== ph) {
         canvas.width = pw;
         canvas.height = ph;
       }
       gl.viewport(0, 0, pw, ph);
     },
-    render(meshData, camState, timeSec = 0) {
+    render(meshData, camState) {
       if (disposed || !meshData || !camState) return false;
       const gpuMesh = getOrUploadMesh(meshData);
       if (!gpuMesh || gpuMesh.vertexCount <= 0) return false;
@@ -334,7 +489,12 @@ export function createGuitarWebGLRenderer(canvas) {
       gl.useProgram(prog);
       gl.uniformMatrix4fv(uViewProjLoc, false, camState.viewProj);
       gl.uniform3f(uCamPosLoc, camState.eye[0], camState.eye[1], camState.eye[2]);
-      gl.uniform1f(uTimeSecLoc, timeSec);
+      gl.uniform3f(uLightDirLoc, LIGHT_DIR[0] / lightLen, LIGHT_DIR[1] / lightLen, LIGHT_DIR[2] / lightLen);
+      gl.uniformMatrix4fv(uLightProjLoc, false, gpuMesh.lightProj);
+      gl.activeTexture(gl.TEXTURE0);
+      gl.bindTexture(gl.TEXTURE_2D, gpuMesh.shadowTex);
+      gl.uniform1i(uShadowMapLoc, 0);
+      gl.uniform1f(uHasShadowLoc, gpuMesh.shadowTex ? 1 : 0);
 
       gl.bindVertexArray(gpuMesh.vao);
       gl.drawArrays(gl.TRIANGLES, 0, gpuMesh.vertexCount);
@@ -347,9 +507,11 @@ export function createGuitarWebGLRenderer(canvas) {
       for (const entry of gpuCache.values()) {
         gl.deleteVertexArray(entry.vao);
         gl.deleteBuffer(entry.vbo);
+        if (entry.shadowTex) gl.deleteTexture(entry.shadowTex);
       }
       gpuCache.clear();
       if (prog) gl.deleteProgram(prog);
+      if (shadowProg) gl.deleteProgram(shadowProg);
     }
   };
 }

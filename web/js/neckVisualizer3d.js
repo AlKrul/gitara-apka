@@ -19,6 +19,7 @@ import {
 import {
   buildCameraMatrices,
   buildGuitarMesh,
+  orbitFromDrag,
   projectWorldPoint,
   samplePathCmds
 } from './guitar3d/guitarMeshBuilder.js';
@@ -463,6 +464,8 @@ const vizUiState = {
   showFingers: false,
   guitarZoom: 1.0,
   cameraTilt: 0.0,
+  orbitYaw: 0,
+  orbitPitch: 0,
   manualModelChosen: false,
   lastSourceId: '',
   lastTitle: '',
@@ -842,6 +845,8 @@ export function mount(stageEl, hostApi = null, mountOpts = {}) {
     speedPct: Math.max(10, Math.min(200, Number(vizUiState.speedPct) || 100)),
     showFingers: Boolean(vizUiState.showFingers),
     cameraTilt: Number.isFinite(vizUiState.cameraTilt) ? vizUiState.cameraTilt : 0.0,
+    orbitYaw: vizUiState.orbitYaw,
+    orbitPitch: vizUiState.orbitPitch,
     guitarZoom: Number.isFinite(vizUiState.guitarZoom) ? vizUiState.guitarZoom : 1.0,
     bassAdaptedCache: { src: null, adapted: null },
     playheadBeats: 0,
@@ -899,7 +904,7 @@ export function mount(stageEl, hostApi = null, mountOpts = {}) {
             <input id="labVizZoomSlider" type="range" min="55" max="165" step="5" value="${Math.round(state.guitarZoom * 100)}" style="width:54px;accent-color:var(--accent, #f39237);">
             <span id="labVizZoomLabel" style="font-variant-numeric:tabular-nums;min-width:34px;font-weight:700;color:var(--accent, #f39237);">100%</span>
           </label>
-          <label style="display:flex;align-items:center;gap:4px;font-size:11px;color:var(--text-muted, #9ca3af);" title="Kąt 3D: od domyślnego skosu do widoku jak trzymając gitarę w ręce (dwuklik = reset)">
+          <label style="display:flex;align-items:center;gap:4px;font-size:11px;color:var(--text-muted, #9ca3af);" title="Kąt 3D: od domyślnego skosu do widoku jak trzymając gitarę w ręce. Dowolny obrót: przytrzymaj środkowy przycisk myszy na gitarze i przeciągnij (dwuklik = reset)">
             Kąt 3D
             <input id="labVizTiltSlider" type="range" min="0" max="100" step="1" value="${Math.round(state.cameraTilt * 100)}" style="width:52px;accent-color:var(--accent, #f39237);">
           </label>
@@ -1412,16 +1417,57 @@ export function mount(stageEl, hostApi = null, mountOpts = {}) {
     updateToolbarLabels();
   }
 
+  // Rozmiar płótna w fizycznych pikselach ekranu (uwzględnia skalowanie Windows i body.style.zoom),
+  // dzięki czemu przeglądarka nie rozciąga obrazu i nakładka 2D pozostaje ostra.
+  let devicePx = null;
+  let pixelObserver = null;
+  if (typeof ResizeObserver === 'function') {
+    try {
+      pixelObserver = new ResizeObserver((entries) => {
+        const box = entries[entries.length - 1]?.devicePixelContentBoxSize?.[0];
+        devicePx = box ? { w: box.inlineSize, h: box.blockSize } : null;
+      });
+      pixelObserver.observe(canvas, { box: 'device-pixel-content-box' });
+    } catch (_) {
+      pixelObserver = null;
+    }
+  }
+
+  // Supersampling 3D (na dodatek do MSAA): 2x przy zwykłych ekranach, mniej na 4K,
+  // a przy zbyt wolnych klatkach schodzi o stopień w dół.
+  const MAX_3D_PIXELS = 9.5e6;
+  const perf = { cap: 2, slow: 0, frames: 0 };
+
+  function trackFrameTime(rawDtMs) {
+    if (rawDtMs <= 0 || rawDtMs > 250) return; // powrót z tła / przełączenie karty
+    perf.frames++;
+    if (rawDtMs > 26) perf.slow++;
+    if (perf.frames >= 90) {
+      if (perf.slow > 45 && perf.cap > 1) perf.cap = Math.max(1, perf.cap - 0.5);
+      perf.frames = 0;
+      perf.slow = 0;
+    }
+  }
+
   function resizeCanvases() {
-    const dpr = Math.min(2, window.devicePixelRatio || 1);
     const w = Math.max(420, Math.floor(canvasWrap.clientWidth || 960));
     const h = Math.max(320, Math.floor(canvasWrap.clientHeight || 540));
-    if (canvas.width !== Math.floor(w * dpr) || canvas.height !== Math.floor(h * dpr)) {
-      canvas.width = Math.floor(w * dpr);
-      canvas.height = Math.floor(h * dpr);
+    const dpr = Math.min(3, window.devicePixelRatio || 1);
+    // Prostokąt na ekranie zawiera już body.style.zoom; obserwator doprecyzowuje tylko zaokrąglenie do piksela
+    const rect = canvas.getBoundingClientRect();
+    const estW = (rect.width || w) * dpr;
+    const estH = (rect.height || h) * dpr;
+    const exact = devicePx && Math.abs(devicePx.w - estW) <= 2 && Math.abs(devicePx.h - estH) <= 2;
+    const pw = Math.max(1, Math.round(exact ? devicePx.w : estW));
+    const ph = Math.max(1, Math.round(exact ? devicePx.h : estH));
+    if (canvas.width !== pw || canvas.height !== ph) {
+      canvas.width = pw;
+      canvas.height = ph;
     }
-    webgl.resize(w, h, dpr);
-    return { w, h, dpr };
+    const fit = Math.sqrt(MAX_3D_PIXELS / (pw * ph));
+    const ss = Math.max(1, Math.min(perf.cap, fit >= 2 ? 2 : (fit >= 1.5 ? 1.5 : 1)));
+    webgl.resize(pw * ss, ph * ss);
+    return { w, h, scaleX: pw / w, scaleY: ph / h };
   }
 
   function draw2DFallbackGuitar(camState, model, meshData, nStr) {
@@ -1465,9 +1511,9 @@ export function mount(stageEl, hostApi = null, mountOpts = {}) {
   }
 
   function drawScene(nowMs, dtSec) {
-    const { w, h, dpr } = resizeCanvases();
+    const { w, h, scaleX, scaleY } = resizeCanvases();
     ctx.save();
-    ctx.scale(dpr, dpr);
+    ctx.scale(scaleX, scaleY);
     ctx.clearRect(0, 0, w, h);
 
     const seq = getActiveSequenceForModel();
@@ -1708,6 +1754,8 @@ export function mount(stageEl, hostApi = null, mountOpts = {}) {
     const camState = buildCameraMatrices({
       camCenterMm: state.camCenterMm,
       tilt: state.cameraTilt,
+      orbitYaw: state.orbitYaw,
+      orbitPitch: state.orbitPitch,
       zoom: state.guitarZoom,
       width: w,
       height: h,
@@ -1719,7 +1767,7 @@ export function mount(stageEl, hostApi = null, mountOpts = {}) {
     // 2. RENDERING GITARY 3D W WEBGL2 (LUB FALLBACK 2D)
     // ---------------------------------------------------------
     const meshData = buildGuitarMesh(model.id, nStr);
-    const glRendered = webgl.isAvailable() && webgl.render(meshData, camState, nowSec);
+    const glRendered = webgl.isAvailable() && webgl.render(meshData, camState);
     if (!glRendered) {
       draw2DFallbackGuitar(camState, model, meshData, nStr);
     }
@@ -1813,8 +1861,8 @@ export function mount(stageEl, hostApi = null, mountOpts = {}) {
       const yNut = getStringYMm(model, 0, s, nStr);
       const zNut = getFretboardSurfaceZ(model, 0, yNut, nStr) + 1.95;
 
-      // Struna na główce: od siodełka wprost do kołka klucza
-      if (tuner) {
+      // Struna na główce jest częścią siatki 3D; rysujemy ją tylko w trybie awaryjnym 2D
+      if (tuner && !glRendered) {
         const pNut = projectWorldPoint(camState, -1.8, yNut, zNut);
         const pPost = projectWorldPoint(camState, tuner.postX, tuner.postY, tuner.postZ + 5.2);
         if (!pNut.behind && !pPost.behind) {
@@ -2483,6 +2531,7 @@ export function mount(stageEl, hostApi = null, mountOpts = {}) {
     if (state.destroyed) return;
     if (state.lastFrameMs <= 0) state.lastFrameMs = nowMs;
     const dtSec = Math.min(0.06, Math.max(0.008, (nowMs - state.lastFrameMs) / 1000));
+    trackFrameTime(nowMs - state.lastFrameMs);
     state.lastFrameMs = nowMs;
 
     const seq = getActiveSequenceForModel();
@@ -2571,7 +2620,44 @@ export function mount(stageEl, hostApi = null, mountOpts = {}) {
     vizUiState.guitarZoom = state.guitarZoom;
     updateToolbarLabels();
   };
+  // Obracanie kamery: przytrzymany środkowy przycisk myszy + przeciągnięcie
+  let orbitDrag = null;
+  const setOrbit = (yaw, pitch) => {
+    state.orbitYaw = yaw;
+    state.orbitPitch = pitch;
+    vizUiState.orbitYaw = yaw;
+    vizUiState.orbitPitch = pitch;
+  };
+  const onOrbitDown = (e) => {
+    if (e.button !== 1 || orbitDrag) return;
+    e.preventDefault();
+    orbitDrag = { id: e.pointerId, x: e.clientX, y: e.clientY };
+    canvas.setPointerCapture(e.pointerId);
+    canvas.style.cursor = 'grabbing';
+  };
+  const onOrbitMove = (e) => {
+    if (!orbitDrag || e.pointerId !== orbitDrag.id) return;
+    if (!(e.buttons & 4)) return onOrbitEnd(e); // środkowy puszczony, gdy inny przycisk nadal wciśnięty
+    const next = orbitFromDrag(
+      state.cameraTilt,
+      { yaw: state.orbitYaw, pitch: state.orbitPitch },
+      e.clientX - orbitDrag.x,
+      e.clientY - orbitDrag.y
+    );
+    orbitDrag.x = e.clientX;
+    orbitDrag.y = e.clientY;
+    setOrbit(next.yaw, next.pitch);
+  };
+  const onOrbitEnd = (e) => {
+    if (!orbitDrag || e.pointerId !== orbitDrag.id) return;
+    orbitDrag = null;
+    canvas.style.cursor = '';
+  };
+  const onCanvasMouseDown = (e) => {
+    if (e.button === 1) e.preventDefault(); // bez systemowego autoprzewijania
+  };
   const onCanvasDblClick = () => {
+    setOrbit(0, 0);
     state.guitarZoom = 1.0;
     state.cameraTilt = 0.0;
     vizUiState.guitarZoom = 1.0;
@@ -2657,6 +2743,12 @@ export function mount(stageEl, hostApi = null, mountOpts = {}) {
   tiltSlider.addEventListener('input', onTiltInput);
   canvas.addEventListener('wheel', onCanvasWheel, { passive: false });
   canvas.addEventListener('dblclick', onCanvasDblClick);
+  canvas.addEventListener('mousedown', onCanvasMouseDown);
+  canvas.addEventListener('pointerdown', onOrbitDown);
+  canvas.addEventListener('pointermove', onOrbitMove);
+  canvas.addEventListener('pointerup', onOrbitEnd);
+  canvas.addEventListener('pointercancel', onOrbitEnd);
+  canvas.addEventListener('lostpointercapture', onOrbitEnd);
   fingersBtn.addEventListener('click', onFingersClick);
   if (typeof window !== 'undefined') window.addEventListener('keydown', onKeyDown);
 
@@ -2692,7 +2784,14 @@ export function mount(stageEl, hostApi = null, mountOpts = {}) {
       tiltSlider.removeEventListener('input', onTiltInput);
       canvas.removeEventListener('wheel', onCanvasWheel);
       canvas.removeEventListener('dblclick', onCanvasDblClick);
+      canvas.removeEventListener('mousedown', onCanvasMouseDown);
+      canvas.removeEventListener('pointerdown', onOrbitDown);
+      canvas.removeEventListener('pointermove', onOrbitMove);
+      canvas.removeEventListener('pointerup', onOrbitEnd);
+      canvas.removeEventListener('pointercancel', onOrbitEnd);
+      canvas.removeEventListener('lostpointercapture', onOrbitEnd);
       fingersBtn.removeEventListener('click', onFingersClick);
+      pixelObserver?.disconnect();
       webgl.dispose();
     }
   };
