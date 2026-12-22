@@ -73,12 +73,11 @@ Aplikacja jest spakowana w jednym pliku wykonywalnym i nie wymaga instalacji ża
 
 4. **Testy i pełna weryfikacja:**
    ```sh
-   # Testy C++, 6 podstawowych testów JS, przebudowa EMBED_ASSETS=1 oraz --headless-check
+   # Testy C++, wszystkie testy JS, przebudowa EMBED_ASSETS=1 oraz --headless-check
    make verify
 
-   # Dodatkowe testy modułów Wizualizera 3D oraz pentatoniki skali
-   node tests/neck_visualizer_test.mjs
-   node tests/scale_pentatonic_test.mjs
+   # Same testy JS
+   node --test tests/*.mjs
    ```
 
 ### Windows
@@ -96,7 +95,7 @@ Wymagane narzędzia: **Visual Studio Build Tools** z pakietem C++, **CMake 3.24+
   ctest --test-dir build --output-on-failure -C Release
   ```
 
-Każdy push na gałąź `main` automatycznie uruchamia workflow `.github/workflows/release-windows.yml` w [GitHub Actions](https://github.com/AlKrul/gitara-apka/actions), który buduje, testuje i publikuje nowe `ApkaGitarowa.exe` pod tagiem `latest`.
+Każdy push na gałąź `main` automatycznie uruchamia workflow `.github/workflows/release-windows.yml` w [GitHub Actions](https://github.com/AlKrul/gitara-apka/actions), który najpierw wykonuje pełne CI (`ci.yml`), a dopiero po jego powodzeniu buduje i publikuje nowe `ApkaGitarowa.exe` pod tagiem `latest`.
 
 ---
 

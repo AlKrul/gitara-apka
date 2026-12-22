@@ -1,9 +1,14 @@
 name: CI (Windows & Linux)
 
+# Push na main uruchamia te testy przez release-windows.yml (workflow_call),
+# dzięki czemu wydanie czeka na ich wynik.
 on:
-  push:
-    branches: [ main, master ]
   pull_request:
+  workflow_call:
+  workflow_dispatch:
+
+permissions:
+  contents: read
 
 jobs:
   test-core:
@@ -59,10 +64,6 @@ jobs:
           $pCheck = Start-Process -FilePath $smokeExe -ArgumentList "--headless-check","--no-update" -Wait -NoNewWindow -PassThru
           if ($pCheck.ExitCode -ne 0) { throw "--headless-check failed with exit code $($pCheck.ExitCode)" }
 
-      - name: Run JS DSP & Studio Tests
+      - name: Run All JS Tests
         if: runner.os == 'Linux'
-        run: |
-          node tests/dechorder_web_test.mjs
-          node tests/dsp_web_test.mjs
-          node tests/ear_web_test.mjs
-          node tests/studio_web_test.mjs
+        run: node --test tests/*.mjs

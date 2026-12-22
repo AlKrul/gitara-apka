@@ -134,7 +134,37 @@ BOOL CALLBACK enumAppWindowProc(HWND hwnd, LPARAM lParam) {
     return TRUE;
 }
 
-DWORD WINAPI maximizeAppWindowThreadProc(LPVOID param) {
+HICON loadExeIcon(int size) {
+    return static_cast<HICON>(::LoadImageW(
+        ::GetModuleHandleW(nullptr), MAKEINTRESOURCEW(102), IMAGE_ICON, size, size, LR_DEFAULTCOLOR));
+}
+
+void ensureWindowIcon(HWND hwnd, WPARAM kind, HICON icon) {
+    if (icon == nullptr) return;
+    DWORD_PTR current = 0;
+    if (::SendMessageTimeoutW(hwnd, WM_GETICON, kind, 0, SMTO_ABORTIFHUNG, 500, &current) == 0) return;
+    if (reinterpret_cast<HICON>(current) == icon) return;
+    ::SendMessageTimeoutW(hwnd, WM_SETICON, kind, reinterpret_cast<LPARAM>(icon), SMTO_ABORTIFHUNG, 500, &current);
+}
+
+// Edge skaluje faviconę 16x16 do dużej ikony (pasek zadań, Alt+Tab), przez co jest rozmyta.
+// Ustawiamy więc ikonę z zasobów .exe i ponawiamy, gdy przeglądarka ją nadpisze.
+// Uchwyty ikon należą do tego procesu i muszą istnieć tak długo jak okno.
+void keepExeIconOnWindow(HWND hwnd) {
+    const UINT dpi = ::GetDpiForWindow(hwnd);
+    const int scale = dpi > 0 ? static_cast<int>(dpi) : 96;
+    const HICON smallIcon = loadExeIcon(::MulDiv(16, scale, 96));
+    const HICON bigIcon = loadExeIcon(::MulDiv(32, scale, 96));
+    while (::IsWindow(hwnd)) {
+        ensureWindowIcon(hwnd, ICON_SMALL, smallIcon);
+        ensureWindowIcon(hwnd, ICON_BIG, bigIcon);
+        ::Sleep(1000);
+    }
+    if (smallIcon != nullptr) ::DestroyIcon(smallIcon);
+    if (bigIcon != nullptr) ::DestroyIcon(bigIcon);
+}
+
+DWORD WINAPI appWindowThreadProc(LPVOID param) {
     const DWORD targetPid = static_cast<DWORD>(reinterpret_cast<std::uintptr_t>(param));
     HWND targetHwnd = nullptr;
     for (int attempt = 0; attempt < 120; ++attempt) {
@@ -157,6 +187,7 @@ DWORD WINAPI maximizeAppWindowThreadProc(LPVOID param) {
         if (::IsWindow(targetHwnd) && !::IsZoomed(targetHwnd)) {
             ::ShowWindowAsync(targetHwnd, SW_SHOWMAXIMIZED);
         }
+        keepExeIconOnWindow(targetHwnd);
     }
     return 0;
 }
@@ -237,7 +268,7 @@ BrowserLaunchResult launchAppWindow(int port, const AppPaths& paths) {
             HANDLE hMaxThread = ::CreateThread(
                 nullptr,
                 0,
-                &maximizeAppWindowThreadProc,
+                &appWindowThreadProc,
                 reinterpret_cast<LPVOID>(static_cast<std::uintptr_t>(pi.dwProcessId)),
                 0,
                 nullptr);

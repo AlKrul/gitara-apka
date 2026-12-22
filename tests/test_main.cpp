@@ -1,5 +1,6 @@
 #include "app/platform/AppPaths.h"
 #include "app/platform/EmbeddedAssets.h"
+#include "app/platform/RequestGuard.h"
 #include "app/platform/UpdateLogic.h"
 #include "gitara/dsp/ChordDetector.h"
 #include "gitara/dsp/GuitarNoteEngine.h"
@@ -1667,6 +1668,59 @@ void testPlatformUpdaterAndEmbeddedAssets() {
     std::filesystem::remove_all(tmpBase, ec);
 }
 
+void testRequestGuard() {
+    using namespace gitara::platform;
+    constexpr int kPort = 8765;
+    const std::string token = generateSessionToken();
+    CHECK(token.size() == 32 && isValidHex(token, 32));
+    CHECK(token != generateSessionToken());
+
+    const std::string headers =
+        "POST /api/x HTTP/1.1\r\nhOsT:  127.0.0.1:8765 \r\nX-Origin: zly\r\nOrigin: http://localhost:8765";
+    CHECK(findHeaderValue(headers, "Host") == "127.0.0.1:8765");
+    CHECK(findHeaderValue(headers, "origin") == "http://localhost:8765");
+    CHECK(findHeaderValue(headers, "X-Gitara-Token").empty());
+
+    auto verdict = [&](std::string_view method, std::string_view path, std::string_view host,
+                       std::string_view origin, std::string_view site, std::string_view tok) {
+        return evaluateRequest(RequestInfo{method, path, host, origin, site, tok}, kPort, token);
+    };
+    const std::string_view own = "http://127.0.0.1:8765";
+    const std::string_view host = "127.0.0.1:8765";
+
+    // Normalna praca aplikacji oraz sonda /api/ping bez portu w Host
+    CHECK(verdict("GET", "/", host, "", "none", "") == RequestVerdict::Allow);
+    CHECK(verdict("GET", "/", host, "", "cross-site", "") == RequestVerdict::Allow);
+    CHECK(verdict("GET", "/api/ping", "127.0.0.1", "", "", "") == RequestVerdict::Allow);
+    CHECK(verdict("GET", "/api/session", "LocalHost:8765", "", "same-origin", "") == RequestVerdict::Allow);
+    CHECK(verdict("POST", "/api/tab_preview", host, own, "same-origin", "") == RequestVerdict::Allow);
+
+    // DNS rebinding i obcy port
+    CHECK(verdict("GET", "/api/library", "evil.example:8765", "", "same-origin", "") == RequestVerdict::Forbidden);
+    CHECK(verdict("GET", "/api/library", "127.0.0.1.evil.example", "", "", "") == RequestVerdict::Forbidden);
+    CHECK(verdict("GET", "/api/library", "127.0.0.1:9999", "", "", "") == RequestVerdict::Forbidden);
+    CHECK(verdict("GET", "/", "", "", "", "") == RequestVerdict::Forbidden);
+
+    // Obce strony i inne porty na localhost
+    CHECK(verdict("GET", "/api/session", host, "", "cross-site", "") == RequestVerdict::Forbidden);
+    CHECK(verdict("GET", "/api/session", host, "", "same-site", "") == RequestVerdict::Forbidden);
+    for (std::string_view origin : {"https://evil.example", "null", "http://127.0.0.1", "http://127.0.0.1:3000",
+                                    "https://127.0.0.1:8765", "http://127.0.0.1:8765.evil.example"}) {
+        CHECK(verdict("POST", "/api/save_settings", host, origin, "", token) == RequestVerdict::Forbidden);
+    }
+
+    // Operacje zmieniające dane: tylko POST z poprawnym tokenem
+    for (std::string_view path : {"/api/save_settings", "/api/library/save", "/api/library/delete",
+                                  "/api/heartbeat", "/api/closing"}) {
+        CHECK(verdict("POST", path, host, own, "same-origin", token) == RequestVerdict::Allow);
+        CHECK(verdict("GET", path, host, "", "", token) == RequestVerdict::MethodNotAllowed);
+        CHECK(verdict("POST", path, host, own, "same-origin", "") == RequestVerdict::Forbidden);
+        CHECK(verdict("POST", path, host, own, "same-origin", "zly") == RequestVerdict::Forbidden);
+    }
+    CHECK(verdict("OPTIONS", "/api/library/save", host, "", "", token) == RequestVerdict::MethodNotAllowed);
+    CHECK(evaluateRequest(RequestInfo{"POST", "/api/closing", host, own, "", ""}, kPort, "") == RequestVerdict::Forbidden);
+}
+
 } // namespace
 
 int main() {
@@ -1681,6 +1735,7 @@ int main() {
     testAuditRegressions();
     testUserLibraryPersistenceAndSecurity();
     testPlatformUpdaterAndEmbeddedAssets();
+    testRequestGuard();
 
     std::cout << "========================================\n"
               << "Wynik testow: " << g_passed << " zaliczonych, "

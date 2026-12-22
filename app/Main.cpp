@@ -86,6 +86,7 @@ START_JUCE_APPLICATION(gitara::app::GitaraApplication)
 #include "app/platform/AutoUpdater.h"
 #include "app/platform/EmbeddedAssets.h"
 #include "app/platform/NetSocket.h"
+#include "app/platform/RequestGuard.h"
 #include "app/platform/UpdateLogic.h"
 #include "app/platform/WindowsHost.h"
 
@@ -1734,6 +1735,24 @@ bool tryReadWebAsset(
     return false;
 }
 
+bool tryReadFavicon(bool allowDiskDev, std::string& outBody) {
+    if (allowDiskDev) {
+        const std::filesystem::path rel = std::filesystem::path("app") / "resources" / "apka_gitara.ico";
+        for (const auto& cand : {rel, std::filesystem::path("..") / rel}) {
+            std::ifstream ifs(cand, std::ios::binary);
+            if (ifs) {
+                outBody.assign((std::istreambuf_iterator<char>(ifs)), std::istreambuf_iterator<char>());
+                return true;
+            }
+        }
+    }
+    if (auto embedded = gitara::platform::globalEmbeddedAssets().find("/favicon.ico")) {
+        outBody.assign(embedded->body.data(), embedded->body.size());
+        return true;
+    }
+    return false;
+}
+
 bool tryReadIndexHtml(bool allowDiskDev, std::string& outBody) {
     if (allowDiskDev) {
         static std::mutex sHtmlCacheMutex;
@@ -1796,6 +1815,8 @@ struct RuntimeConfig {
     bool skipUpdateOnce = false;
     bool forceUpdateCheck = false;
     bool portable = false;
+    int port = 0;
+    std::string sessionToken;
 };
 
 std::mutex gStorageMutex;
@@ -1991,6 +2012,28 @@ void handleClientConnection(gitara::platform::SocketHandle clientFd, const Runti
         }
     };
 
+    const std::string_view headerBlock = req.substr(0, headerEnd);
+    std::string token(gitara::platform::findHeaderValue(headerBlock, "X-Gitara-Token"));
+    if (token.empty() && path == "/api/closing") {
+        token = getQueryParam(query, "token"); // navigator.sendBeacon nie obsługuje własnych nagłówków
+    }
+    gitara::platform::RequestInfo reqInfo{};
+    reqInfo.method = req.substr(0, firstSpace);
+    reqInfo.path = path;
+    reqInfo.host = gitara::platform::findHeaderValue(headerBlock, "Host");
+    reqInfo.origin = gitara::platform::findHeaderValue(headerBlock, "Origin");
+    reqInfo.secFetchSite = gitara::platform::findHeaderValue(headerBlock, "Sec-Fetch-Site");
+    reqInfo.token = token;
+    const auto verdict = gitara::platform::evaluateRequest(reqInfo, cfg.port, cfg.sessionToken);
+    if (verdict != gitara::platform::RequestVerdict::Allow) {
+        const bool badMethod = verdict == gitara::platform::RequestVerdict::MethodNotAllowed;
+        const char* denied = "{\"ok\":false}";
+        sendResponse(badMethod ? "405 Method Not Allowed" : "403 Forbidden",
+                     "application/json; charset=utf-8", denied, std::strlen(denied),
+                     badMethod ? "Allow: GET, POST\r\n" : "");
+        return;
+    }
+
     if (path == "/" || path == "/index.html") {
         markClientActivity();
         std::string htmlBody;
@@ -1999,6 +2042,13 @@ void handleClientConnection(gitara::platform::SocketHandle clientFd, const Runti
         } else {
             const char* notFound = "Index HTML unavailable";
             sendResponse("500 Internal Server Error", "text/plain; charset=utf-8", notFound, std::strlen(notFound));
+        }
+    } else if (path == "/favicon.ico") {
+        std::string iconBody;
+        if (tryReadFavicon(cfg.allowDiskDevAssets, iconBody)) {
+            sendResponse("200 OK", "image/x-icon", iconBody.data(), iconBody.size());
+        } else {
+            sendResponse("404 Not Found", "text/plain; charset=utf-8", nullptr, 0);
         }
     } else if (path.size() > 5 && path.substr(0, 5) == "/web/") {
         std::string assetBody;
@@ -2016,6 +2066,9 @@ void handleClientConnection(gitara::platform::SocketHandle clientFd, const Runti
     } else if (path == "/api/ping") {
         const char* ok = "{\"ok\":true}";
         sendResponse("200 OK", "application/json; charset=utf-8", ok, std::strlen(ok));
+    } else if (path == "/api/session") {
+        const std::string body = "{\"token\":\"" + cfg.sessionToken + "\"}";
+        sendResponse("200 OK", "application/json; charset=utf-8", body.data(), body.size());
     } else if (path == "/api/version") {
         const std::string body = buildVersionJson();
         sendResponse("200 OK", "application/json; charset=utf-8", body.data(), body.size());
@@ -2035,12 +2088,11 @@ void handleClientConnection(gitara::platform::SocketHandle clientFd, const Runti
         const std::string body = readSettingsJson(cfg.paths.settingsFile);
         sendResponse("200 OK", "application/json; charset=utf-8", body.data(), body.size());
     } else if (path == "/api/save_settings") {
-        std::string jsonPayload = (!reqBody.empty() && reqBody.front() == '{')
-            ? std::string(reqBody)
-            : getQueryParam(query, "data", "{}");
-        writeSettingsJson(cfg.paths, jsonPayload);
-        const char* ok = "{\"ok\":true}";
-        sendResponse("200 OK", "application/json; charset=utf-8", ok, std::strlen(ok));
+        const bool isObject = !reqBody.empty() && reqBody.front() == '{';
+        if (isObject) writeSettingsJson(cfg.paths, reqBody);
+        const std::string_view body = isObject ? "{\"ok\":true}" : "{\"ok\":false}";
+        sendResponse(isObject ? "200 OK" : "400 Bad Request",
+                     "application/json; charset=utf-8", body.data(), body.size());
     } else if (path == "/api/fretboard") {
         const std::string body = handleFretboardApi(query);
         sendResponse("200 OK", "application/json; charset=utf-8", body.data(), body.size());
@@ -2220,6 +2272,9 @@ int runHeadlessCheck(bool embeddedOnly) {
         return !body.empty() && mime.find(expectedMimeSubstr) != std::string_view::npos;
     };
 
+    std::string iconBody;
+    const bool iconOk = tryReadFavicon(!useEmbeddedDirect, iconBody) && !iconBody.empty();
+
     const bool webDspOk = verifyWebAsset("/web/js/dsp/guitarDspEngine.js", "javascript");
     const bool pitchPleaseOk =
         verifyWebAsset("/web/vendor/pitchplease/pitchplease.js", "javascript") &&
@@ -2243,7 +2298,7 @@ int runHeadlessCheck(bool embeddedOnly) {
         verifyWebAsset("/web/js/guitar3d/guitarWebGL.js", "javascript") &&
         verifyWebAsset("/web/js/guitar3d/visualizerLibrary.js", "javascript");
 
-    return (!initJson.empty() && !fbJson.empty() && htmlOk &&
+    return (!initJson.empty() && !fbJson.empty() && htmlOk && iconOk &&
             webDspOk && pitchPleaseOk && studioAssetsOk && visualizerAssetsOk) ? 0 : 1;
 }
 
@@ -2383,6 +2438,8 @@ int appMain(int argc, char** argv) {
         return 1;
     }
 
+    cfg.port = port;
+    cfg.sessionToken = gitara::platform::generateSessionToken();
     writeActivePortFile(cfg.paths, port);
 
     const auto dataDirU8 = cfg.paths.dataDir.u8string();

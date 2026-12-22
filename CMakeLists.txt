@@ -132,6 +132,7 @@ target_include_directories(gitara_shared_code INTERFACE
 # Warstwa platformowa (sciezki danych, zasoby wbudowane, logika auto-update)
 add_library(gitara_platform_core STATIC
     app/platform/UpdateLogic.cpp
+    app/platform/RequestGuard.cpp
     app/platform/EmbeddedAssets.cpp
     app/platform/AppPaths.cpp
 )
@@ -198,15 +199,13 @@ elseif(GITARA_BUILD_DESKTOP_APP)
     )
     set(GITARA_GENERATED_DIR "${CMAKE_CURRENT_BINARY_DIR}/generated")
     set(GITARA_PAK_FILE "${GITARA_GENERATED_DIR}/gitara_assets.pak")
-    set(GITARA_PACK_EXTRA_ARGS)
-    set(GITARA_PACK_EXTRA_DEPS)
+    set(GITARA_ICON_FILE "${CMAKE_CURRENT_SOURCE_DIR}/app/resources/apka_gitara.ico")
+    set(GITARA_PACK_EXTRA_ARGS --icon "${GITARA_ICON_FILE}")
+    set(GITARA_PACK_EXTRA_DEPS "${GITARA_ICON_FILE}")
 
     if(WIN32)
         set(GITARA_PACK_MODE "rc")
         set(GITARA_EMBED_FILE "${GITARA_GENERATED_DIR}/gitara_resources.rc")
-        set(GITARA_ICON_FILE "${CMAKE_CURRENT_SOURCE_DIR}/app/resources/apka_gitara.ico")
-        list(APPEND GITARA_PACK_EXTRA_ARGS --icon "${GITARA_ICON_FILE}")
-        list(APPEND GITARA_PACK_EXTRA_DEPS "${GITARA_ICON_FILE}")
     elseif(UNIX AND NOT APPLE)
         enable_language(ASM)
         set(GITARA_PACK_MODE "asm")

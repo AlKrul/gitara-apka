@@ -38,6 +38,7 @@ LIB_SRCS := \
 
 PLATFORM_CORE_SRCS := \
     app/platform/UpdateLogic.cpp \
+    app/platform/RequestGuard.cpp \
     app/platform/EmbeddedAssets.cpp \
     app/platform/AppPaths.cpp
 
@@ -71,10 +72,11 @@ ifeq ($(EMBED_ASSETS),1)
 $(GEN_DIR):
 	mkdir -p $(GEN_DIR)
 
-$(PAK_FILE) $(EMBED_ASM): tools/pack_assets.py app/ui/DesktopGuiHtml.h $(WEB_DEPS) | $(GEN_DIR)
+$(PAK_FILE) $(EMBED_ASM): tools/pack_assets.py app/ui/DesktopGuiHtml.h app/resources/apka_gitara.ico $(WEB_DEPS) | $(GEN_DIR)
 	python3 tools/pack_assets.py \
 		--html app/ui/DesktopGuiHtml.h \
 		--web-dir web \
+		--icon app/resources/apka_gitara.ico \
 		--out-pak $(PAK_FILE) \
 		--mode asm \
 		--out-embed $(EMBED_ASM)
@@ -90,12 +92,7 @@ test: $(BUILD_DIR)/GitaraTests
 	./$(BUILD_DIR)/GitaraTests
 
 verify: test
-	@node tests/chord_composer_test.mjs
-	@node tests/tuner_dsp_test.mjs
-	@node tests/studio_web_test.mjs
-	@node tests/dechorder_web_test.mjs
-	@node tests/dsp_web_test.mjs
-	@node tests/ear_web_test.mjs
+	node --test tests/*.mjs
 	@for f in .agent/skills/*/SKILL.md; do \
 		lines=$$(wc -l < "$$f"); \
 		if [ "$$lines" -gt 150 ]; then \

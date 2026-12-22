@@ -213,6 +213,9 @@ def main() -> int:
 
     index_html = extract_index_html(args.html)
     entries: list[tuple[str, str, bytes]] = [("/index.html", "text/html; charset=utf-8", index_html)]
+    if args.icon is not None:
+        # Edge/Chrome w trybie --app bierze ikonę okna z favicony strony.
+        entries.append(("/favicon.ico", "image/x-icon", args.icon.read_bytes()))
     entries.extend(collect_web_entries(args.web_dir))
 
     pak_bytes = build_gitapak(entries)
