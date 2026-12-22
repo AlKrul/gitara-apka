@@ -12,19 +12,41 @@ import {
   adaptSequenceForBass4,
   computeTunerLayout,
   fretToPhysicalMm,
+  getFretboardSurfaceZ,
   getModelContours,
+  getNeckHalfW,
+  getNeckThicknessMm,
+  getStringRestZ,
   getStringYMm
 } from '../web/js/guitar3d/guitarBlueprints.js';
 import {
+  FRET_BEVEL_DEG,
+  SIDE_MARKER_MM,
   VERTEX_STRIDE,
+  VIEW_ANGLE_DEFAULT_DEG,
+  VIEW_ANGLE_MAX_DEG,
+  VIEW_ANGLE_MIN_DEG,
   buildCameraMatrices,
   buildGuitarMesh,
+  cleanInsetPoly,
+  clampPanMm,
+  clampViewAngle,
+  panFromDrag,
   ensureCCW,
   projectWorldPoint,
   samplePathCmds,
   triangulatePolyWithCircularHole,
   triangulateSimplePoly
 } from '../web/js/guitar3d/guitarMeshBuilder.js';
+import { MeshWriter, roundedRect, triangulatePolyWithHoles } from '../web/js/guitar3d/meshWriter.js';
+import { buildLockingNut } from '../web/js/guitar3d/guitarHardware.js';
+import {
+  DEFAULT_BACKDROP_ID,
+  SCENE_BACKDROPS,
+  buildBackdropCamera,
+  buildBackdropScene,
+  resolveBackdropId
+} from '../web/js/guitar3d/sceneBackdrops.js';
 
 const MODEL_IDS = Object.keys(GUITAR_MODELS);
 assert.deepEqual(MODEL_IDS, ['superstrat', 'superstrat_fr', 'lespaul', 'acoustic', 'bass']);
@@ -71,7 +93,7 @@ console.log(`[OK] Visualizer 3D Test 1: Triangulacja i generowanie siatek 3D dla
   console.log('[OK] Visualizer 3D Test 2: Triangulacja płyty akustyka z otworem rezonansowym');
 }
 
-// 3. Główka Ibanez RG / Prestige (ostry szpic, haczyk i smukła talia bez brzucha) + parametryczne klucze
+// 3. Główka i korpus RG wg zdjęć referencyjnych, ciągłość gryf-główka + parametryczne klucze
 //    oraz wyróżniki Superstrat (heban, biały binding, sharktooth_notched) vs Superstrat FR (palisander, Floyd, outline, blokada)
 {
   assert.equal(GUITAR_MODELS.superstrat.woodType, 'ebony');
@@ -91,15 +113,57 @@ console.log(`[OK] Visualizer 3D Test 1: Triangulacja i generowanie siatek 3D dla
   const meshFloyd = buildGuitarMesh('superstrat_fr', 6);
   assert.ok(meshFloyd.vertexCount > meshHardtail.vertexCount, 'Superstrat FR powinien zawierać dodatkową geometrię HSH + Floyd Rose + blokadę siodełka');
 
-  const ibanezHead = samplePathCmds(getModelContours(GUITAR_MODELS.superstrat, 6).headCmds, 10);
-  const tipPt = ibanezHead.reduce((best, p) => (p[0] < best[0] ? p : best), [0, 0]);
-  assert.ok(tipPt[0] <= -195 && tipPt[1] >= 0 && tipPt[1] < 12, `Główka Ibanez RG powinna mieć ostry dziób w lewo, got [${tipPt[0]}, ${tipPt[1]}]`);
-  const chinMaxY = Math.max(...ibanezHead.filter(p => p[0] <= -20 && p[0] >= -55).map(p => p[1]));
-  const waistMaxY = Math.max(...ibanezHead.filter(p => p[0] <= -120).map(p => p[1]));
-  const hasTopHook = ibanezHead.some(p => p[0] <= -165 && p[1] <= -12);
-  assert.ok(chinMaxY > 28 && chinMaxY < 35, `Główka Ibanez RG powinna mieć zgrabny dolny róg przy siodełku (chinMaxY=${chinMaxY.toFixed(1)})`);
-  assert.ok(waistMaxY < 20, `Główka Ibanez RG nie powinna mieć brzucha w przedniej części (waistMaxY=${waistMaxY.toFixed(1)})`);
-  assert.ok(hasTopHook, 'Główka Ibanez RG powinna mieć charakterystyczny górny haczyk przy końcu główki');
+  // Obrys wg reference/3.jpg i 6.jpg: dziób ucieka na stronę wiolinową (-Y), klucze po stronie basowej (+Y)
+  for (const id of ['superstrat', 'superstrat_fr']) {
+    const model = GUITAR_MODELS[id];
+    const off = model.headOffsetMm;
+    const head = samplePathCmds(getModelContours(model, 6).headCmds, 10);
+    const tip = head.reduce((best, p) => (p[0] < best[0] ? p : best), [0, 0]);
+    assert.ok(Math.abs(tip[0] + 177.6 + off) < 3 && tip[1] < -30 && tip[1] > -42, `${id}: dziób główki w złym miejscu: ${tip}`);
+    const ear = Math.max(...head.map(p => p[1]));
+    const chin = Math.min(...head.map(p => p[1]));
+    assert.ok(Math.abs(ear - 36.5) < 1 && Math.abs(chin + 40.5) < 1, `${id}: rogi przy siodełku ${ear}, ${chin}`);
+    const tuners = computeTunerLayout(model, 6);
+    assert.ok(tuners.every(t => t.dirY > 0.9 && t.edgeY > t.postY), `${id}: klucze powinny wychodzić na stronę basową`);
+    for (let s = 1; s < 6; s++) assert.ok(tuners[s].postX < tuners[s - 1].postX, `${id}: E6 najbliżej siodełka`);
+    const body = samplePathCmds(getModelContours(model, 6).bodyCmds, 5);
+    const hornBass = Math.min(...body.filter(p => p[1] > 60).map(p => p[0]));
+    const hornTreble = Math.min(...body.filter(p => p[1] < -60).map(p => p[0]));
+    assert.ok(hornBass < hornTreble - 50, `${id}: dłuższy róg powinien być po stronie basowej`);
+  }
+
+  // Ciągłość gryf -> główka: tył (klon) nie może mieć szczeliny ani uskoku w rejonie siodełka
+  for (const modelId of MODEL_IDS) {
+    const { vertices } = buildGuitarMesh(modelId, 6);
+    const backAt = new Map();
+    for (let i = 0; i < vertices.length; i += VERTEX_STRIDE) {
+      if (vertices[i + 11] !== 3 || vertices[i] < -44 || vertices[i] > 20) continue;
+      const x = Math.round(vertices[i] * 100) / 100;
+      backAt.set(x, Math.min(backAt.get(x) ?? Infinity, vertices[i + 2]));
+    }
+    const xs = [...backAt.keys()].sort((a, b) => b - a);
+    assert.ok(xs[0] > 0 && xs[xs.length - 1] < -40, `${modelId}: brak powierzchni łączącej gryf z główką`);
+    for (let i = 1; i < xs.length; i++) {
+      const dx = xs[i - 1] - xs[i];
+      assert.ok(dx <= 15, `${modelId}: przerwa ${dx.toFixed(1)} mm między gryfem a główką`);
+      const dz = Math.abs(backAt.get(xs[i]) - backAt.get(xs[i - 1]));
+      assert.ok(dz <= 0.4 + dx * 0.6, `${modelId}: uskok ${dz.toFixed(2)} mm przy x=${xs[i]}`);
+    }
+  }
+
+  // Zaokrąglona krawędź korpusu: odsunięty kontur musi się w pełni triangulować (bez cięciw w wycięciach)
+  {
+    const body = ensureCCW(samplePathCmds(getModelContours(GUITAR_MODELS.superstrat, 6).bodyCmds, 5));
+    const n = body.length;
+    const insetPts = body.map((p, i) => {
+      const a = body[(i - 1 + n) % n];
+      const b = body[(i + 1) % n];
+      const l = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      return [p[0] - ((b[1] - a[1]) / l) * 3, p[1] + ((b[0] - a[0]) / l) * 3];
+    });
+    const poly = cleanInsetPoly(body, insetPts, body.map(() => 3));
+    assert.equal(triangulateSimplePoly(poly).length, poly.length - 2, 'Odsunięty kontur korpusu nie trianguluje się w całości');
+  }
 
   for (const modelId of MODEL_IDS) {
     const model = GUITAR_MODELS[modelId];
@@ -123,62 +187,184 @@ console.log(`[OK] Visualizer 3D Test 1: Triangulacja i generowanie siatek 3D dla
   console.log('[OK] Visualizer 3D Test 3: Kształt główki Ibanez RG i wszystkie klucze wewnątrz główki');
 }
 
-// 4. Domyślna kamera po skosie (tilt=0 -> yaw=26°, pitch=30°, roll=38°) i widok z ręki (tilt=1 -> yaw=58°, pitch=56°, roll=72°) + projekcja 0..24
+// 4. Suwak kąta 0-75°: dokładny kąt kamery, gitara nigdy nie jest odwrócona + projekcja 0..24
 {
-  const w = 1280;
-  const h = 720;
-  const tabBottom = 130;
-  const cam = buildCameraMatrices({
-    camCenterMm: 185,
-    tilt: 0.0,
-    zoom: 1.0,
-    width: w,
-    height: h,
-    tabBottom,
-    scaleLenMm: 648
-  });
-  assert.ok(Math.abs((cam.yawRad * 180) / Math.PI - 26) < 1e-6);
-  assert.ok(Math.abs((cam.pitchRad * 180) / Math.PI - 30) < 1e-6);
-  assert.ok(Math.abs((cam.rollRad * 180) / Math.PI - 38) < 1e-6);
-  const expectedStageH = Math.max(200, h - tabBottom);
-  const expectedFocal = Math.min(w * 0.58, expectedStageH) * 2.45;
-  assert.ok(Math.abs(cam.focalPx - expectedFocal) < 1e-6);
+  assert.deepEqual([VIEW_ANGLE_MIN_DEG, VIEW_ANGLE_DEFAULT_DEG, VIEW_ANGLE_MAX_DEG], [0, 45, 75]);
+  assert.deepEqual([-30, 0, 45, 75, 90, 400, NaN, 'x'].map(clampViewAngle), [0, 0, 45, 75, 75, 75, 45, 45]);
+  const args = { camCenterMm: 185, zoom: 1, width: 1280, height: 720, tabBottom: 130 };
+  assert.equal(buildCameraMatrices(args).angleDeg, 45, 'Domyślny kąt widoku to 45°');
 
-  let prevX = -Infinity;
-  for (let f = 0; f <= 24; f++) {
-    const xMm = fretToPhysicalMm(f, 648);
-    const yMm = getStringYMm(GUITAR_MODELS.superstrat, xMm, 2, 6);
-    const pt = projectWorldPoint(cam, xMm, yMm, 3.0);
-    assert.equal(pt.behind, false, `Fret ${f} should be in front of camera`);
-    assert.ok(Number.isFinite(pt.x) && Number.isFinite(pt.y) && pt.pxPerMm > 0);
-    assert.ok(pt.x > prevX, `Fret ${f} screen X should increase left-to-right`);
-    prevX = pt.x;
+  for (const angleDeg of [-50, 0, 15, 30, 45, 60, 75, 200]) {
+    const cam = buildCameraMatrices({ ...args, angleDeg });
+    const angle = clampViewAngle(angleDeg);
+    assert.ok(Math.abs(cam.fwd[2] + Math.cos((angle * Math.PI) / 180)) < 1e-6, `Kąt kamery ${angleDeg}° niezgodny z suwakiem`);
+    assert.ok(cam.eye[2] > 0, 'Kamera nie może przejść za gryf');
+    let prevX = -Infinity;
+    for (let f = 0; f <= 24; f++) {
+      const xMm = fretToPhysicalMm(f, 648);
+      const pt = projectWorldPoint(cam, xMm, getStringYMm(GUITAR_MODELS.superstrat, xMm, 2, 6), 3.0);
+      assert.equal(pt.behind, false, `Próg ${f} (${angleDeg}°) musi być przed kamerą`);
+      assert.ok(Number.isFinite(pt.x) && Number.isFinite(pt.y) && pt.pxPerMm > 0);
+      assert.ok(pt.x > prevX, `Próg ${f} (${angleDeg}°): progi muszą rosnąć od lewej do prawej`);
+      prevX = pt.x;
+      const bass = projectWorldPoint(cam, xMm, 20, 3.0);
+      const treble = projectWorldPoint(cam, xMm, -20, 3.0);
+      assert.ok(bass.y > treble.y, `Próg ${f} (${angleDeg}°): struny basowe muszą być na dole ekranu`);
+    }
   }
+  console.log('[OK] Visualizer 3D Test 4: Kąt widoku 0-75° (domyślnie 45°), stała orientacja gitary i projekcja progów 0..24');
+}
 
-  const camMax = buildCameraMatrices({
-    camCenterMm: 185,
-    tilt: 1.0,
-    zoom: 1.0,
-    width: w,
-    height: h,
-    tabBottom,
-    scaleLenMm: 648
-  });
-  assert.ok(Math.abs((camMax.yawRad * 180) / Math.PI - 58) < 1e-6);
-  assert.ok(Math.abs((camMax.pitchRad * 180) / Math.PI - 56) < 1e-6);
-  assert.ok(Math.abs((camMax.rollRad * 180) / Math.PI - 72) < 1e-6);
-
-  let prevMaxX = -Infinity;
-  for (let f = 0; f <= 24; f++) {
-    const xMm = fretToPhysicalMm(f, 648);
-    const yMm = getStringYMm(GUITAR_MODELS.superstrat, xMm, 2, 6);
-    const pt = projectWorldPoint(camMax, xMm, yMm, 3.0);
-    assert.equal(pt.behind, false, `Fret ${f} (tilt=1) should be in front of camera`);
-    assert.ok(Number.isFinite(pt.x) && Number.isFinite(pt.y) && pt.pxPerMm > 0);
-    assert.ok(pt.x > prevMaxX, `Fret ${f} (tilt=1) screen X should increase left-to-right`);
-    prevMaxX = pt.x;
+// 4b. Przesuwanie środkowym przyciskiem: gitara podąża za kursorem w skali 1:1, z limitem na końcach
+{
+  const args = { zoom: 1, width: 1280, height: 720, tabBottom: 130 };
+  for (const angleDeg of [0, 45, 75]) {
+    for (const zoom of [0.6, 1, 1.6]) {
+      for (const dx of [-24, 24]) {
+        const a = buildCameraMatrices({ ...args, angleDeg, zoom, camCenterMm: 185 });
+        const b = buildCameraMatrices({ ...args, angleDeg, zoom, camCenterMm: 185 + panFromDrag(a, dx) });
+        const moved = projectWorldPoint(b, 185, 0, 0).x - projectWorldPoint(a, 185, 0, 0).x;
+        assert.ok(Math.abs(moved - dx) < 2.5, `Przesunięcie ${dx}px (${angleDeg}°, zoom ${zoom}) dało ${moved.toFixed(1)}px`);
+      }
+    }
   }
-  console.log('[OK] Visualizer 3D Test 4: Domyślna kamera po skosie (26/30/38), widok z ręki (58/56/72) i spójność projekcji progów 0..24');
+  assert.ok(clampPanMm(-9999, 648) < -100 && clampPanMm(9999, 648) > 648 && clampPanMm(9999, 648) < 800);
+  assert.equal(clampPanMm(300, 648), 300);
+  console.log('[OK] Visualizer 3D Test 4b: Przesuwanie wzdłuż gryfu za kursorem i limity');
+}
+
+// 4c. Wymiary gryfów wg specyfikacji (mm): szerokość przy siodełku i na końcu, radius, grubość na 1. i 12. progu
+{
+  const SPEC = {
+    superstrat: [43, 58, 430, 17, 19],
+    superstrat_fr: [43, 58, 430, 17, 19],
+    lespaul: [42.8, 57.2, 304.8, 20.3, 23],
+    acoustic: [44.4, 58.8, 406.4, 21.1, 23.5],
+    bass: [38.1, 64.4, 241.3, 20.3, 22.9]
+  };
+  for (const [id, [nut, heel, radius, t1, t12]] of Object.entries(SPEC)) {
+    const model = GUITAR_MODELS[id];
+    const nStr = id === 'bass' ? 4 : 6;
+    assert.ok(Math.abs(getNeckHalfW(model, 0, nStr) * 2 - nut) < 0.3, `${id}: szerokość przy siodełku`);
+    assert.ok(Math.abs(model.heelHalfW * 2 - heel) < 0.3, `${id}: szerokość na końcu gryfu`);
+    const y = 15;
+    const drop = getFretboardSurfaceZ(model, 200, 0, nStr) - getFretboardSurfaceZ(model, 200, y, nStr);
+    assert.ok(Math.abs((y * y + drop * drop) / (2 * drop) - radius) < radius * 0.02, `${id}: radius podstrunnicy`);
+
+    // Grubość mierzona na gotowej siatce, nie tylko w parametrach
+    const { vertices } = buildGuitarMesh(id, nStr);
+    [[1, t1], [12, t12]].forEach(([fret, spec]) => {
+      const x = fretToPhysicalMm(fret, model.scaleLenMm);
+      assert.ok(Math.abs(getNeckThicknessMm(model, x) - spec) < 0.05, `${id}: grubość na progu ${fret}`);
+      let best = Infinity;
+      let back = 0;
+      for (let i = 0; i < vertices.length; i += VERTEX_STRIDE) {
+        if (vertices[i + 11] !== 3 || Math.abs(vertices[i + 1]) > 30) continue;
+        const d = Math.abs(vertices[i] - x);
+        if (d < best - 1e-6) { best = d; back = vertices[i + 2]; } else if (d < best + 1e-6) back = Math.min(back, vertices[i + 2]);
+      }
+      const thick = getFretboardSurfaceZ(model, x, 0, nStr) - back;
+      assert.ok(best < 25 && Math.abs(thick - spec) < 0.6, `${id}: siatka ma ${thick.toFixed(2)} mm na progu ${fret}, spec ${spec}`);
+    });
+  }
+  console.log('[OK] Visualizer 3D Test 4c: Szerokości, radiusy i grubości gryfów zgodne ze specyfikacją');
+}
+
+// 4d. Końcówki progów ścięte pod stałym kątem i nie wystają poza gryf; boczne znaczniki to kwadraty
+{
+  const cos = Math.cos((FRET_BEVEL_DEG * Math.PI) / 180);
+  const sin = Math.sin((FRET_BEVEL_DEG * Math.PI) / 180);
+  assert.ok(FRET_BEVEL_DEG >= 30 && FRET_BEVEL_DEG <= 40);
+  for (const id of MODEL_IDS) {
+    const model = GUITAR_MODELS[id];
+    const nStr = id === 'bass' ? 4 : 6;
+    const v = buildGuitarMesh(id, nStr).vertices;
+    const fretsWithBevel = new Set();
+    const markers = new Map();
+    for (let i = 0; i < v.length; i += VERTEX_STRIDE) {
+      const [x, y, z, nx, ny, nz] = v.subarray(i, i + 6);
+      const half = getNeckHalfW(model, x, nStr);
+      if (v[i + 11] === 4 && Math.abs(nx) < 1e-4 && Math.abs(Math.abs(ny) - cos) < 1e-3 && Math.abs(nz - sin) < 1e-3) {
+        for (let f = 1; f <= 24; f++) {
+          if (Math.abs(x - fretToPhysicalMm(f, model.scaleLenMm)) < 1.6) {
+            fretsWithBevel.add(`${f}:${Math.sign(y)}`);
+            assert.ok(Math.abs(y) <= half + 0.05, `${id}: próg ${f} wystaje poza gryf`);
+          }
+        }
+      }
+      if (ny === 1 && Math.abs(y - half - 0.04) < 1e-3 && z > 0 && x > 0) {
+        const key = Math.round(x / 4.8);
+        const m = markers.get(key) || [Infinity, -Infinity, Infinity, -Infinity];
+        markers.set(key, [Math.min(m[0], x), Math.max(m[1], x), Math.min(m[2], z), Math.max(m[3], z)]);
+      }
+    }
+    const wires = fretsWithBevel.size / 2;
+    assert.ok(wires >= 20, `${id}: ścięte końcówki ma tylko ${wires} progów`);
+    assert.ok(markers.size >= 8, `${id}: brak bocznych znaczników`);
+  }
+  const src = fs.readFileSync(new URL('../web/js/guitar3d/guitarMeshBuilder.js', import.meta.url), 'utf8');
+  assert.ok(src.includes('at(-half, half), at(half, half), at(half, -half), at(-half, -half)') && SIDE_MARKER_MM < 2.5, 'Boczny znacznik powinien być małym kwadratem');
+  console.log('[OK] Visualizer 3D Test 4d: Ścięte końcówki progów i kwadratowe znaczniki boczne');
+}
+
+// 4e. Blokada siodełka FR: wymiary R3, spód równo z gryfem, struny nad podstawą i pod klockami
+{
+  const model = GUITAR_MODELS.superstrat_fr;
+  const mw = new MeshWriter();
+  buildLockingNut(mw, model, 6);
+  const lo = [Infinity, Infinity, Infinity];
+  const hi = [-Infinity, -Infinity, -Infinity];
+  for (let i = 0; i < mw.data.length; i += VERTEX_STRIDE) {
+    for (let k = 0; k < 3; k++) {
+      lo[k] = Math.min(lo[k], mw.data[i + k]);
+      hi[k] = Math.max(hi[k], mw.data[i + k]);
+    }
+  }
+  assert.ok(Math.abs(hi[1] - lo[1] - 42.85) < 0.2, `Blokada ma szerokość ${(hi[1] - lo[1]).toFixed(2)} mm zamiast 42,85`);
+  assert.ok(Math.abs(hi[0] - lo[0] - 14) < 0.6 && hi[0] <= 0.01, 'Blokada wypełnia półkę 14 mm i kończy się na początku podstrunnicy');
+  assert.ok(lo[2] <= 0 && lo[2] > -1.6, 'Podstawa blokady musi być osadzona w półce gryfu, bez szczeliny');
+  assert.ok(getStringRestZ(model, 0, 0, 6) > getFretboardSurfaceZ(model, 0, 0, 6) + 1, 'Struny muszą przechodzić nad podstrunnicą');
+  console.log('[OK] Visualizer 3D Test 4e: Geometria blokady siodełka Floyd Rose');
+}
+
+// 4f. Triangulacja z otworami: pole = obrys minus otwory, prostokąty zaokrąglone bez zdublowanych punktów
+{
+  const area = (p) => Math.abs(p.reduce((a, [x, y], i) => a + x * p[(i + 1) % p.length][1] - p[(i + 1) % p.length][0] * y, 0) / 2);
+  const outer = ensureCCW(roundedRect(0, 0, 100, 60, 8, 4));
+  const holes = [roundedRect(-25, 0, 20, 30, 3, 3), roundedRect(20, 8, 16, 16, 8, 6), roundedRect(20, -16, 30, 6, 1, 2)];
+  const res = triangulatePolyWithHoles(outer, holes);
+  const pts = res.pts || res.points || res.ring;
+  const sum = res.tris.reduce((a, t) => a + area(t.map(i => pts[i])), 0);
+  assert.ok(Math.abs(sum - (area(outer) - holes.reduce((a, h) => a + area(h), 0))) < 0.01, 'Pole triangulacji z otworami niezgodne');
+  const circle = roundedRect(0, 0, 10, 10, 5, 6);
+  circle.forEach((p, i) => assert.ok(Math.hypot(p[0] - circle[(i + 1) % circle.length][0], p[1] - circle[(i + 1) % circle.length][1]) > 1e-3));
+  assert.equal(triangulateSimplePoly(ensureCCW(circle)).length, circle.length - 2);
+  console.log('[OK] Visualizer 3D Test 4f: Triangulacja z otworami (frezy pod przetworniki i mostek)');
+}
+
+// 4g. Scenerie: ściana wzmacniaczy jako domyślna, poprawne siatki, kamera zawsze wypoziomowana
+{
+  assert.equal(DEFAULT_BACKDROP_ID, 'stacks');
+  assert.ok(SCENE_BACKDROPS.length >= 5 && new Set(SCENE_BACKDROPS.map(b => b.id)).size === SCENE_BACKDROPS.length);
+  assert.equal(resolveBackdropId('nie-ma-takiego'), 'stacks');
+  assert.equal(buildBackdropScene('plain'), null);
+  for (const { id } of SCENE_BACKDROPS.filter(b => b.id !== 'plain')) {
+    const scene = buildBackdropScene(id);
+    assert.ok(scene.vertices.every(Number.isFinite), `${id}: NaN w siatce scenerii`);
+    assert.equal(scene.vertices.length, (scene.solid.count + scene.floor.count + scene.glow.count) * VERTEX_STRIDE);
+    assert.ok(scene.solid.count > 1000 && scene.lights.length <= 5);
+    assert.equal(buildBackdropScene(id), scene, 'Siatka scenerii powinna być buforowana');
+  }
+  const cam = buildBackdropCamera({ width: 1280, height: 720, tabBottom: 130 });
+  const px = (x, y, z) => {
+    const m = cam.viewProj;
+    const c = [0, 1, 3].map(r => m[r] * x + m[r + 4] * y + m[r + 8] * z + m[r + 12]);
+    return [(c[0] / c[2] * 0.5 + 0.5) * 1280, (0.5 - c[1] / c[2] * 0.5) * 720];
+  };
+  assert.ok(Math.abs(px(-50, 188, 0)[1] - px(50, 188, 0)[1]) < 1e-3, 'Horyzont scenerii musi być poziomy');
+  assert.ok(px(50, 100, 0)[0] > px(-50, 100, 0)[0], 'Sceneria nie może być lustrzana (napisy)');
+  assert.ok(px(0, 188, 0)[1] > 130, 'Głowy wzmacniaczy powinny być widoczne pod paskiem TAB');
+  console.log(`[OK] Visualizer 3D Test 4g: ${SCENE_BACKDROPS.length} teł, ściana wzmacniaczy domyślna`);
 }
 
 // 5. Konwersja 6-strunowej sekwencji na bas 4-strunowy (zawsze 4 struny, progi 0..24)
@@ -207,15 +393,18 @@ console.log(`[OK] Visualizer 3D Test 1: Triangulacja i generowanie siatek 3D dla
   console.log('[OK] Visualizer 3D Test 5: Adaptacja sekwencji 6-strunowej na bas 4-strunowy');
 }
 
-// 6. Kontrola usunięcia trybów Progi / Kolejność 1-2-3, usunięcia prostokątnego pola na progu i domyślnego cameraTilt: 0.0
+// 6. Kontrola usunięcia trybów Progi / Kolejność 1-2-3, usunięcia prostokątnego pola na progu, suwaka kąta, wyboru tła i braku starej orbity
 {
   const src = fs.readFileSync(new URL('../web/js/neckVisualizer3d.js', import.meta.url), 'utf8');
   assert.equal(src.includes('data-label-mode="frets"'), false, 'Tryb Progi powinien być usunięty');
   assert.equal(src.includes('data-label-mode="order"'), false, 'Tryb Kolejność 1-2-3 powinien być usunięty');
   assert.equal(src.includes('Kolejność 1-2-3'), false, 'Tekst Kolejność 1-2-3 powinien być usunięty');
   assert.equal(src.includes('qPts'), false, 'Brzydkie prostokątne podświetlenie pola na progu powinno być usunięte');
-  assert.ok(src.includes('cameraTilt: 0.0'), 'Domyślny cameraTilt powinien wynosić 0.0');
-  console.log('[OK] Visualizer 3D Test 6: Czyste UI, brak podświetlonego pola progu i domyślny cameraTilt=0.0');
+  assert.ok(src.includes('viewAngleDeg: VIEW_ANGLE_DEFAULT_DEG'), 'Domyślny kąt widoku powinien wynosić 45°');
+  assert.ok(src.includes('min="${VIEW_ANGLE_MIN_DEG}" max="${VIEW_ANGLE_MAX_DEG}"'), 'Suwak kąta powinien mieć zakres 0-75°');
+  assert.ok(src.includes('id="labVizBackdropSelect"'), 'Brak wyboru tła za gitarą');
+  assert.equal(/orbit/i.test(src), false, 'Obracanie kamery środkowym przyciskiem powinno być usunięte');
+  console.log('[OK] Visualizer 3D Test 6: Czyste UI, brak podświetlonego pola progu, suwak kąta i wybór tła');
 
   // 7. Kontrola dokładnego podświetlenia struny do progu docisku, usunięcia chaotycznych komet/migotania i zapowiedzi nut
   assert.ok(src.includes('sampleStringSpan(xNote, bridgeX, 48'), 'Brzmiący odcinek struny powinien mieć gęste próbkowanie (48 kroków) od aktywnej nuty xNote');
@@ -252,6 +441,9 @@ console.log(`[OK] Visualizer 3D Test 1: Triangulacja i generowanie siatek 3D dla
   for (const asset of [
     '/web/js/neckVisualizer3d.js',
     '/web/js/guitar3d/guitarBlueprints.js',
+    '/web/js/guitar3d/meshWriter.js',
+    '/web/js/guitar3d/guitarHardware.js',
+    '/web/js/guitar3d/sceneBackdrops.js',
     '/web/js/guitar3d/guitarMeshBuilder.js',
     '/web/js/guitar3d/guitarWebGL.js'
   ]) {

@@ -4,10 +4,20 @@
  *
  * Układ współrzędnych (w mm):
  *  - X: 0 = siodełko (nut), +X = strona mostka (bridge), -X = główka (headstock)
- *  - Y: -Y = górna krawędź (wiolin w układzie TAB / górny róg korpusu), +Y = dolna krawędź (bas / wycięcie dolne)
+ *  - Y: -Y = strona wiolinowa (struna e1), +Y = strona basowa (struna E6)
+ *       Superstraty (wg zdjęć 2-6): klucze i dłuższy róg po +Y, gałki, wajcha i krótszy róg po -Y
  *  - Z: +Z = w stronę gracza (korona podstrunnicy, progi, struny), -Z = grubość korpusu i szyjki
  */
 
+/*
+ * Wymiary gryfów (połówki szerokości, grubość całkowita [1. próg, 12. próg], promień podstrunnicy):
+ *  - superstrat*: Ibanez RG550, profil Super Wizard - siodełko 43, 24. próg 58, grubość 17/19, R430 (dane Ibanez)
+ *  - lespaul:     Les Paul Standard '60s SlimTaper - siodełko 42,7, 12. próg 52,4, grubość 20,3/23, R305 (pomiar Guitarist 2019)
+ *  - acoustic:    Martin D-28 - siodełko 44,5, 12. próg 54, R406; grubość 1./9. próg ok. 21/23 (pomiary egzemplarzy)
+ *  - bass:        Fender Player Jazz Bass - siodełko 38,1, grubość 20,3/22,9, R241 (dane Fender)
+ * neckShape: wykładniki przekroju tyłu szyjki (1 = elipsa "C", mniej = płaskie "D" z barkami jak w Wizardzie).
+ * boardEdgeMm: wysokość boku podstrunnicy, bodyTopZ: płyta korpusu względem spodu podstrunnicy.
+ */
 export const GUITAR_MODELS = Object.freeze({
   superstrat: {
     id: 'superstrat',
@@ -17,14 +27,23 @@ export const GUITAR_MODELS = Object.freeze({
     scaleLenMm: 648.0,
     nutHalfW: 21.5,
     heelHalfW: 29.0,
-    fbRadiusMm: 406.4,
-    joinFret: 17.5,
+    fbRadiusMm: 430.0,
+    boardEdgeMm: 4.4,
+    neckThickMm: [17.0, 19.0],
+    neckShape: { ey: 0.66, ez: 0.62 },
+    bridgeHalfSpanMm: 27.0,
+    bridgeStringZ: 8.4,
+    bodyTopZ: -3.0,
+    joinFret: 18.8,
     bodyThicknessMm: 44.0,
     bevelMm: 6.0,
+    edgeDropMm: 5.5,
+    roundBack: true,
     archtopDomeMm: 0.0,
     headTiltDeg: 12.0,
     headStepped: false,
     headStepMm: 0.0,
+    headOffsetMm: 0.0,
     woodType: 'ebony',
     inlayShape: 'sharktooth_notched',
     inlayFrets: [1, 3, 5, 7, 9, 12, 15, 17, 19, 21, 24],
@@ -59,14 +78,23 @@ export const GUITAR_MODELS = Object.freeze({
     scaleLenMm: 648.0,
     nutHalfW: 21.5,
     heelHalfW: 29.0,
-    fbRadiusMm: 406.4,
-    joinFret: 17.5,
+    fbRadiusMm: 430.0,
+    boardEdgeMm: 4.4,
+    neckThickMm: [17.0, 19.0],
+    neckShape: { ey: 0.66, ez: 0.62 },
+    bridgeHalfSpanMm: 27.0,
+    bridgeStringZ: 8.4,
+    bodyTopZ: -3.0,
+    joinFret: 18.8,
     bodyThicknessMm: 44.0,
     bevelMm: 6.0,
+    edgeDropMm: 5.5,
+    roundBack: true,
     archtopDomeMm: 0.0,
     headTiltDeg: 12.0,
     headStepped: false,
     headStepMm: 0.0,
+    headOffsetMm: 14.0,               // półka pod blokadę siodełka przed załamaniem główki (zdj. 4)
     woodType: 'rosewood',
     inlayShape: 'sharktooth_outline',
     inlayFrets: [1, 3, 5, 7, 9, 12, 15, 17, 19, 21, 24],
@@ -98,9 +126,14 @@ export const GUITAR_MODELS = Object.freeze({
     bodyStyle: 'singlecut',
     headStyle: 'openbook_3x3',
     scaleLenMm: 628.65,
-    nutHalfW: 21.5,
-    heelHalfW: 28.5,
+    nutHalfW: 21.4,
+    heelHalfW: 28.6,
     fbRadiusMm: 304.8,
+    boardEdgeMm: 4.4,
+    neckThickMm: [20.3, 23.0],
+    neckShape: { ey: 0.92, ez: 0.86 },
+    bridgeHalfSpanMm: 25.6,
+    bridgeStringZ: 7.6,
     joinFret: 15.8,
     bodyThicknessMm: 48.0,
     bevelMm: 4.0,
@@ -135,9 +168,14 @@ export const GUITAR_MODELS = Object.freeze({
     bodyStyle: 'dreadnought',
     headStyle: 'martin_3x3',
     scaleLenMm: 645.2,
-    nutHalfW: 22.25,
-    heelHalfW: 28.5,
+    nutHalfW: 22.2,
+    heelHalfW: 29.4,
     fbRadiusMm: 406.4,
+    boardEdgeMm: 4.6,
+    neckThickMm: [21.1, 23.5],
+    neckShape: { ey: 0.96, ez: 0.92 },
+    bridgeHalfSpanMm: 27.4,
+    bridgeStringZ: 10.0,
     joinFret: 14.0,
     bodyThicknessMm: 86.0,
     bevelMm: 2.5,
@@ -172,9 +210,14 @@ export const GUITAR_MODELS = Object.freeze({
     bodyStyle: 'offsetbass',
     headStyle: 'fender_inline',
     scaleLenMm: 863.6,
-    nutHalfW: 19.2,
-    heelHalfW: 30.5,
+    nutHalfW: 19.05,
+    heelHalfW: 32.2,
     fbRadiusMm: 241.3,
+    boardEdgeMm: 4.6,
+    neckThickMm: [20.3, 22.9],
+    neckShape: { ey: 0.90, ez: 0.84 },
+    bridgeHalfSpanMm: 28.5,
+    bridgeStringZ: 10.5,
     joinFret: 15.8,
     bodyThicknessMm: 44.0,
     bevelMm: 5.5,
@@ -219,9 +262,8 @@ export function fretToPhysicalMm(fretFloat, scaleLenMm = 648.0) {
 
 export function getNutHalfW(model, nStr = 6) {
   if (model.id === 'bass') {
-    if (nStr <= 4) return 19.2;
-    if (nStr === 5) return 21.5;
-    return 23.0;
+    if (nStr <= 4) return model.nutHalfW;
+    return nStr === 5 ? 23.8 : 27.0;
   }
   if (nStr >= 7) return model.nutHalfW + (nStr - 6) * 2.4;
   return model.nutHalfW;
@@ -229,11 +271,10 @@ export function getNutHalfW(model, nStr = 6) {
 
 export function getHeelHalfW(model, nStr = 6) {
   if (model.id === 'bass') {
-    if (nStr <= 4) return 30.5;
-    if (nStr === 5) return 32.5;
-    return 34.0;
+    if (nStr <= 4) return model.heelHalfW;
+    return nStr === 5 ? 37.0 : 42.0;
   }
-  if (nStr >= 7) return model.heelHalfW + (nStr - 6) * 2.6;
+  if (nStr >= 7) return model.heelHalfW + (nStr - 6) * 4.6;
   return model.heelHalfW;
 }
 
@@ -245,11 +286,19 @@ export function getNeckHalfW(model, xMm, nStr = 6) {
   return nutHw + (heelHw - nutHw) * t;
 }
 
+/** Połowa rozstawu skrajnych strun na mostku (rozstaw 10,8 mm Floyd Rose, 19 mm Jazz Bass). */
+export function getBridgeHalfSpan(model, nStr = 6) {
+  const base = model.bridgeHalfSpanMm;
+  if (model.id === 'bass') return nStr <= 4 ? base : (nStr === 5 ? 36.0 : 42.0);
+  return nStr >= 7 ? base * (nStr - 1) / 5 : base;
+}
+
+/** Struny biegną po liniach prostych od siodełka do mostka; sFloat 0 = najgrubsza. */
 export function getStringYMm(model, xMm, sFloat, nStr = 6) {
-  const hw = getNeckHalfW(model, xMm, nStr);
-  const usable = Math.max(8.0, hw - 3.6);
-  const norm = 1 - 2 * (sFloat / Math.max(1, nStr - 1));
-  return norm * usable;
+  const nutSpan = getNutHalfW(model, nStr) - 3.6;
+  const t = Math.max(0, Math.min(1.1, xMm / model.scaleLenMm));
+  const span = nutSpan + (getBridgeHalfSpan(model, nStr) - nutSpan) * t;
+  return (1 - 2 * (sFloat / Math.max(1, nStr - 1))) * span;
 }
 
 export function getFretboardCrownDropMm(model, yMm) {
@@ -261,8 +310,44 @@ export function getFretboardSurfaceZ(model, xMm, yMm, nStr = 6) {
   const hw = getNeckHalfW(model, xMm, nStr);
   const edgeDrop = getFretboardCrownDropMm(model, hw);
   const yDrop = getFretboardCrownDropMm(model, Math.min(Math.abs(yMm), hw));
-  const baseZ = 2.6; // smukła krawędź podstrunnicy Modern C
-  return baseZ + Math.max(0, edgeDrop - yDrop);
+  return model.boardEdgeMm + Math.max(0, edgeDrop - yDrop);
+}
+
+/** Całkowita grubość gryfu z podstrunnicą (bez progów) na osi, liniowo między 1. a 12. progiem. */
+export function getNeckThicknessMm(model, xMm) {
+  const x1 = fretToPhysicalMm(1, model.scaleLenMm);
+  const x12 = fretToPhysicalMm(12, model.scaleLenMm);
+  const [t1, t12] = model.neckThickMm;
+  return t1 + (t12 - t1) * Math.max(-0.12, (xMm - x1) / (x12 - x1));
+}
+
+/** Głębokość drewna szyjki pod spodem podstrunnicy (z = 0). */
+export function getNeckDepthMm(model, xMm, nStr = 6) {
+  return getNeckThicknessMm(model, xMm) - getFretboardSurfaceZ(model, Math.max(0, xMm), 0, nStr);
+}
+
+export const STRING_LIFT_MM = 2.15;
+
+/** Wysokość osi struny w spoczynku: nad podstrunnicą stała akcja, dalej prosto do siodełka mostka. */
+export function getStringRestZ(model, xMm, yMm, nStr = 6) {
+  const endX = fretToPhysicalMm(24.35, model.scaleLenMm);
+  if (xMm <= endX) return getFretboardSurfaceZ(model, xMm, yMm, nStr) + STRING_LIFT_MM;
+  const zEnd = getFretboardSurfaceZ(model, endX, yMm, nStr) + STRING_LIFT_MM;
+  const span = getBridgeHalfSpan(model, nStr);
+  const zBridge = model.bridgeStringZ + getFretboardCrownDropMm(model, span) - getFretboardCrownDropMm(model, Math.min(span, Math.abs(yMm)));
+  const u = Math.max(0, Math.min(1, (xMm - endX) / Math.max(1, model.scaleLenMm - endX)));
+  return zEnd + (zBridge - zEnd) * u;
+}
+
+// Najwyższy punkt wypukłego topu (baza + kopuła 8.5 mm) zostaje tuż pod podstrunnicą
+export const LES_PAUL_TOP_Z = -8.7;
+
+export function getLesPaulTopZ(model, contours, x, y) {
+  const cx = (contours.joinX + contours.bridgeX) * 0.48;
+  const dx = (x - cx) / 180;
+  const dy = y / 145;
+  const r2 = Math.min(1, dx * dx + dy * dy);
+  return LES_PAUL_TOP_Z + (model.archtopDomeMm || 8.5) * Math.pow(Math.max(0, 1 - r2), 1.35);
 }
 
 export function getHeadstockZ(model, xMm) {
@@ -275,7 +360,62 @@ export function getHeadstockZ(model, xMm) {
     return model.headStepMm * smooth;
   }
   const tiltRad = ((model.headTiltDeg || 12) * Math.PI) / 180;
-  return xMm * Math.tan(tiltRad);
+  return Math.min(0, xMm + (model.headOffsetMm || 0)) * Math.tan(tiltRad);
+}
+
+/**
+ * Zamienia punkty zmierzone ze zdjęć na gładkie krzywe Béziera (styczne jak w Catmull-Rom,
+ * uchwyty = 1/3 cięciwy). Punkt z trzecim elementem `true` jest ostrym narożnikiem.
+ */
+export function splineToCmds(points, closed = false) {
+  const n = points.length;
+  const tangent = (i) => {
+    const a = closed ? points[(i - 1 + n) % n] : points[Math.max(0, i - 1)];
+    const b = closed ? points[(i + 1) % n] : points[Math.min(n - 1, i + 1)];
+    const len = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+    return [(b[0] - a[0]) / len, (b[1] - a[1]) / len];
+  };
+  const cmds = [];
+  for (let i = 0; i < (closed ? n : n - 1); i++) {
+    const p = points[i];
+    const q = points[(i + 1) % n];
+    const chord = Math.hypot(q[0] - p[0], q[1] - p[1]);
+    const dir = [(q[0] - p[0]) / (chord || 1), (q[1] - p[1]) / (chord || 1)];
+    const tp = ((i === 0 && !closed) || p[2]) ? dir : tangent(i);
+    const tq = ((i + 1 === n - 1 && !closed) || q[2]) ? dir : tangent((i + 1) % n);
+    const h = chord / 3;
+    cmds.push(['C', p[0] + tp[0] * h, p[1] + tp[1] * h, q[0] - tq[0] * h, q[1] - tq[1] * h, q[0], q[1]]);
+  }
+  return cmds;
+}
+
+// Pierwsze i ostatnie punkty to stopka gryfu w stylu AANJ: węższa od szyjki, z miękkim przejściem w wycięcia.
+// Obrys korpusu RG zdjęty z reference/6.jpg (skala z odległości siodełko - koniec podstrunnicy), menzura 648 mm.
+const RG_BODY_PTS = [
+  [406, 8], [409, 17], [415.5, 23.2], [424, 27], [433, 32.2], [441, 40.5], [445.6, 52], [443.8, 66.5], [436.8, 80], [424.5, 90.8], [407, 98.5],
+  [385, 102.8], [362, 104], [343, 103.4], [332.5, 106], [338.5, 113.5], [350.5, 122.2], [366.6, 129.4],
+  [386.5, 133.9], [407, 134.8], [430, 131.9], [453, 126.6], [474, 120.6], [493.8, 115.6], [512, 112.8],
+  [529, 112.6], [550.4, 116.2], [577, 125.3], [608, 137.4], [635, 147], [662, 154], [689, 156.4],
+  [715, 151.4], [738, 138], [756, 118.8], [769, 95.7], [777.6, 71], [782.2, 42], [783.6, 11],
+  [782.8, -19], [780.2, -49.8], [775.6, -78.5], [768, -103.5], [757, -123], [742.5, -137], [725, -146],
+  [704, -150.7], [680.5, -151], [658, -147], [635.5, -139], [612, -128], [589.3, -116.4], [568, -107.2],
+  [549, -103.4], [531, -105.2], [514, -111.3], [495, -120], [472, -128.2], [446.5, -130.8], [423, -126.8],
+  [408, -120], [399, -112.6], [411, -112.4], [428.5, -110.8], [446.3, -106.6], [462, -99.8], [475, -89.6],
+  [484, -75], [487.6, -58], [485, -43], [477, -33], [465, -27.2], [450, -23.6], [433, -20], [418, -13], [408, -3]
+];
+
+// Główka RG: [odległość za załamaniem główki, przesunięcie w stronę wiolinową] - średnia z 3.jpg i 6.jpg.
+const RG_HEAD_BASS_SIDE = [[0, -21.5], [7, -20.9], [13, -21.8], [18.8, -25.4], [22.2, -30.6], [23.8, -36.5, true]];
+const RG_HEAD_HOOK = [[23.8, -36.5, true], [165.6, 7.4], [168.4, 10.4], [167.6, 16.4], [169.6, 22.6], [173.6, 29.8], [177.6, 36], [177.2, 38.8]];
+const RG_HEAD_TREBLE_SIDE = [
+  [177.2, 38.8], [158, 35.4], [138, 33.4], [118, 32.6], [98, 32.8], [78, 33.8], [58, 36], [37, 40.5, true],
+  [30.8, 33.6], [24.4, 27.8], [17.4, 23.8], [9.5, 21.9], [0, 21.5]
+];
+const RG_TUNER_EDGE = Object.freeze({ d0: 23.8, t0: -36.5, d1: 165.6, t1: 7.4 });
+
+/** Odbicie względem osi gryfu: plany LP i Jazz Bassa są narysowane stroną wiolinową po +Y. */
+function mirrorCmds(cmds) {
+  return cmds.map(cmd => cmd.map((v, i) => (i > 0 && i % 2 === 0 ? -v : v)));
 }
 
 export function getModelContours(model, nStr = 6) {
@@ -335,21 +475,12 @@ export function getModelContours(model, nStr = 6) {
       ['Z']
     ];
   } else {
-    bodyCmds = [
-      ['M', joinX, -29],
-      ['C', joinX - 16, -46, joinX - 44, -84, joinX - 78, -106],
-      ['Q', joinX - 92, -115, joinX - 74, -121],
-      ['C', joinX - 38, -128, joinX + 12, -74, joinX + 56, -98],
-      ['C', joinX + 116, -128, joinX + 186, -156, bridgeX + 38, -156],
-      ['C', bridgeX + 102, -156, bridgeX + 118, -80, bridgeX + 118, 0],
-      ['C', bridgeX + 118, 82, bridgeX + 100, 156, bridgeX + 36, 156],
-      ['C', joinX + 184, 156, joinX + 114, 126, joinX + 58, 98],
-      ['C', joinX + 16, 76, joinX - 24, 114, joinX - 48, 102],
-      ['Q', joinX - 58, 96, joinX - 44, 82],
-      ['Q', joinX - 10, 50, joinX, 29],
-      ['Z']
-    ];
+    const pts = RG_BODY_PTS.map(([x, y]) => [x + (scaleLenMm - 648), y]);
+    bodyCmds = [['M', pts[0][0], pts[0][1]], ...splineToCmds(pts, true), ['Z']];
   }
+
+  // Wycięcie Les Paula po stronie wiolinowej, długi róg Jazz Bassa po basowej
+  if (model.bodyStyle === 'singlecut' || model.bodyStyle === 'offsetbass') bodyCmds = mirrorCmds(bodyCmds);
 
   if (model.headStyle === 'openbook_3x3') {
     headCmds = [
@@ -385,21 +516,27 @@ export function getModelContours(model, nStr = 6) {
       ['Q', -24, 19, 0, nutHw],
       ['Z']
     ];
+    headCmds = mirrorCmds(headCmds);
   } else {
-    // Smukły, autentyczny kontur główki Ibanez RG / Prestige (wg zdjęć 1-2 i 4, bez logo):
-    // wyraźne rozszerzenie za siodełkiem, prosta krawędź 6 kluczy, charakterystyczny górny haczyk,
-    // ostry ścięty dziób oraz smukła wklęsła dolna krawędź do wyostrzonego dolnego rogu.
-    const topY0 = -Math.max(29.5, nutHw + 7.5);
-    const chinY = Math.max(31.5, nutHw + 9.5);
+    // Główka RG: klucze po stronie basowej, haczyk i dziób uciekający na stronę wiolinową
+    const off = model.headOffsetMm || 0;
+    const grow = nutHw - 21.5;
+    // Szersza szyjka (7-8 strun) rozsuwa krawędzie tylko przy siodełku; dziób zostaje na miejscu
+    const toWorld = ([d, t, corner]) => {
+      const k = Math.max(0, 1 - d / 165);
+      return [-(d + off), -(t + Math.sign(t) * grow * k), corner];
+    };
+    const bass = RG_HEAD_BASS_SIDE.map(toWorld);
+    const hook = RG_HEAD_HOOK.map(toWorld);
+    const treble = RG_HEAD_TREBLE_SIDE.map(toWorld);
     headCmds = [
-      ['M', 0, -nutHw],
-      ['Q', -10, -nutHw - 1.8, -22, topY0],
-      ['L', -158, -12.0],
-      ['Q', -168, -10.5, -178, -14.8],
-      ['L', -202, 2.0],
-      ['C', -148, 5.5, -84, 15.0, -40, chinY],
-      ['Q', -24, chinY - 0.8, -14, nutHw + 3.0],
-      ['Q', -6, nutHw + 0.5, 0, nutHw],
+      ['M', 0, nutHw],
+      ['L', bass[0][0], bass[0][1]],
+      ...splineToCmds(bass),
+      ['L', hook[1][0], hook[1][1]],
+      ...splineToCmds(hook.slice(1)),
+      ...splineToCmds(treble),
+      ['L', 0, -nutHw],
       ['Z']
     ];
   }
@@ -452,16 +589,16 @@ export function computeTunerLayout(model, nStr = 6) {
     const xEnd = -140;
     const xMinEdge = -34;
     const xMaxEdge = -146;
-    const yStartEdge = -27.5;
-    const yEndEdge = -34.0;
+    const yStartEdge = 27.5;
+    const yEndEdge = 34.0;
     const keyScale = nStr <= 4 ? 1.0 : 0.72;
     for (let s = 0; s < nStr; s++) {
-      const idx = nStr - 1 - s;
+      const idx = s;                       // struna E najbliżej siodełka
       const t = nStr <= 1 ? 0 : idx / (nStr - 1);
       const kx = xStart + (xEnd - xStart) * t;
       const uEdge = Math.max(0, Math.min(1, (kx - xMinEdge) / (xMaxEdge - xMinEdge)));
       const edgeY = yStartEdge + (yEndEdge - yStartEdge) * uEdge;
-      const postY = edgeY + 11.5;
+      const postY = edgeY - 11.5;
       const hz = getHeadstockZ(model, kx);
       tuners.push({
         stringIdx: s,
@@ -472,7 +609,7 @@ export function computeTunerLayout(model, nStr = 6) {
         edgeY,
         edgeZ: hz - 5.0,
         dirX: -0.06,
-        dirY: -0.998,
+        dirY: 0.998,
         keyStyle: 'clover',
         keyScale
       });
@@ -480,39 +617,36 @@ export function computeTunerLayout(model, nStr = 6) {
     return tuners;
   }
 
-  // Autentyczny Ibanez RG / Prestige inline: prosta górna krawędź (-22, topY0) -> (-158, -12.0)
-  const topY0 = -Math.max(29.5, getNutHalfW(model, nStr) + 7.5);
-  const xStart = -36;
-  const xEnd = -146;
-  const xMinEdge = -22;
-  const xMaxEdge = -158;
-  const yStartEdge = topY0;
-  const yEndEdge = -12.0;
-  const edgeDx = xMaxEdge - xMinEdge;
-  const edgeDy = yEndEdge - yStartEdge;
-  const edgeLen = Math.hypot(edgeDx, edgeDy) || 1;
-  const dirX = -edgeDy / edgeLen;
-  const dirY = edgeDx / edgeLen;
-  const keyScale = nStr <= 6 ? 0.88 : 0.76;
+  // RG inline: klucze równolegle do prostej krawędzi basowej, struna E6 najbliżej siodełka (zdj. 3-4, 6)
+  const off = model.headOffsetMm || 0;
+  const grow = getNutHalfW(model, nStr) - 21.5;
+  const { d0, t0, d1, t1 } = RG_TUNER_EDGE;
+  const edgeT = (d) => {
+    const t = t0 + (t1 - t0) * ((d - d0) / (d1 - d0));
+    return t + Math.sign(t) * grow * Math.max(0, 1 - d / 165);
+  };
+  const edgeLen = Math.hypot(d1 - d0, t1 - t0);
+  const nd = (t1 - t0) / edgeLen;          // normalna na zewnątrz krawędzi w układzie (d, t)
+  const nt = -(d1 - d0) / edgeLen;
+  const first = 39.0;
+  const pitch = Math.min(21.8, 109 / Math.max(1, nStr - 1));
+  const keyScale = Math.min(1, pitch / 21.8);
   for (let s = 0; s < nStr; s++) {
-    const idx = nStr - 1 - s;
-    const t = nStr <= 1 ? 0 : idx / (nStr - 1);
-    const kx = xStart + (xEnd - xStart) * t;
-    const uEdge = Math.max(0, Math.min(1, (kx - xMinEdge) / (xMaxEdge - xMinEdge)));
-    const edgeY = yStartEdge + (yEndEdge - yStartEdge) * uEdge;
-    const postY = edgeY + 8.8;
-    const hz = getHeadstockZ(model, kx);
+    const d = first + pitch * s;
+    const t = edgeT(d);
+    const postX = -(d - nd * 12.0 + off);
+    const postY = -(t - nt * 12.0);
     tuners.push({
       stringIdx: s,
-      postX: kx,
+      postX,
       postY,
-      postZ: hz,
-      edgeX: kx,
-      edgeY,
-      edgeZ: hz - 4.4,
-      dirX,
-      dirY,
-      keyStyle: 'sharp',
+      postZ: getHeadstockZ(model, postX),
+      edgeX: -(d + off),
+      edgeY: -t,
+      edgeZ: getHeadstockZ(model, -(d + off)) - 17.0,
+      dirX: -nd,
+      dirY: -nt,
+      keyStyle: 'rg',
       keyScale
     });
   }
@@ -602,3 +736,18 @@ export function adaptSequenceForBass4(seq) {
     events: mappedEvents
   };
 }
+
+/**
+ * Inkrustacje "zęby rekina" we współrzędnych pola progowego:
+ *   u = 0 (drut bliżej siodełka) .. 1 (drut bliżej mostka), v = 0 (krawędź basowa) .. 1 (wiolinowa).
+ * Odczytane z reference/3.jpg (pełne) i reference/5.jpg (ażurowe).
+ */
+export const SHARKTOOTH_SOLID_UV = Object.freeze([
+  [0.15, 0.075], [0.255, 0.21], [0.385, 0.385], [0.45, 0.265], [0.56, 0.385], [0.66, 0.51],
+  [0.75, 0.645], [0.82, 0.76], [0.875, 0.87], [0.865, 0.47], [0.85, 0.075]
+]);
+export const SHARKTOOTH_OUTLINE_UV = Object.freeze([
+  [0.145, 0.075], [0.294, 0.205], [0.393, 0.33], [0.462, 0.445], [0.512, 0.345], [0.60, 0.45],
+  [0.725, 0.62], [0.812, 0.765], [0.882, 0.91], [0.889, 0.649], [0.889, 0.387], [0.888, 0.075],
+  [0.850, 0.348], [0.818, 0.566], [0.744, 0.470], [0.645, 0.355], [0.512, 0.228], [0.462, 0.322], [0.33, 0.205]
+]);

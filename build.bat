@@ -68,10 +68,13 @@ if "%CLEAN%"=="1" if exist "%BUILD_DIR%" (
 )
 
 rem --- Konfiguracja -----------------------------------------------------------
+rem Lokalny build ma commit "dev", wiec auto-updater go pomija. Z prawdziwym SHA
+rem podmienilby swiezy plik na wydanie "latest" z GitHuba (porownuje tylko, czy SHA sa rozne).
 echo [build] Konfiguracja ^(%CONFIG%, testy=%TESTS%^) ...
 "%CMAKE%" -B "%BUILD_DIR%" ^
     -DGITARA_BUILD_JUCE_APP=OFF ^
     -DGITARA_BUILD_DESKTOP_APP=ON ^
+    -DGITARA_BUILD_COMMIT=dev ^
     -DGITARA_BUILD_TESTS=%TESTS%
 if errorlevel 1 ( echo [build] BLAD: konfiguracja CMake nie powiodla sie. & exit /b 1 )
 

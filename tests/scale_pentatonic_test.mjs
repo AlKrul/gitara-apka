@@ -5,7 +5,7 @@ import vm from 'node:vm';
 const htmlPath = new URL('../app/ui/DesktopGuiHtml.h', import.meta.url);
 const scaleCppPath = new URL('../libs/theory/src/Scale.cpp', import.meta.url);
 
-const htmlText = fs.readFileSync(htmlPath, 'utf8');
+const htmlText = fs.readFileSync(htmlPath, 'utf8').replace(/\r\n/g, '\n');
 const scaleCppText = fs.readFileSync(scaleCppPath, 'utf8');
 
 // 1. Kontrola pełnej składni <script> w DesktopGuiHtml.h

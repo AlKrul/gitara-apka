@@ -1,16 +1,26 @@
 # Katalogi budowania
 build/
+/build-*/
 cmake-build-*/
 out/
+dist/
+CMakeUserPresets.json
 
-# Pliki tymczasowe i IDE
+# IDE i edytory
+.vs/
 .vscode/
 .idea/
+*.user
+*.suo
 *.swp
 *.swo
 *~
+
+# Pliki systemowe
 .DS_Store
 Thumbs.db
+desktop.ini
+*.lnk
 
 # Artefakty kompilacji
 *.o
@@ -21,6 +31,16 @@ Thumbs.db
 *.dll
 *.dylib
 *.exe
+*.pdb
+*.ilk
+*.exp
+
+# Python (tools/) i Node (tests/)
+__pycache__/
+*.py[cod]
+node_modules/
+
+# Lokalne dane i ustawienia aplikacji
 .apka_gitara_settings.json
+.gitara_runtime/
 user_library/
-dist/
