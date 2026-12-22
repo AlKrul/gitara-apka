@@ -37,6 +37,8 @@
 #include <vector>
 #ifdef _WIN32
 #include <process.h>
+// Sama deklaracja, bo <windows.h> koliduje z nazwami używanymi w testach
+extern "C" __declspec(dllimport) unsigned int __stdcall SetErrorMode(unsigned int mode);
 #else
 #include <unistd.h>
 #endif
@@ -1786,9 +1788,12 @@ void testUpdateConfirmationAndRollback() {
     CHECK(!fs::exists(oldExe));
     CHECK(!restorePreviousVersion(exe));
 
-    // Uszkodzony plik, którego system w ogóle nie uruchomi
+    // Uszkodzony plik, którego system w ogóle nie uruchomi. Domyślny tryb błędów (0) jest
+    // ustawiany jawnie, bo np. Git Bash wyłącza okna błędów i ukryłby blokujący komunikat.
+    const unsigned int inheritedErrorMode = ::SetErrorMode(0);
     std::ofstream(exe, std::ios::binary | std::ios::trunc) << "MZ to nie jest program";
     CHECK(runUpdatedAppUntilConfirmed(exe, {}) == UpdatedAppStatus::Failed);
+    ::SetErrorMode(inheritedErrorMode);
 
     std::ofstream(dir / "Apka Test.exe.new") << "x";
     std::ofstream(oldExe) << "poprzednia";

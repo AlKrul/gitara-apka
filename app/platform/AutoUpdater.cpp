@@ -876,8 +876,14 @@ UpdatedAppStatus runUpdatedAppUntilConfirmed(
     STARTUPINFOW si{};
     si.cb = sizeof(si);
     PROCESS_INFORMATION pi{};
-    if (!::CreateProcessW(
-            exePath.c_str(), cmdBuf.data(), nullptr, nullptr, FALSE, 0, nullptr, nullptr, &si, &pi)) {
+    // Dla uszkodzonego pliku Windows pokazałby okno „Nieobsługiwana aplikacja 16-bitowa”
+    // i CreateProcess czekałby na kliknięcie OK, wstrzymując wycofanie aktualizacji.
+    DWORD previousErrorMode = 0;
+    ::SetThreadErrorMode(::GetThreadErrorMode() | SEM_FAILCRITICALERRORS, &previousErrorMode);
+    const BOOL started = ::CreateProcessW(
+        exePath.c_str(), cmdBuf.data(), nullptr, nullptr, FALSE, 0, nullptr, nullptr, &si, &pi);
+    ::SetThreadErrorMode(previousErrorMode, nullptr);
+    if (!started) {
         if (confirmed != nullptr) ::CloseHandle(confirmed);
         return UpdatedAppStatus::Failed;
     }
