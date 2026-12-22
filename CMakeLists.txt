@@ -10,6 +10,7 @@ option(GITARA_BUILD_DESKTOP_APP "Zbuduj samodzielna aplikacje desktopowa (HTTP G
 option(GITARA_BUILD_TESTS "Zbuduj pakiet testow automatycznych" ON)
 
 set(GITARA_BUILD_COMMIT "" CACHE STRING "Pelny SHA commita umieszczany w binarce")
+set(GITARA_BUILD_NUMBER "0" CACHE STRING "Rosnacy numer wydania z CI; 0 = build lokalny bez auto-update")
 set(GITARA_BUILD_TIMESTAMP "" CACHE STRING "Znacznik czasu buildu (UTC)")
 set(GITARA_UPDATE_REPO "AlKrul/gitara-apka" CACHE STRING "Repozytorium GitHub dla auto-update")
 set(GITARA_UPDATE_TAG "latest" CACHE STRING "Tag wydania GitHub dla auto-update")
@@ -255,6 +256,7 @@ elseif(GITARA_BUILD_DESKTOP_APP)
         GITARA_APP_VERSION="${PROJECT_VERSION}"
         GITARA_BUILD_COMMIT="${GITARA_BUILD_COMMIT}"
         GITARA_BUILD_SHORT_COMMIT="${GITARA_BUILD_SHORT_COMMIT}"
+        GITARA_BUILD_NUMBER=${GITARA_BUILD_NUMBER}
         GITARA_BUILD_TIMESTAMP="${GITARA_BUILD_TIMESTAMP}"
         GITARA_UPDATE_REPO="${GITARA_UPDATE_REPO}"
         GITARA_UPDATE_TAG="${GITARA_UPDATE_TAG}"
@@ -300,5 +302,10 @@ if(GITARA_BUILD_TESTS)
         gitara_shared_code
         gitara_platform_core
     )
+    if(WIN32)
+        # Test wycofywania aktualizacji uruchamia prawdziwe procesy
+        target_sources(GitaraTests PRIVATE app/platform/AutoUpdater.cpp)
+        target_link_libraries(GitaraTests PRIVATE winhttp user32 gdi32)
+    endif()
     add_test(NAME GitaraTests COMMAND GitaraTests)
 endif()

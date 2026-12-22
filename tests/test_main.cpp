@@ -1,4 +1,5 @@
 #include "app/platform/AppPaths.h"
+#include "app/platform/AutoUpdater.h"
 #include "app/platform/EmbeddedAssets.h"
 #include "app/platform/RequestGuard.h"
 #include "app/platform/UpdateLogic.h"
@@ -1493,7 +1494,8 @@ void testPlatformUpdaterAndEmbeddedAssets() {
         "  \"assetName\": \"ApkaGitarowa.exe\",\n"
         "  \"downloadUrl\": \"" + validUrl + "\",\n"
         "  \"sha256\": \"" + validSha + "\",\n"
-        "  \"size\": 4567890\n"
+        "  \"size\": 4567890,\n"
+        "  \"buildNumber\": 57\n"
         "}\n";
     auto parsed = parseUpdateManifest(manifestJson);
     CHECK(parsed.has_value());
@@ -1504,6 +1506,7 @@ void testPlatformUpdaterAndEmbeddedAssets() {
         CHECK(parsed->downloadUrl == validUrl);
         CHECK(parsed->sha256 == validSha);
         CHECK(parsed->size == 4567890ull);
+        CHECK(parsed->buildNumber == 57);
     }
 
     CHECK(!parseUpdateManifest("{\"schema\":2,\"version\":\"0.1.0\",\"commit\":\"" + newerCommit + "\",\"downloadUrl\":\"" + validUrl + "\",\"sha256\":\"" + validSha + "\"}").has_value());
@@ -1524,19 +1527,31 @@ void testPlatformUpdaterAndEmbeddedAssets() {
     // 4. Decyzje auto-update
     CHECK(parsed.has_value());
     if (parsed.has_value()) {
-        CHECK(evaluateUpdate("dev", *parsed, "AlKrul/gitara-apka", false) == UpdateCheckDecision::SkippedDevBuild);
-        CHECK(evaluateUpdate("dev", *parsed, "AlKrul/gitara-apka", true) == UpdateCheckDecision::UpdateAvailable);
-        CHECK(evaluateUpdate(validCommit, *parsed, "AlKrul/gitara-apka") == UpdateCheckDecision::UpdateAvailable);
-        CHECK(evaluateUpdate(newerCommit, *parsed, "AlKrul/gitara-apka") == UpdateCheckDecision::UpToDate);
-        CHECK(evaluateUpdate("FEDCBA9876543210FEDCBA9876543210FEDCBA98", *parsed, "AlKrul/gitara-apka") == UpdateCheckDecision::UpToDate);
+        const std::string_view repo = "AlKrul/gitara-apka";
+        CHECK(evaluateUpdate({"dev", 0, 0}, *parsed, repo) == UpdateCheckDecision::SkippedDevBuild);
+        CHECK(evaluateUpdate({"dev", 0, 0}, *parsed, repo, true) == UpdateCheckDecision::UpdateAvailable);
+        CHECK(evaluateUpdate({validCommit, 0, 0}, *parsed, repo) == UpdateCheckDecision::SkippedDevBuild);
+        CHECK(evaluateUpdate({validCommit, 56, 0}, *parsed, repo) == UpdateCheckDecision::UpdateAvailable);
+        CHECK(evaluateUpdate({newerCommit, 56, 0}, *parsed, repo) == UpdateCheckDecision::UpToDate);
+        CHECK(evaluateUpdate({"FEDCBA9876543210FEDCBA9876543210FEDCBA98", 56, 0}, *parsed, repo) == UpdateCheckDecision::UpToDate);
+        // Starsze lub równe wydanie nie cofa wersji, nawet przy wymuszonym sprawdzeniu
+        CHECK(evaluateUpdate({validCommit, 57, 0}, *parsed, repo) == UpdateCheckDecision::UpToDate);
+        CHECK(evaluateUpdate({validCommit, 58, 0}, *parsed, repo, true) == UpdateCheckDecision::UpToDate);
+        UpdateManifest unnumbered = *parsed;
+        unnumbered.buildNumber = 0;
+        CHECK(evaluateUpdate({validCommit, 1, 0}, unnumbered, repo) == UpdateCheckDecision::UpToDate);
+        // Wycofane wydanie jest pomijane, następne już nie
+        CHECK(evaluateUpdate({validCommit, 56, 57}, *parsed, repo) == UpdateCheckDecision::SkippedFailedBuild);
+        CHECK(evaluateUpdate({validCommit, 56, 57}, *parsed, repo, true) == UpdateCheckDecision::UpdateAvailable);
+        CHECK(evaluateUpdate({validCommit, 55, 56}, *parsed, repo) == UpdateCheckDecision::UpdateAvailable);
 
         UpdateManifest badSha = *parsed;
         badSha.sha256 = "abcd";
-        CHECK(evaluateUpdate(validCommit, badSha, "AlKrul/gitara-apka") == UpdateCheckDecision::InvalidManifest);
+        CHECK(evaluateUpdate({validCommit, 56, 0}, badSha, repo) == UpdateCheckDecision::InvalidManifest);
 
         UpdateManifest badHost = *parsed;
         badHost.downloadUrl = "https://evil.example/ApkaGitarowa.exe";
-        CHECK(evaluateUpdate(validCommit, badHost, "AlKrul/gitara-apka") == UpdateCheckDecision::InvalidManifest);
+        CHECK(evaluateUpdate({validCommit, 56, 0}, badHost, repo) == UpdateCheckDecision::InvalidManifest);
     }
 
     // 5. Parser GITAPAK1 dla zasobów wbudowanych
@@ -1721,9 +1736,98 @@ void testRequestGuard() {
     CHECK(evaluateRequest(RequestInfo{"POST", "/api/closing", host, own, "", ""}, kPort, "") == RequestVerdict::Forbidden);
 }
 
+void testUpdateConfirmationAndRollback() {
+    using namespace gitara::platform;
+    namespace fs = std::filesystem;
+    std::error_code ec;
+#ifdef _WIN32
+    const int pid = _getpid();
+#else
+    const int pid = static_cast<int>(getpid());
+#endif
+    const fs::path dir = fs::temp_directory_path() / ("gitara_update_test_" + std::to_string(pid));
+    fs::create_directories(dir, ec);
+
+    const fs::path failedFile = dir / "failed_update.txt";
+    CHECK(readFailedBuild(failedFile) == 0);
+    CHECK(writeFailedBuild(failedFile, 57));
+    CHECK(readFailedBuild(failedFile) == 57);
+    std::ofstream(failedFile, std::ios::trunc) << "smieci";
+    CHECK(readFailedBuild(failedFile) == 0);
+
+#ifdef _WIN32
+    const fs::path exe = dir / "Apka Test.exe";
+    const fs::path oldExe = dir / "Apka Test.exe.old";
+    auto readAll = [](const fs::path& p) {
+        std::ifstream ifs(p, std::ios::binary);
+        return std::string((std::istreambuf_iterator<char>(ifs)), std::istreambuf_iterator<char>());
+    };
+    // "Nowa wersja" to kopia tego programu; zachowanie wybiera zmienna środowiskowa (patrz main).
+    auto runAs = [&](const char* behaviour) {
+        fs::copy_file(getExecutablePath(), exe, fs::copy_options::overwrite_existing, ec);
+        std::ofstream(oldExe, std::ios::binary | std::ios::trunc) << "poprzednia";
+        _putenv_s("GITARA_TEST_UPDATED_APP", behaviour);
+        const auto status = runUpdatedAppUntilConfirmed(exe, {"--portable", "--update-confirm-event=obce"});
+        _putenv_s("GITARA_TEST_UPDATED_APP", "");
+        return status;
+    };
+
+    CHECK(runAs("confirm") == UpdatedAppStatus::Confirmed);
+    CHECK(fs::exists(oldExe));
+    CHECK(removePreviousVersion(exe));
+    CHECK(!fs::exists(oldExe));
+    CHECK(removePreviousVersion(exe));
+
+    CHECK(runAs("other-instance") == UpdatedAppStatus::Inconclusive);
+    CHECK(runAs("closed") == UpdatedAppStatus::Failed);
+    CHECK(runAs("crash") == UpdatedAppStatus::Failed);
+    CHECK(restorePreviousVersion(exe));
+    CHECK(readAll(exe) == "poprzednia");
+    CHECK(!fs::exists(oldExe));
+    CHECK(!restorePreviousVersion(exe));
+
+    // Uszkodzony plik, którego system w ogóle nie uruchomi
+    std::ofstream(exe, std::ios::binary | std::ios::trunc) << "MZ to nie jest program";
+    CHECK(runUpdatedAppUntilConfirmed(exe, {}) == UpdatedAppStatus::Failed);
+
+    std::ofstream(dir / "Apka Test.exe.new") << "x";
+    std::ofstream(oldExe) << "poprzednia";
+    removePartialDownload(exe);
+    CHECK(!fs::exists(dir / "Apka Test.exe.new"));
+    CHECK(fs::exists(oldExe));
+#endif
+    fs::remove_all(dir, ec);
+}
+
+#ifdef _WIN32
+/// Udaje świeżo zainstalowaną wersję aplikacji w teście wycofywania.
+int runAsUpdatedApp(std::string_view behaviour, int argc, char** argv) {
+    std::string_view eventName;
+    for (int i = 1; i < argc; ++i) {
+        const std::string_view arg(argv[i]);
+        if (arg.substr(0, gitara::platform::kConfirmEventArg.size()) == gitara::platform::kConfirmEventArg) {
+            eventName = arg.substr(gitara::platform::kConfirmEventArg.size());
+        }
+    }
+    if (behaviour == "confirm") gitara::platform::confirmUpdatedApp(eventName);
+    if (behaviour == "other-instance") return gitara::platform::kExitOtherInstanceRunning;
+    return behaviour == "crash" ? 77 : 0;
+}
+#endif
+
 } // namespace
 
-int main() {
+int main(int argc, char** argv) {
+#ifdef _WIN32
+    char behaviour[32]{};
+    std::size_t len = 0;
+    if (getenv_s(&len, behaviour, "GITARA_TEST_UPDATED_APP") == 0 && len > 1) {
+        return runAsUpdatedApp(behaviour, argc, argv);
+    }
+#else
+    (void)argc;
+    (void)argv;
+#endif
     testTheoryConventionsAG();
     testFretboardMaskVoicingsAndHarmonics();
     testDspPitchChordAndSynth();
@@ -1736,6 +1840,7 @@ int main() {
     testUserLibraryPersistenceAndSecurity();
     testPlatformUpdaterAndEmbeddedAssets();
     testRequestGuard();
+    testUpdateConfirmationAndRollback();
 
     std::cout << "========================================\n"
               << "Wynik testow: " << g_passed << " zaliczonych, "

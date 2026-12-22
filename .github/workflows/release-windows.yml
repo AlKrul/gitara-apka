@@ -1,3 +1,5 @@
+# Auto-updater instaluje tylko wydania o wyższym github.run_number. Zmiana nazwy tego pliku
+# zeruje licznik i zatrzymałaby aktualizacje u użytkowników.
 name: Release Windows Executable
 
 on:
@@ -40,6 +42,7 @@ jobs:
           -DGITARA_BUILD_DESKTOP_APP=ON
           -DGITARA_BUILD_TESTS=ON
           -DGITARA_BUILD_COMMIT=${{ github.sha }}
+          -DGITARA_BUILD_NUMBER=${{ github.run_number }}
           -DGITARA_UPDATE_REPO=${{ github.repository }}
           -DGITARA_UPDATE_TAG=latest
 
@@ -82,6 +85,7 @@ jobs:
             --tag "latest" `
             --version "0.1.0" `
             --commit "${{ github.sha }}" `
+            --build-number ${{ github.run_number }} `
             --out-dir "dist"
           if ($LASTEXITCODE -ne 0) { throw "make_manifest.py failed with exit code $LASTEXITCODE" }
 

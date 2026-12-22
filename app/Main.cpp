@@ -1817,6 +1817,7 @@ struct RuntimeConfig {
     bool portable = false;
     int port = 0;
     std::string sessionToken;
+    std::string updateConfirmEvent;
 };
 
 std::mutex gStorageMutex;
@@ -1824,6 +1825,7 @@ std::atomic<bool> gStopRequested{false};
 std::atomic<bool> gHasClientConnected{false};
 std::atomic<long long> gLastClientActivityMs{0};
 std::atomic<long long> gClosingSinceMs{0};
+std::atomic<bool> gUiHeartbeatSeen{false};
 std::atomic<int> gActiveClientThreads{0};
 
 long long nowSteadyMs() noexcept {
@@ -2074,6 +2076,7 @@ void handleClientConnection(gitara::platform::SocketHandle clientFd, const Runti
         sendResponse("200 OK", "application/json; charset=utf-8", body.data(), body.size());
     } else if (path == "/api/heartbeat") {
         markClientActivity();
+        gUiHeartbeatSeen.store(true);
         const char* ok = "{\"ok\":true}";
         sendResponse("200 OK", "application/json; charset=utf-8", ok, std::strlen(ok));
     } else if (path == "/api/closing") {
@@ -2321,6 +2324,9 @@ int appMain(int argc, char** argv) {
         else if (arg == "--no-update") cfg.noUpdate = true;
         else if (arg == "--skip-update-once") cfg.skipUpdateOnce = true;
         else if (arg == "--force-update-check") cfg.forceUpdateCheck = true;
+        else if (arg.substr(0, gitara::platform::kConfirmEventArg.size()) == gitara::platform::kConfirmEventArg) {
+            cfg.updateConfirmEvent = std::string(arg.substr(gitara::platform::kConfirmEventArg.size()));
+        }
         else if (arg == "--portable") cfg.portable = true;
         else if (arg == "--no-browser") cfg.noBrowser = true;
         else if (arg == "--auto-shutdown") cfg.autoShutdown = true;
@@ -2332,6 +2338,7 @@ int appMain(int argc, char** argv) {
         gitara::platform::attachConsoleIfPresent();
         std::cout << "Apka Gitarowa v" << GITARA_APP_VERSION
                   << " (" << GITARA_BUILD_SHORT_COMMIT
+                  << ", build " << GITARA_BUILD_NUMBER
                   << ", built " << GITARA_BUILD_TIMESTAMP
                   << ", repo " << GITARA_UPDATE_REPO << ")\n";
         return 0;
@@ -2349,7 +2356,8 @@ int appMain(int argc, char** argv) {
     cfg.allowDiskDevAssets = !cfg.embeddedOnly;
 #endif
 
-    gitara::platform::cleanupPreviousUpdateArtifacts();
+    const std::filesystem::path exePath = gitara::platform::getExecutablePath();
+    gitara::platform::removePartialDownload(exePath);
 
     auto notifyStartupError = [&](const char* asciiMsg, const wchar_t* wideMsg) {
         std::cerr << asciiMsg << "\n";
@@ -2377,15 +2385,17 @@ int appMain(int argc, char** argv) {
         const int existingPort = readActivePortFile(cfg.paths.activePortFile);
         if (existingPort > 0 && gitara::platform::probeLocalhostPing(existingPort, 500)) {
             (void)gitara::platform::launchAppWindow(existingPort, cfg.paths);
-            return 0;
         }
-        return 0;
+        return cfg.updateConfirmEvent.empty() ? 0 : gitara::platform::kExitOtherInstanceRunning;
     }
 
     const bool envNoUpdate = isEnvFlagSet("GITARA_NO_UPDATE");
     if (!cfg.noUpdate && !cfg.skipUpdateOnce && !envNoUpdate) {
         gitara::platform::AutoUpdateOptions updOpts{};
+        const std::filesystem::path failedBuildFile = cfg.paths.runtimeDir / "failed_update.txt";
         updOpts.currentCommit = GITARA_BUILD_COMMIT;
+        updOpts.currentBuild = GITARA_BUILD_NUMBER;
+        updOpts.failedBuild = gitara::platform::readFailedBuild(failedBuildFile);
         updOpts.repo = GITARA_UPDATE_REPO;
         updOpts.tag = GITARA_UPDATE_TAG;
         updOpts.forceCheck = cfg.forceUpdateCheck;
@@ -2394,10 +2404,20 @@ int appMain(int argc, char** argv) {
         const auto outcome = gitara::platform::runPreLaunchAutoUpdate(updOpts);
         if (outcome.result == gitara::platform::AutoUpdateResult::UpdatedAndRelaunchReady) {
             singleInstance.release();
-            if (gitara::platform::spawnRelaunchedApp(outcome.relaunchExePath, forwardArgs)) {
+            const auto status = gitara::platform::runUpdatedAppUntilConfirmed(
+                outcome.relaunchExePath, forwardArgs);
+            if (status != gitara::platform::UpdatedAppStatus::Failed) {
                 return 0;
             }
-            (void)singleInstance.acquire(0);
+            // Nowa wersja zakończyła się przed potwierdzeniem startu: wracamy do poprzedniej
+            // i nie pobieramy tego samego wydania ponownie.
+            if (gitara::platform::restorePreviousVersion(outcome.relaunchExePath)) {
+                gitara::platform::ensureAppDirectories(cfg.paths);
+                gitara::platform::writeFailedBuild(failedBuildFile, outcome.installedBuild);
+            }
+            if (!singleInstance.acquire(2500)) {
+                return 0;
+            }
         }
     }
 #endif
@@ -2466,8 +2486,22 @@ int appMain(int argc, char** argv) {
     const long long startTimeMs = nowSteadyMs();
     gLastClientActivityMs.store(startTimeMs);
     long long browserExitedAtMs = 0;
+    bool startConfirmed = false;
+    int oldVersionRemovalTries = 0;
 
     while (!gStopRequested.load()) {
+        // Start uznajemy za udany, gdy odezwie się interfejs (bez okna: gdy działa serwer).
+        if (!startConfirmed && (cfg.noBrowser || gUiHeartbeatSeen.load())) {
+            startConfirmed = true;
+            gitara::platform::confirmUpdatedApp(cfg.updateConfirmEvent);
+            oldVersionRemovalTries = 50; // poprzedni proces może jeszcze chwilę blokować plik .old
+        }
+        if (oldVersionRemovalTries > 0) {
+            oldVersionRemovalTries = gitara::platform::removePreviousVersion(exePath)
+                ? 0
+                : oldVersionRemovalTries - 1;
+        }
+
         const int ready = gitara::platform::waitReadableMs(serverFd, 200);
         if (ready > 0) {
             sockaddr_in clientAddr{};

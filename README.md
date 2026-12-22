@@ -28,6 +28,7 @@ Aplikacja jest spakowana w jednym pliku wykonywalnym i nie wymaga instalacji ża
 ### Aktualizacje i dane
 
 - Przy uruchomieniu aplikacja sprawdza `manifest.json` wydania `latest` z weryfikacją SHA-256 i sama aktualizuje plik `.exe`. Możesz kliknąć **Pomiń** lub nacisnąć `Esc`, aby uruchomić ją od razu offline.
+- Instalowane są tylko wydania o wyższym numerze. Jeśli nowa wersja zakończy się, zanim wyświetli interfejs, aplikacja sama wraca do poprzedniej i pomija wadliwe wydanie.
 - Twoje ustawienia i własna biblioteka (`settings.json`, `user_library/`) zapisują się w `%APPDATA%\ApkaGitarowa`, dzięki czemu aktualizacje ich nie nadpisują.
 
 ### Parametry uruchomienia
@@ -90,7 +91,7 @@ Wymagane narzędzia: **Visual Studio Build Tools** z pakietem C++, **CMake 3.24+
   ```
 - **Alternatywnie bezpośrednio przez CMake:**
   ```bat
-  cmake -B build -DGITARA_BUILD_JUCE_APP=OFF -DGITARA_BUILD_DESKTOP_APP=ON -DGITARA_BUILD_TESTS=ON
+  cmake -B build -DGITARA_BUILD_JUCE_APP=OFF -DGITARA_BUILD_DESKTOP_APP=ON -DGITARA_BUILD_TESTS=ON -DGITARA_BUILD_COMMIT=dev
   cmake --build build --config Release --parallel
   ctest --test-dir build --output-on-failure -C Release
   ```
