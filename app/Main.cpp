@@ -2237,6 +2237,9 @@ int runHeadlessCheck(bool embeddedOnly) {
         verifyWebAsset("/web/js/neckVisualizer3d.js", "javascript") &&
         verifyWebAsset("/web/js/guitar3d/guitarBlueprints.js", "javascript") &&
         verifyWebAsset("/web/js/guitar3d/guitarMeshBuilder.js", "javascript") &&
+        verifyWebAsset("/web/js/guitar3d/meshWriter.js", "javascript") &&
+        verifyWebAsset("/web/js/guitar3d/guitarHardware.js", "javascript") &&
+        verifyWebAsset("/web/js/guitar3d/sceneBackdrops.js", "javascript") &&
         verifyWebAsset("/web/js/guitar3d/guitarWebGL.js", "javascript") &&
         verifyWebAsset("/web/js/guitar3d/visualizerLibrary.js", "javascript");
 

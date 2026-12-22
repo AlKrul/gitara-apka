@@ -5,6 +5,14 @@
  */
 
 import { VERTEX_STRIDE } from './guitarMeshBuilder.js';
+import {
+  BACKDROP_COMPOSITE_FRAG_SRC,
+  BACKDROP_COMPOSITE_VERT_SRC,
+  BACKDROP_FRAG_SRC,
+  BACKDROP_VERT_SRC,
+  buildBackdropCamera,
+  buildBackdropScene
+} from './sceneBackdrops.js';
 
 const LIGHT_DIR = [-0.34, -0.52, 0.78];
 const SHADOW_W = 4096;
@@ -64,6 +72,7 @@ uniform vec3 uLightDir;
 uniform mat4 uLightProj;
 uniform sampler2DShadow uShadowMap;
 uniform float uHasShadow;
+uniform vec3 uEnvTint;
 
 out vec4 outColor;
 
@@ -115,7 +124,7 @@ vec3 studioEnv(vec3 d, float rough) {
   col += vec3(1.00, 0.97, 0.93) * 1.55 * energy * front * box(p, vec2(-0.30, -0.95), vec2(1.05, 0.30), soft);
   col += vec3(0.80, 0.88, 1.00) * 0.75 * energy * front * box(p, vec2(1.35, 0.25), vec2(0.16, 0.95), soft);
   col += vec3(1.00, 0.86, 0.70) * 0.42 * energy * front * box(p, vec2(-0.55, 1.10), vec2(0.70, 0.10), soft);
-  return col;
+  return col * uEnvTint;
 }
 
 float shadowAt(vec3 pos, vec3 N) {
@@ -209,6 +218,10 @@ void main() {
     rough = 0.26;
     spec = 0.07;
     coat = 0.35;
+  } else if (vMatId == 7) {
+    // Taśma uzwojeń, filc, wnętrza frezów: pełny mat
+    rough = 0.92;
+    spec = 0.015;
   } else {
     if (vColor.r > vColor.b * 1.4 && vColor.r < 0.38) {
       float tort = fbmAA(vWorldPos.xy * 0.14);
@@ -254,8 +267,9 @@ void main() {
     float fc = (0.04 + 0.96 * pow(1.0 - ndotv, 5.0)) * coat;
     lit *= 1.0 - fc;
     lit += studioEnv(R, coatRough) * fc * 0.80 * occl;
-    float ac = max(0.006, coatRough * coatRough);
-    lit += key * nl1 * fc * 0.25 * min(ggx(max(dot(N, H1), 0.0), ac), 22.0);
+    // Miękkie nasycenie zamiast twardego obcięcia: odblask lampy gaśnie płynnie, bez tarczy o ostrej krawędzi
+    float hl = ggx(max(dot(N, H1), 0.0), max(0.045, coatRough * coatRough));
+    lit += key * nl1 * fc * 0.25 * hl / (1.0 + hl / 9.0);
   }
 
   // Filmowa krzywa tonalna (ACES) i kodowanie sRGB + drobny dithering przeciw pasom na czerni
@@ -334,6 +348,207 @@ function linkProgram(gl, vsSrc, fsSrc) {
   return prog;
 }
 
+function bindVertexLayout(gl) {
+  const stride = VERTEX_STRIDE * 4;
+  [[3, 0], [3, 12], [2, 24], [3, 32], [1, 44]].forEach(([size, offset], loc) => {
+    gl.enableVertexAttribArray(loc);
+    gl.vertexAttribPointer(loc, size, gl.FLOAT, false, stride, offset);
+  });
+}
+
+/** Napis na wzmacniaczach: pochyłe pismo odręczne z czcionek systemowych, bez cudzych znaków towarowych. */
+function createLogoTexture(gl) {
+  const cv = document.createElement('canvas');
+  cv.width = 512;
+  cv.height = 144;
+  const c2 = cv.getContext('2d');
+  c2.fillStyle = '#000';
+  c2.fillRect(0, 0, cv.width, cv.height);
+  c2.fillStyle = '#fff';
+  c2.strokeStyle = '#fff';
+  c2.lineWidth = 5;
+  c2.textAlign = 'center';
+  c2.textBaseline = 'middle';
+  c2.font = 'italic 700 128px "Brush Script MT", "Segoe Script", "Lucida Handwriting", cursive';
+  c2.fillText('Gitarowa', 256, 74, 480);
+  c2.strokeText('Gitarowa', 256, 74, 480);
+  const tex = gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_2D, tex);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, cv);
+  gl.generateMipmap(gl.TEXTURE_2D);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  return tex;
+}
+
+const MAX_BACKDROP_W = 1920;
+
+/**
+ * Sceneria renderowana do tekstury i odświeżana tylko po zmianie kadru, więc podczas odtwarzania
+ * ze stałą kamerą kosztuje jeden pełnoekranowy przebieg.
+ */
+function createBackdropRenderer(gl) {
+  const prog = linkProgram(gl, BACKDROP_VERT_SRC, BACKDROP_FRAG_SRC);
+  const comp = linkProgram(gl, BACKDROP_COMPOSITE_VERT_SRC, BACKDROP_COMPOSITE_FRAG_SRC);
+  if (!prog || !comp) {
+    if (prog) gl.deleteProgram(prog);
+    if (comp) gl.deleteProgram(comp);
+    return null;
+  }
+  const u = {};
+  ['uViewProj', 'uMirror', 'uEye', 'uAmbient', 'uLightPos', 'uLightCol', 'uReflect', 'uFog', 'uLogo'].forEach(n => { u[n] = gl.getUniformLocation(prog, n); });
+  const uc = {};
+  ['uTex', 'uDim', 'uBlur'].forEach(n => { uc[n] = gl.getUniformLocation(comp, n); });
+  const emptyVao = gl.createVertexArray();
+  const logo = createLogoTexture(gl);
+  const samples = Math.min(4, gl.getParameter(gl.MAX_SAMPLES) || 0);
+  const meshes = new Map();
+  let target = null;
+  let lastKey = '';
+
+  function getMesh(scene) {
+    if (meshes.has(scene.id)) return meshes.get(scene.id);
+    const vao = gl.createVertexArray();
+    const vbo = gl.createBuffer();
+    gl.bindVertexArray(vao);
+    gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
+    gl.bufferData(gl.ARRAY_BUFFER, scene.vertices, gl.STATIC_DRAW);
+    bindVertexLayout(gl);
+    gl.bindVertexArray(null);
+    const entry = { vao, vbo };
+    meshes.set(scene.id, entry);
+    return entry;
+  }
+
+  function freeTarget() {
+    if (!target) return;
+    gl.deleteFramebuffer(target.msaa);
+    gl.deleteFramebuffer(target.fbo);
+    gl.deleteRenderbuffer(target.color);
+    gl.deleteRenderbuffer(target.depth);
+    gl.deleteTexture(target.tex);
+    target = null;
+  }
+
+  function ensureTarget(w, h) {
+    if (target && target.w === w && target.h === h) return true;
+    freeTarget();
+    const t = { w, h, msaa: gl.createFramebuffer(), fbo: gl.createFramebuffer(), color: gl.createRenderbuffer(), depth: gl.createRenderbuffer(), tex: gl.createTexture() };
+    gl.bindRenderbuffer(gl.RENDERBUFFER, t.color);
+    gl.renderbufferStorageMultisample(gl.RENDERBUFFER, samples, gl.RGBA8, w, h);
+    gl.bindRenderbuffer(gl.RENDERBUFFER, t.depth);
+    gl.renderbufferStorageMultisample(gl.RENDERBUFFER, samples, gl.DEPTH_COMPONENT24, w, h);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, t.msaa);
+    gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.RENDERBUFFER, t.color);
+    gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, t.depth);
+    let ok = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
+    gl.bindTexture(gl.TEXTURE_2D, t.tex);
+    gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, w, h);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, t.fbo);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t.tex, 0);
+    ok = ok && gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    target = t;
+    if (!ok) freeTarget();
+    return ok;
+  }
+
+  function drawScene(scene, view) {
+    const mesh = getMesh(scene);
+    const cam = buildBackdropCamera(view);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, target.msaa);
+    gl.viewport(0, 0, target.w, target.h);
+    gl.clearColor(0.01, 0.01, 0.012, 1);
+    gl.enable(gl.DEPTH_TEST);
+    gl.depthMask(true);
+    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    gl.useProgram(prog);
+    gl.uniformMatrix4fv(u.uViewProj, false, cam.viewProj);
+    gl.uniform3fv(u.uEye, cam.eye);
+    gl.uniform3fv(u.uAmbient, scene.ambient);
+    gl.uniform3fv(u.uFog, scene.fog);
+    const pos = new Float32Array(20);
+    const col = new Float32Array(15);
+    scene.lights.slice(0, 5).forEach((l, i) => {
+      pos.set([...l.pos, l.r], i * 4);
+      col.set(l.col, i * 3);
+    });
+    gl.uniform4fv(u.uLightPos, pos);
+    gl.uniform3fv(u.uLightCol, col);
+    gl.uniform1f(u.uReflect, scene.reflect);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, logo);
+    gl.uniform1i(u.uLogo, 0);
+    gl.bindVertexArray(mesh.vao);
+    if (scene.reflect > 0) {
+      gl.uniform1f(u.uMirror, -1);
+      gl.drawArrays(gl.TRIANGLES, scene.solid.first, scene.solid.count);
+    }
+    gl.uniform1f(u.uMirror, 1);
+    gl.enable(gl.BLEND);
+    gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE);
+    gl.drawArrays(gl.TRIANGLES, scene.floor.first, scene.floor.count);
+    gl.disable(gl.BLEND);
+    gl.drawArrays(gl.TRIANGLES, scene.solid.first, scene.solid.count);
+    if (scene.glow.count > 0) {
+      gl.enable(gl.BLEND);
+      gl.blendFuncSeparate(gl.ONE, gl.ONE, gl.ZERO, gl.ONE);
+      gl.depthMask(false);
+      gl.drawArrays(gl.TRIANGLES, scene.glow.first, scene.glow.count);
+      gl.depthMask(true);
+      gl.disable(gl.BLEND);
+    }
+    gl.bindVertexArray(null);
+    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, target.msaa);
+    gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, target.fbo);
+    gl.blitFramebuffer(0, 0, target.w, target.h, 0, 0, target.w, target.h, gl.COLOR_BUFFER_BIT, gl.NEAREST);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  }
+
+  return {
+    /** Rysuje scenerię na całym płótnie (przed gitarą). view: kadr nakładki w px CSS. */
+    draw(scene, view, canvasW, canvasH) {
+      const k = Math.min(1, MAX_BACKDROP_W / canvasW);
+      const w = Math.max(1, Math.round(canvasW * k));
+      const h = Math.max(1, Math.round(canvasH * k));
+      const key = [scene.id, w, h, view.width, view.height, view.tabBottom.toFixed(1), view.panMm.toFixed(1), view.zoom.toFixed(3), view.angleDeg.toFixed(1)].join('|');
+      if (!ensureTarget(w, h)) return false;
+      if (key !== lastKey) {
+        drawScene(scene, view);
+        lastKey = key;
+      }
+      gl.viewport(0, 0, canvasW, canvasH);
+      gl.disable(gl.DEPTH_TEST);
+      gl.useProgram(comp);
+      gl.activeTexture(gl.TEXTURE0);
+      gl.bindTexture(gl.TEXTURE_2D, target.tex);
+      gl.uniform1i(uc.uTex, 0);
+      gl.uniform1f(uc.uDim, scene.dim);
+      gl.uniform1f(uc.uBlur, h / 420);
+      gl.bindVertexArray(emptyVao);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+      gl.bindVertexArray(null);
+      return true;
+    },
+    dispose() {
+      freeTarget();
+      for (const m of meshes.values()) {
+        gl.deleteVertexArray(m.vao);
+        gl.deleteBuffer(m.vbo);
+      }
+      meshes.clear();
+      gl.deleteTexture(logo);
+      gl.deleteVertexArray(emptyVao);
+      gl.deleteProgram(prog);
+      gl.deleteProgram(comp);
+    }
+  };
+}
+
 export function createGuitarWebGLRenderer(canvas) {
   if (!canvas || typeof canvas.getContext !== 'function') {
     return {
@@ -383,12 +598,14 @@ export function createGuitarWebGLRenderer(canvas) {
   const uLightProjLoc = loc('uLightProj');
   const uShadowMapLoc = loc('uShadowMap');
   const uHasShadowLoc = loc('uHasShadow');
+  const uEnvTintLoc = loc('uEnvTint');
   const shadowProg = linkProgram(gl, SHADOW_VERT_SRC, SHADOW_FRAG_SRC);
   const uShadowLightProjLoc = shadowProg ? gl.getUniformLocation(shadowProg, 'uLightProj') : null;
   const maxSize = Math.min(gl.getParameter(gl.MAX_TEXTURE_SIZE) || 4096, gl.getParameter(gl.MAX_RENDERBUFFER_SIZE) || 4096);
   const lightLen = Math.hypot(...LIGHT_DIR);
   const gpuCache = new Map();
   let disposed = false;
+  let backdrops = null; // tworzone przy pierwszym użyciu; false = GPU nie obsłużył scenerii
 
   // Siatka i światło są nieruchome, więc mapa cienia powstaje raz na model
   function renderShadowMap(vao, vertexCount, lightProj) {
@@ -441,17 +658,7 @@ export function createGuitarWebGLRenderer(canvas) {
     gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
     gl.bufferData(gl.ARRAY_BUFFER, meshData.vertices, gl.STATIC_DRAW);
 
-    const strideBytes = VERTEX_STRIDE * 4;
-    gl.enableVertexAttribArray(0);
-    gl.vertexAttribPointer(0, 3, gl.FLOAT, false, strideBytes, 0);
-    gl.enableVertexAttribArray(1);
-    gl.vertexAttribPointer(1, 3, gl.FLOAT, false, strideBytes, 12);
-    gl.enableVertexAttribArray(2);
-    gl.vertexAttribPointer(2, 2, gl.FLOAT, false, strideBytes, 24);
-    gl.enableVertexAttribArray(3);
-    gl.vertexAttribPointer(3, 3, gl.FLOAT, false, strideBytes, 32);
-    gl.enableVertexAttribArray(4);
-    gl.vertexAttribPointer(4, 1, gl.FLOAT, false, strideBytes, 44);
+    bindVertexLayout(gl);
 
     gl.bindVertexArray(null);
     const lightProj = buildLightProj(meshData.vertices, VERTEX_STRIDE);
@@ -475,18 +682,28 @@ export function createGuitarWebGLRenderer(canvas) {
       }
       gl.viewport(0, 0, pw, ph);
     },
-    render(meshData, camState) {
+    render(meshData, camState, { backdropId = 'plain', backdropView = null } = {}) {
       if (disposed || !meshData || !camState) return false;
       const gpuMesh = getOrUploadMesh(meshData);
       if (!gpuMesh || gpuMesh.vertexCount <= 0) return false;
 
+      gl.viewport(0, 0, canvas.width, canvas.height);
       gl.enable(gl.DEPTH_TEST);
       gl.depthFunc(gl.LEQUAL);
       gl.disable(gl.CULL_FACE);
       gl.clearColor(0, 0, 0, 0);
       gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
 
+      const scene = backdropView ? buildBackdropScene(backdropId) : null;
+      let tint = [1, 1, 1];
+      if (scene) {
+        if (backdrops === null) backdrops = createBackdropRenderer(gl) || false;
+        if (backdrops && backdrops.draw(scene, backdropView, canvas.width, canvas.height)) tint = scene.tint;
+        gl.enable(gl.DEPTH_TEST);
+      }
+
       gl.useProgram(prog);
+      gl.uniform3fv(uEnvTintLoc, tint);
       gl.uniformMatrix4fv(uViewProjLoc, false, camState.viewProj);
       gl.uniform3f(uCamPosLoc, camState.eye[0], camState.eye[1], camState.eye[2]);
       gl.uniform3f(uLightDirLoc, LIGHT_DIR[0] / lightLen, LIGHT_DIR[1] / lightLen, LIGHT_DIR[2] / lightLen);
@@ -510,6 +727,7 @@ export function createGuitarWebGLRenderer(canvas) {
         if (entry.shadowTex) gl.deleteTexture(entry.shadowTex);
       }
       gpuCache.clear();
+      if (backdrops) backdrops.dispose();
       if (prog) gl.deleteProgram(prog);
       if (shadowProg) gl.deleteProgram(shadowProg);
     }

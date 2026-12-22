@@ -1,7 +1,8 @@
 /**
  * Wizualizer 3D Gitary (moduł produkcyjny web/js/neckVisualizer3d.js):
  *  - Prawdziwy renderer WebGL2 3D z wymiarami CAD (mm), radius podstrunnicy, 3D progami i kluczami
- *  - 4 modele gitar: Superstrat (Ibanez RG), Les Paul (Goldtop), Akustyczna (Martin D-28), Bas (Jazz Bass)
+ *  - 5 modeli gitar: Superstrat i Superstrat FR (Ibanez RG), Les Paul (Goldtop), Akustyczna (Martin D-28), Bas (Jazz Bass)
+ *  - Scenerie 3D za gitarą (sceneBackdrops.js), suwak kąta 0-75° i przesuwanie wzdłuż gryfu środkowym przyciskiem
  *  - Nakładka 2D zsynchronizowana tą samą macierzą viewProj: wyraźne struny z fizyką drgań
  *    od dociśniętego progu do mostka oraz kompaktowe, niezasłaniające znaczniki dźwięków
  */
@@ -14,16 +15,23 @@ import {
   getGuitarModel,
   getModelContours,
   getNeckHalfW,
+  getStringRestZ,
   getStringYMm
 } from './guitar3d/guitarBlueprints.js';
 import {
+  VIEW_ANGLE_DEFAULT_DEG,
+  VIEW_ANGLE_MAX_DEG,
+  VIEW_ANGLE_MIN_DEG,
   buildCameraMatrices,
   buildGuitarMesh,
-  orbitFromDrag,
+  clampPanMm,
+  clampViewAngle,
+  panFromDrag,
   projectWorldPoint,
   samplePathCmds
 } from './guitar3d/guitarMeshBuilder.js';
 import { createGuitarWebGLRenderer } from './guitar3d/guitarWebGL.js';
+import { DEFAULT_BACKDROP_ID, SCENE_BACKDROPS, resolveBackdropId } from './guitar3d/sceneBackdrops.js';
 import {
   buildVisualizerLibraryCatalog,
   renderVisualizerLibraryHtml
@@ -463,9 +471,8 @@ const vizUiState = {
   autoCenterCam: true,
   showFingers: false,
   guitarZoom: 1.0,
-  cameraTilt: 0.0,
-  orbitYaw: 0,
-  orbitPitch: 0,
+  viewAngleDeg: VIEW_ANGLE_DEFAULT_DEG,
+  backdropId: DEFAULT_BACKDROP_ID,
   manualModelChosen: false,
   lastSourceId: '',
   lastTitle: '',
@@ -490,6 +497,7 @@ function loadVizUiStateOnce() {
     if (typeof parsed.lastTitle === 'string') vizUiState.lastTitle = parsed.lastTitle;
     if (typeof parsed.modelId === 'string' && GUITAR_MODELS[parsed.modelId]) vizUiState.modelId = parsed.modelId;
     if (parsed.vizStyle === 'notes' || parsed.vizStyle === 'pro') vizUiState.vizStyle = parsed.vizStyle;
+    if (typeof parsed.backdropId === 'string') vizUiState.backdropId = resolveBackdropId(parsed.backdropId);
   } catch (_) {}
 }
 
@@ -503,7 +511,8 @@ function saveVizUiState() {
       lastSourceId: vizUiState.lastSourceId,
       lastTitle: vizUiState.lastTitle,
       modelId: vizUiState.modelId,
-      vizStyle: vizUiState.vizStyle
+      vizStyle: vizUiState.vizStyle,
+      backdropId: vizUiState.backdropId
     }));
   } catch (_) {}
 }
@@ -844,9 +853,8 @@ export function mount(stageEl, hostApi = null, mountOpts = {}) {
     showUpcoming: Boolean(vizUiState.showUpcoming),
     speedPct: Math.max(10, Math.min(200, Number(vizUiState.speedPct) || 100)),
     showFingers: Boolean(vizUiState.showFingers),
-    cameraTilt: Number.isFinite(vizUiState.cameraTilt) ? vizUiState.cameraTilt : 0.0,
-    orbitYaw: vizUiState.orbitYaw,
-    orbitPitch: vizUiState.orbitPitch,
+    viewAngleDeg: clampViewAngle(vizUiState.viewAngleDeg),
+    backdropId: resolveBackdropId(vizUiState.backdropId),
     guitarZoom: Number.isFinite(vizUiState.guitarZoom) ? vizUiState.guitarZoom : 1.0,
     bassAdaptedCache: { src: null, adapted: null },
     playheadBeats: 0,
@@ -859,7 +867,9 @@ export function mount(stageEl, hostApi = null, mountOpts = {}) {
     destroyed: false,
     camCenterMm: 185,
     camVelMm: 0,
-    targetCenterMm: 185
+    targetCenterMm: 185,
+    isPanning: false,
+    panGlide: false
   };
 
   stageEl.innerHTML = `
@@ -871,6 +881,9 @@ export function mount(stageEl, hostApi = null, mountOpts = {}) {
         <button id="labVizRefreshBtn" type="button" title="Odśwież źródła z bibliotek, Studio TAB, Kompozytora i Sweep Picking" style="background:var(--bg-card, #211c18);color:var(--text, #f5f2eb);border:1px solid var(--border, #332b24);border-radius:7px;padding:5px 9px;font-size:11.5px;font-weight:700;cursor:pointer;flex:0 0 auto;">↻ Odśwież</button>
         <select id="labVizModelSelect" title="Model gitary 3D" style="width:auto;flex:0 0 auto;background:var(--bg-card, #211c18);color:var(--accent, #f39237);border:1px solid rgba(243,146,55,0.36);border-radius:7px;padding:5px 8px;font-size:12px;font-weight:700;">
           ${Object.values(GUITAR_MODELS).map(m => `<option value="${m.id}">${m.label}</option>`).join('')}
+        </select>
+        <select id="labVizBackdropSelect" title="Sceneria za gitarą" aria-label="Sceneria za gitarą" style="width:auto;flex:0 0 auto;max-width:210px;background:var(--bg-card, #211c18);color:var(--text, #f5f2eb);border:1px solid var(--border, #332b24);border-radius:7px;padding:5px 8px;font-size:12px;font-weight:600;">
+          ${SCENE_BACKDROPS.map(b => `<option value="${b.id}">Tło: ${b.label}</option>`).join('')}
         </select>
         <div id="labVizStyleToggle" title="Styl wizualizacji podstrunnicy" style="display:inline-flex;gap:2px;background:var(--bg-main, #110e0c);padding:2px;border-radius:7px;border:1px solid var(--border, #332b24);flex:0 0 auto;">
           <button type="button" class="lab-viz-style-btn" data-viz-style="notes" style="background:transparent;color:var(--text-muted, #9ca3af);border:none;border-radius:5px;padding:4px 8px;font-size:11px;font-weight:700;cursor:pointer;">1: Nuty</button>
@@ -904,9 +917,10 @@ export function mount(stageEl, hostApi = null, mountOpts = {}) {
             <input id="labVizZoomSlider" type="range" min="55" max="165" step="5" value="${Math.round(state.guitarZoom * 100)}" style="width:54px;accent-color:var(--accent, #f39237);">
             <span id="labVizZoomLabel" style="font-variant-numeric:tabular-nums;min-width:34px;font-weight:700;color:var(--accent, #f39237);">100%</span>
           </label>
-          <label style="display:flex;align-items:center;gap:4px;font-size:11px;color:var(--text-muted, #9ca3af);" title="Kąt 3D: od domyślnego skosu do widoku jak trzymając gitarę w ręce. Dowolny obrót: przytrzymaj środkowy przycisk myszy na gitarze i przeciągnij (dwuklik = reset)">
-            Kąt 3D
-            <input id="labVizTiltSlider" type="range" min="0" max="100" step="1" value="${Math.round(state.cameraTilt * 100)}" style="width:52px;accent-color:var(--accent, #f39237);">
+          <label style="display:flex;align-items:center;gap:4px;font-size:11px;color:var(--text-muted, #9ca3af);" title="Kąt pochylenia gitary: 0° = widok na wprost, 75° = widok z ręki grającego. Przesuwanie wzdłuż gryfu: przytrzymaj środkowy przycisk myszy i przeciągnij w lewo lub w prawo (dwuklik = reset widoku)">
+            Kąt
+            <input id="labVizTiltSlider" type="range" min="${VIEW_ANGLE_MIN_DEG}" max="${VIEW_ANGLE_MAX_DEG}" step="1" value="${Math.round(state.viewAngleDeg)}" style="width:76px;accent-color:var(--accent, #f39237);">
+            <span id="labVizTiltLabel" style="font-variant-numeric:tabular-nums;min-width:26px;font-weight:700;color:var(--accent, #f39237);">${Math.round(state.viewAngleDeg)}°</span>
           </label>
         </div>
       </div>
@@ -934,6 +948,7 @@ export function mount(stageEl, hostApi = null, mountOpts = {}) {
   const trackSelect = stageEl.querySelector('#labVizTrackSelect');
   const refreshBtn = stageEl.querySelector('#labVizRefreshBtn');
   const modelSelect = stageEl.querySelector('#labVizModelSelect');
+  const backdropSelect = stageEl.querySelector('#labVizBackdropSelect');
   const playBtn = stageEl.querySelector('#labVizPlayBtn');
   const stopBtn = stageEl.querySelector('#labVizStopBtn');
   const prevBtn = stageEl.querySelector('#labVizPrevBtn');
@@ -951,6 +966,7 @@ export function mount(stageEl, hostApi = null, mountOpts = {}) {
   const zoomSlider = stageEl.querySelector('#labVizZoomSlider');
   const zoomLabel = stageEl.querySelector('#labVizZoomLabel');
   const tiltSlider = stageEl.querySelector('#labVizTiltSlider');
+  const tiltLabel = stageEl.querySelector('#labVizTiltLabel');
   const titleText = stageEl.querySelector('#labVizTitleText');
   const readoutText = stageEl.querySelector('#labVizReadoutText');
   const canvasWrap = stageEl.querySelector('#labVizCanvasWrap');
@@ -1065,7 +1081,9 @@ export function mount(stageEl, hostApi = null, mountOpts = {}) {
     fingersBtn.style.color = state.showFingers ? '#4ade80' : 'var(--text-muted, #9ca3af)';
     if (zoomSlider) zoomSlider.value = String(Math.round(state.guitarZoom * 100));
     if (zoomLabel) zoomLabel.textContent = `${Math.round(state.guitarZoom * 100)}%`;
-    if (tiltSlider) tiltSlider.value = String(Math.round(state.cameraTilt * 100));
+    if (tiltSlider) tiltSlider.value = String(Math.round(state.viewAngleDeg));
+    if (tiltLabel) tiltLabel.textContent = `${Math.round(state.viewAngleDeg)}°`;
+    if (backdropSelect) backdropSelect.value = state.backdropId;
     modelSelect.value = state.modelId;
     if (seq) titleText.textContent = seq.title;
   }
@@ -1510,6 +1528,8 @@ export function mount(stageEl, hostApi = null, mountOpts = {}) {
     void meshData;
   }
 
+  let lastCamState = null;
+
   function drawScene(nowMs, dtSec) {
     const { w, h, scaleX, scaleY } = resizeCanvases();
     ctx.save();
@@ -1740,34 +1760,42 @@ export function mount(stageEl, hostApi = null, mountOpts = {}) {
       }
     }
 
-    const stiffness = 16.0;
-    const damping = 2.0 * Math.sqrt(stiffness);
-    const camDiff = state.targetCenterMm - state.camCenterMm;
-    const accel = camDiff * stiffness - state.camVelMm * damping;
-    state.camVelMm += accel * dtSec;
-    state.camCenterMm += state.camVelMm * dtSec;
-    if (Math.abs(camDiff) < 0.25 && Math.abs(state.camVelMm) < 0.5) {
-      state.camCenterMm = state.targetCenterMm;
+    if (state.isPanning || state.panGlide) {
+      // Ręczne przesuwanie: szybkie, wykładnicze dochodzenie do kursora (stabilne przy każdym dt)
+      state.camCenterMm += (state.targetCenterMm - state.camCenterMm) * (1 - Math.exp(-dtSec * 20));
       state.camVelMm = 0;
+      if (!state.isPanning && Math.abs(state.targetCenterMm - state.camCenterMm) < 0.1) state.panGlide = false;
+    } else {
+      const stiffness = 16.0;
+      const damping = 2.0 * Math.sqrt(stiffness);
+      const camDiff = state.targetCenterMm - state.camCenterMm;
+      const accel = camDiff * stiffness - state.camVelMm * damping;
+      state.camVelMm += accel * dtSec;
+      state.camCenterMm += state.camVelMm * dtSec;
+      if (Math.abs(camDiff) < 0.25 && Math.abs(state.camVelMm) < 0.5) {
+        state.camCenterMm = state.targetCenterMm;
+        state.camVelMm = 0;
+      }
     }
 
     const camState = buildCameraMatrices({
       camCenterMm: state.camCenterMm,
-      tilt: state.cameraTilt,
-      orbitYaw: state.orbitYaw,
-      orbitPitch: state.orbitPitch,
+      angleDeg: state.viewAngleDeg,
       zoom: state.guitarZoom,
       width: w,
       height: h,
-      tabBottom,
-      scaleLenMm
+      tabBottom
     });
+    lastCamState = camState;
 
     // ---------------------------------------------------------
     // 2. RENDERING GITARY 3D W WEBGL2 (LUB FALLBACK 2D)
     // ---------------------------------------------------------
     const meshData = buildGuitarMesh(model.id, nStr);
-    const glRendered = webgl.isAvailable() && webgl.render(meshData, camState);
+    const glRendered = webgl.isAvailable() && webgl.render(meshData, camState, {
+      backdropId: state.backdropId,
+      backdropView: { width: w, height: h, tabBottom, panMm: state.camCenterMm, zoom: state.guitarZoom, angleDeg: state.viewAngleDeg }
+    });
     if (!glRendered) {
       draw2DFallbackGuitar(camState, model, meshData, nStr);
     }
@@ -1859,7 +1887,7 @@ export function mount(stageEl, hostApi = null, mountOpts = {}) {
     for (let s = 0; s < nStr; s++) {
       const tuner = tunerLayout.find(t => t.stringIdx === s);
       const yNut = getStringYMm(model, 0, s, nStr);
-      const zNut = getFretboardSurfaceZ(model, 0, yNut, nStr) + 1.95;
+      const zNut = getStringRestZ(model, 0, yNut, nStr);
 
       // Struna na główce jest częścią siatki 3D; rysujemy ją tylko w trybie awaryjnym 2D
       if (tuner && !glRendered) {
@@ -1893,7 +1921,7 @@ export function mount(stageEl, hostApi = null, mountOpts = {}) {
 
       const evalStringZ = (xMm, yMm) => {
         if (xMm <= nutEndX) {
-          let z = getFretboardSurfaceZ(model, xMm, yMm, nStr) + 2.15;
+          let z = getStringRestZ(model, xMm, yMm, nStr);
           if (isStrActive && xPress > 0) {
             const distFromWire = xMm < xNote
               ? (xNote - xMm)
@@ -1906,10 +1934,7 @@ export function mount(stageEl, hostApi = null, mountOpts = {}) {
           }
           return z;
         }
-        const zEndFb = getFretboardSurfaceZ(model, nutEndX, yMm, nStr) + 2.15;
-        const zBridge = model.id === 'lespaul' ? 5.2 : (model.id === 'acoustic' ? 6.5 : 5.8);
-        const u = Math.max(0, Math.min(1, (xMm - nutEndX) / Math.max(1, bridgeX - nutEndX)));
-        return zEndFb + (zBridge - zEndFb) * u;
+        return getStringRestZ(model, xMm, yMm, nStr);
       };
 
       const sampleStringSpan = (xStart, xEnd, steps, isSoundingSegment, isShadow, phaseSign = 1) => {
@@ -1938,7 +1963,7 @@ export function mount(stageEl, hostApi = null, mountOpts = {}) {
               sFloat += standing;
             }
           }
-          const yMm = getStringYMm(model, Math.min(nutEndX, xMm), sFloat, nStr);
+          const yMm = getStringYMm(model, xMm, sFloat, nStr);
           const zMm = evalStringZ(xMm, yMm) - (isShadow ? 2.0 : 0);
           const pt = projectWorldPoint(camState, xMm, yMm, zMm);
           if (!pt.behind) pts.push(pt);
@@ -2514,6 +2539,12 @@ export function mount(stageEl, hostApi = null, mountOpts = {}) {
         ctx.fillStyle = isLit ? (isProStyle ? '#f5c56b' : '#f39237') : '#c2b7a8';
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
+        if (state.backdropId !== 'plain') {
+          ctx.strokeStyle = 'rgba(8, 6, 5, 0.82)';
+          ctx.lineWidth = Math.max(3, fSize * 0.24);
+          ctx.lineJoin = 'round';
+          ctx.strokeText(String(f), numPt.x, numPt.y);
+        }
         ctx.fillText(String(f), numPt.x, numPt.y);
         ctx.restore();
       }
@@ -2573,19 +2604,21 @@ export function mount(stageEl, hostApi = null, mountOpts = {}) {
 
   const onSourceChange = () => loadSource(sourceSelect.value);
   const onRefreshClick = () => loadSource(state.sourceId);
+  const centerOnActiveEvent = () => {
+    const effSeq = getActiveSequenceForModel();
+    if (!effSeq || effSeq.events.length === 0) return;
+    const ev = effSeq.events[Math.max(0, state.activeEventIdx)] || effSeq.events[0];
+    const cf = computeCenterFretForEvents([ev]);
+    state.targetCenterMm = fretToPhysicalMm(Math.max(0.5, cf - 0.5), getGuitarModel(state.modelId).scaleLenMm);
+  };
   const onModelChange = () => {
     state.modelId = GUITAR_MODELS[modelSelect.value] ? modelSelect.value : 'superstrat';
     state.manualModelChosen = true;
     vizUiState.modelId = state.modelId;
     vizUiState.manualModelChosen = true;
     saveVizUiState();
-    const effSeq = getActiveSequenceForModel();
-    if (effSeq && effSeq.events.length > 0) {
-      const ev = effSeq.events[Math.max(0, state.activeEventIdx)] || effSeq.events[0];
-      const cf = computeCenterFretForEvents([ev]);
-      const m = getGuitarModel(state.modelId);
-      state.targetCenterMm = fretToPhysicalMm(Math.max(0.5, cf - 0.5), m.scaleLenMm);
-    }
+    if (state.autoCenterCam) centerOnActiveEvent();
+    else state.targetCenterMm = clampPanMm(state.targetCenterMm, getGuitarModel(state.modelId).scaleLenMm);
     updateToolbarLabels();
   };
   const onTrackChange = () => {
@@ -2609,9 +2642,14 @@ export function mount(stageEl, hostApi = null, mountOpts = {}) {
     updateToolbarLabels();
   };
   const onTiltInput = () => {
-    const parsed = parseInt(tiltSlider.value, 10);
-    state.cameraTilt = Number.isFinite(parsed) ? Math.max(0, Math.min(1, parsed / 100)) : 0.0;
-    vizUiState.cameraTilt = state.cameraTilt;
+    state.viewAngleDeg = clampViewAngle(parseInt(tiltSlider.value, 10));
+    vizUiState.viewAngleDeg = state.viewAngleDeg;
+    updateToolbarLabels();
+  };
+  const onBackdropChange = () => {
+    state.backdropId = resolveBackdropId(backdropSelect.value);
+    vizUiState.backdropId = state.backdropId;
+    saveVizUiState();
   };
   const onCanvasWheel = (e) => {
     e.preventDefault();
@@ -2620,48 +2658,54 @@ export function mount(stageEl, hostApi = null, mountOpts = {}) {
     vizUiState.guitarZoom = state.guitarZoom;
     updateToolbarLabels();
   };
-  // Obracanie kamery: przytrzymany środkowy przycisk myszy + przeciągnięcie
-  let orbitDrag = null;
-  const setOrbit = (yaw, pitch) => {
-    state.orbitYaw = yaw;
-    state.orbitPitch = pitch;
-    vizUiState.orbitYaw = yaw;
-    vizUiState.orbitPitch = pitch;
-  };
-  const onOrbitDown = (e) => {
-    if (e.button !== 1 || orbitDrag) return;
+  // Przesuwanie wzdłuż gitary: przytrzymany środkowy przycisk myszy + ruch w lewo/prawo.
+  // Ręczne przesunięcie wyłącza automatyczne śledzenie, żeby kamera nie uciekała spod kursora.
+  let panDrag = null;
+  const onPanDown = (e) => {
+    if (e.button !== 1 || panDrag) return;
     e.preventDefault();
-    orbitDrag = { id: e.pointerId, x: e.clientX, y: e.clientY };
+    panDrag = { id: e.pointerId, x: e.clientX };
     canvas.setPointerCapture(e.pointerId);
     canvas.style.cursor = 'grabbing';
   };
-  const onOrbitMove = (e) => {
-    if (!orbitDrag || e.pointerId !== orbitDrag.id) return;
-    if (!(e.buttons & 4)) return onOrbitEnd(e); // środkowy puszczony, gdy inny przycisk nadal wciśnięty
-    const next = orbitFromDrag(
-      state.cameraTilt,
-      { yaw: state.orbitYaw, pitch: state.orbitPitch },
-      e.clientX - orbitDrag.x,
-      e.clientY - orbitDrag.y
-    );
-    orbitDrag.x = e.clientX;
-    orbitDrag.y = e.clientY;
-    setOrbit(next.yaw, next.pitch);
+  const onPanMove = (e) => {
+    if (!panDrag || e.pointerId !== panDrag.id) return;
+    if (!(e.buttons & 4)) return onPanEnd(e); // środkowy puszczony, gdy inny przycisk nadal wciśnięty
+    const rect = canvas.getBoundingClientRect();
+    const cssPerClient = rect.width > 0 ? (canvas.clientWidth || rect.width) / rect.width : 1; // body.style.zoom
+    const dx = (e.clientX - panDrag.x) * cssPerClient;
+    panDrag.x = e.clientX;
+    if (dx === 0 || !lastCamState) return;
+    if (!state.isPanning) {
+      state.isPanning = true;
+      state.targetCenterMm = state.camCenterMm;
+      if (state.autoCenterCam) {
+        state.autoCenterCam = false;
+        vizUiState.autoCenterCam = false;
+        updateToolbarLabels();
+      }
+    }
+    state.targetCenterMm = clampPanMm(state.targetCenterMm + panFromDrag(lastCamState, dx), getGuitarModel(state.modelId).scaleLenMm);
   };
-  const onOrbitEnd = (e) => {
-    if (!orbitDrag || e.pointerId !== orbitDrag.id) return;
-    orbitDrag = null;
+  const onPanEnd = (e) => {
+    if (!panDrag || e.pointerId !== panDrag.id) return;
+    panDrag = null;
+    state.panGlide = state.isPanning;
+    state.isPanning = false;
     canvas.style.cursor = '';
   };
   const onCanvasMouseDown = (e) => {
     if (e.button === 1) e.preventDefault(); // bez systemowego autoprzewijania
   };
   const onCanvasDblClick = () => {
-    setOrbit(0, 0);
     state.guitarZoom = 1.0;
-    state.cameraTilt = 0.0;
+    state.viewAngleDeg = VIEW_ANGLE_DEFAULT_DEG;
+    state.autoCenterCam = true;
+    state.panGlide = false;
     vizUiState.guitarZoom = 1.0;
-    vizUiState.cameraTilt = 0.0;
+    vizUiState.viewAngleDeg = VIEW_ANGLE_DEFAULT_DEG;
+    vizUiState.autoCenterCam = true;
+    centerOnActiveEvent();
     updateToolbarLabels();
   };
   const onLoopClick = () => {
@@ -2682,6 +2726,7 @@ export function mount(stageEl, hostApi = null, mountOpts = {}) {
   const onCamClick = () => {
     state.autoCenterCam = !state.autoCenterCam;
     vizUiState.autoCenterCam = state.autoCenterCam;
+    if (state.autoCenterCam) centerOnActiveEvent();
     updateToolbarLabels();
   };
   const onFingersClick = () => {
@@ -2709,6 +2754,7 @@ export function mount(stageEl, hostApi = null, mountOpts = {}) {
   sourceSelect.addEventListener('change', onSourceChange);
   refreshBtn.addEventListener('click', onRefreshClick);
   modelSelect.addEventListener('change', onModelChange);
+  if (backdropSelect) backdropSelect.addEventListener('change', onBackdropChange);
   trackSelect.addEventListener('change', onTrackChange);
   playBtn.addEventListener('click', togglePlay);
   stopBtn.addEventListener('click', stopPlayback);
@@ -2744,11 +2790,11 @@ export function mount(stageEl, hostApi = null, mountOpts = {}) {
   canvas.addEventListener('wheel', onCanvasWheel, { passive: false });
   canvas.addEventListener('dblclick', onCanvasDblClick);
   canvas.addEventListener('mousedown', onCanvasMouseDown);
-  canvas.addEventListener('pointerdown', onOrbitDown);
-  canvas.addEventListener('pointermove', onOrbitMove);
-  canvas.addEventListener('pointerup', onOrbitEnd);
-  canvas.addEventListener('pointercancel', onOrbitEnd);
-  canvas.addEventListener('lostpointercapture', onOrbitEnd);
+  canvas.addEventListener('pointerdown', onPanDown);
+  canvas.addEventListener('pointermove', onPanMove);
+  canvas.addEventListener('pointerup', onPanEnd);
+  canvas.addEventListener('pointercancel', onPanEnd);
+  canvas.addEventListener('lostpointercapture', onPanEnd);
   fingersBtn.addEventListener('click', onFingersClick);
   if (typeof window !== 'undefined') window.addEventListener('keydown', onKeyDown);
 
@@ -2770,6 +2816,7 @@ export function mount(stageEl, hostApi = null, mountOpts = {}) {
       sourceSelect.removeEventListener('change', onSourceChange);
       refreshBtn.removeEventListener('click', onRefreshClick);
       modelSelect.removeEventListener('change', onModelChange);
+      if (backdropSelect) backdropSelect.removeEventListener('change', onBackdropChange);
       trackSelect.removeEventListener('change', onTrackChange);
       playBtn.removeEventListener('click', togglePlay);
       stopBtn.removeEventListener('click', stopPlayback);
@@ -2785,11 +2832,11 @@ export function mount(stageEl, hostApi = null, mountOpts = {}) {
       canvas.removeEventListener('wheel', onCanvasWheel);
       canvas.removeEventListener('dblclick', onCanvasDblClick);
       canvas.removeEventListener('mousedown', onCanvasMouseDown);
-      canvas.removeEventListener('pointerdown', onOrbitDown);
-      canvas.removeEventListener('pointermove', onOrbitMove);
-      canvas.removeEventListener('pointerup', onOrbitEnd);
-      canvas.removeEventListener('pointercancel', onOrbitEnd);
-      canvas.removeEventListener('lostpointercapture', onOrbitEnd);
+      canvas.removeEventListener('pointerdown', onPanDown);
+      canvas.removeEventListener('pointermove', onPanMove);
+      canvas.removeEventListener('pointerup', onPanEnd);
+      canvas.removeEventListener('pointercancel', onPanEnd);
+      canvas.removeEventListener('lostpointercapture', onPanEnd);
       fingersBtn.removeEventListener('click', onFingersClick);
       pixelObserver?.disconnect();
       webgl.dispose();
