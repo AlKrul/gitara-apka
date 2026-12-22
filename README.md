@@ -28,6 +28,7 @@ Aplikacja jest spakowana w jednym pliku wykonywalnym i nie wymaga instalacji ża
 ### Aktualizacje i dane
 
 - Przy uruchomieniu aplikacja sprawdza `manifest.json` wydania `latest` z weryfikacją SHA-256 i sama aktualizuje plik `.exe`. Możesz kliknąć **Pomiń** lub nacisnąć `Esc`, aby uruchomić ją od razu offline.
+- Instalowane są tylko wydania o wyższym numerze. Jeśli nowa wersja zakończy się, zanim wyświetli interfejs, aplikacja sama wraca do poprzedniej i pomija wadliwe wydanie.
 - Twoje ustawienia i własna biblioteka (`settings.json`, `user_library/`) zapisują się w `%APPDATA%\ApkaGitarowa`, dzięki czemu aktualizacje ich nie nadpisują.
 
 ### Parametry uruchomienia
@@ -73,12 +74,11 @@ Aplikacja jest spakowana w jednym pliku wykonywalnym i nie wymaga instalacji ża
 
 4. **Testy i pełna weryfikacja:**
    ```sh
-   # Testy C++, 6 podstawowych testów JS, przebudowa EMBED_ASSETS=1 oraz --headless-check
+   # Testy C++, wszystkie testy JS, przebudowa EMBED_ASSETS=1 oraz --headless-check
    make verify
 
-   # Dodatkowe testy modułów Wizualizera 3D oraz pentatoniki skali
-   node tests/neck_visualizer_test.mjs
-   node tests/scale_pentatonic_test.mjs
+   # Same testy JS
+   node --test tests/*.mjs
    ```
 
 ### Windows
@@ -91,12 +91,12 @@ Wymagane narzędzia: **Visual Studio Build Tools** z pakietem C++, **CMake 3.24+
   ```
 - **Alternatywnie bezpośrednio przez CMake:**
   ```bat
-  cmake -B build -DGITARA_BUILD_JUCE_APP=OFF -DGITARA_BUILD_DESKTOP_APP=ON -DGITARA_BUILD_TESTS=ON
+  cmake -B build -DGITARA_BUILD_JUCE_APP=OFF -DGITARA_BUILD_DESKTOP_APP=ON -DGITARA_BUILD_TESTS=ON -DGITARA_BUILD_COMMIT=dev
   cmake --build build --config Release --parallel
   ctest --test-dir build --output-on-failure -C Release
   ```
 
-Każdy push na gałąź `main` automatycznie uruchamia workflow `.github/workflows/release-windows.yml` w [GitHub Actions](https://github.com/AlKrul/gitara-apka/actions), który buduje, testuje i publikuje nowe `ApkaGitarowa.exe` pod tagiem `latest`.
+Każdy push na gałąź `main` automatycznie uruchamia workflow `.github/workflows/release-windows.yml` w [GitHub Actions](https://github.com/AlKrul/gitara-apka/actions), który najpierw wykonuje pełne CI (`ci.yml`), a dopiero po jego powodzeniu buduje i publikuje nowe `ApkaGitarowa.exe` pod tagiem `latest`.
 
 ---
 

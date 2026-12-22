@@ -86,6 +86,7 @@ START_JUCE_APPLICATION(gitara::app::GitaraApplication)
 #include "app/platform/AutoUpdater.h"
 #include "app/platform/EmbeddedAssets.h"
 #include "app/platform/NetSocket.h"
+#include "app/platform/RequestGuard.h"
 #include "app/platform/UpdateLogic.h"
 #include "app/platform/WindowsHost.h"
 
@@ -1734,6 +1735,24 @@ bool tryReadWebAsset(
     return false;
 }
 
+bool tryReadFavicon(bool allowDiskDev, std::string& outBody) {
+    if (allowDiskDev) {
+        const std::filesystem::path rel = std::filesystem::path("app") / "resources" / "apka_gitara.ico";
+        for (const auto& cand : {rel, std::filesystem::path("..") / rel}) {
+            std::ifstream ifs(cand, std::ios::binary);
+            if (ifs) {
+                outBody.assign((std::istreambuf_iterator<char>(ifs)), std::istreambuf_iterator<char>());
+                return true;
+            }
+        }
+    }
+    if (auto embedded = gitara::platform::globalEmbeddedAssets().find("/favicon.ico")) {
+        outBody.assign(embedded->body.data(), embedded->body.size());
+        return true;
+    }
+    return false;
+}
+
 bool tryReadIndexHtml(bool allowDiskDev, std::string& outBody) {
     if (allowDiskDev) {
         static std::mutex sHtmlCacheMutex;
@@ -1796,6 +1815,9 @@ struct RuntimeConfig {
     bool skipUpdateOnce = false;
     bool forceUpdateCheck = false;
     bool portable = false;
+    int port = 0;
+    std::string sessionToken;
+    std::string updateConfirmEvent;
 };
 
 std::mutex gStorageMutex;
@@ -1803,6 +1825,7 @@ std::atomic<bool> gStopRequested{false};
 std::atomic<bool> gHasClientConnected{false};
 std::atomic<long long> gLastClientActivityMs{0};
 std::atomic<long long> gClosingSinceMs{0};
+std::atomic<bool> gUiHeartbeatSeen{false};
 std::atomic<int> gActiveClientThreads{0};
 
 long long nowSteadyMs() noexcept {
@@ -1991,6 +2014,28 @@ void handleClientConnection(gitara::platform::SocketHandle clientFd, const Runti
         }
     };
 
+    const std::string_view headerBlock = req.substr(0, headerEnd);
+    std::string token(gitara::platform::findHeaderValue(headerBlock, "X-Gitara-Token"));
+    if (token.empty() && path == "/api/closing") {
+        token = getQueryParam(query, "token"); // navigator.sendBeacon nie obsługuje własnych nagłówków
+    }
+    gitara::platform::RequestInfo reqInfo{};
+    reqInfo.method = req.substr(0, firstSpace);
+    reqInfo.path = path;
+    reqInfo.host = gitara::platform::findHeaderValue(headerBlock, "Host");
+    reqInfo.origin = gitara::platform::findHeaderValue(headerBlock, "Origin");
+    reqInfo.secFetchSite = gitara::platform::findHeaderValue(headerBlock, "Sec-Fetch-Site");
+    reqInfo.token = token;
+    const auto verdict = gitara::platform::evaluateRequest(reqInfo, cfg.port, cfg.sessionToken);
+    if (verdict != gitara::platform::RequestVerdict::Allow) {
+        const bool badMethod = verdict == gitara::platform::RequestVerdict::MethodNotAllowed;
+        const char* denied = "{\"ok\":false}";
+        sendResponse(badMethod ? "405 Method Not Allowed" : "403 Forbidden",
+                     "application/json; charset=utf-8", denied, std::strlen(denied),
+                     badMethod ? "Allow: GET, POST\r\n" : "");
+        return;
+    }
+
     if (path == "/" || path == "/index.html") {
         markClientActivity();
         std::string htmlBody;
@@ -1999,6 +2044,13 @@ void handleClientConnection(gitara::platform::SocketHandle clientFd, const Runti
         } else {
             const char* notFound = "Index HTML unavailable";
             sendResponse("500 Internal Server Error", "text/plain; charset=utf-8", notFound, std::strlen(notFound));
+        }
+    } else if (path == "/favicon.ico") {
+        std::string iconBody;
+        if (tryReadFavicon(cfg.allowDiskDevAssets, iconBody)) {
+            sendResponse("200 OK", "image/x-icon", iconBody.data(), iconBody.size());
+        } else {
+            sendResponse("404 Not Found", "text/plain; charset=utf-8", nullptr, 0);
         }
     } else if (path.size() > 5 && path.substr(0, 5) == "/web/") {
         std::string assetBody;
@@ -2016,11 +2068,15 @@ void handleClientConnection(gitara::platform::SocketHandle clientFd, const Runti
     } else if (path == "/api/ping") {
         const char* ok = "{\"ok\":true}";
         sendResponse("200 OK", "application/json; charset=utf-8", ok, std::strlen(ok));
+    } else if (path == "/api/session") {
+        const std::string body = "{\"token\":\"" + cfg.sessionToken + "\"}";
+        sendResponse("200 OK", "application/json; charset=utf-8", body.data(), body.size());
     } else if (path == "/api/version") {
         const std::string body = buildVersionJson();
         sendResponse("200 OK", "application/json; charset=utf-8", body.data(), body.size());
     } else if (path == "/api/heartbeat") {
         markClientActivity();
+        gUiHeartbeatSeen.store(true);
         const char* ok = "{\"ok\":true}";
         sendResponse("200 OK", "application/json; charset=utf-8", ok, std::strlen(ok));
     } else if (path == "/api/closing") {
@@ -2035,12 +2091,11 @@ void handleClientConnection(gitara::platform::SocketHandle clientFd, const Runti
         const std::string body = readSettingsJson(cfg.paths.settingsFile);
         sendResponse("200 OK", "application/json; charset=utf-8", body.data(), body.size());
     } else if (path == "/api/save_settings") {
-        std::string jsonPayload = (!reqBody.empty() && reqBody.front() == '{')
-            ? std::string(reqBody)
-            : getQueryParam(query, "data", "{}");
-        writeSettingsJson(cfg.paths, jsonPayload);
-        const char* ok = "{\"ok\":true}";
-        sendResponse("200 OK", "application/json; charset=utf-8", ok, std::strlen(ok));
+        const bool isObject = !reqBody.empty() && reqBody.front() == '{';
+        if (isObject) writeSettingsJson(cfg.paths, reqBody);
+        const std::string_view body = isObject ? "{\"ok\":true}" : "{\"ok\":false}";
+        sendResponse(isObject ? "200 OK" : "400 Bad Request",
+                     "application/json; charset=utf-8", body.data(), body.size());
     } else if (path == "/api/fretboard") {
         const std::string body = handleFretboardApi(query);
         sendResponse("200 OK", "application/json; charset=utf-8", body.data(), body.size());
@@ -2220,6 +2275,9 @@ int runHeadlessCheck(bool embeddedOnly) {
         return !body.empty() && mime.find(expectedMimeSubstr) != std::string_view::npos;
     };
 
+    std::string iconBody;
+    const bool iconOk = tryReadFavicon(!useEmbeddedDirect, iconBody) && !iconBody.empty();
+
     const bool webDspOk = verifyWebAsset("/web/js/dsp/guitarDspEngine.js", "javascript");
     const bool pitchPleaseOk =
         verifyWebAsset("/web/vendor/pitchplease/pitchplease.js", "javascript") &&
@@ -2243,7 +2301,7 @@ int runHeadlessCheck(bool embeddedOnly) {
         verifyWebAsset("/web/js/guitar3d/guitarWebGL.js", "javascript") &&
         verifyWebAsset("/web/js/guitar3d/visualizerLibrary.js", "javascript");
 
-    return (!initJson.empty() && !fbJson.empty() && htmlOk &&
+    return (!initJson.empty() && !fbJson.empty() && htmlOk && iconOk &&
             webDspOk && pitchPleaseOk && studioAssetsOk && visualizerAssetsOk) ? 0 : 1;
 }
 
@@ -2266,6 +2324,9 @@ int appMain(int argc, char** argv) {
         else if (arg == "--no-update") cfg.noUpdate = true;
         else if (arg == "--skip-update-once") cfg.skipUpdateOnce = true;
         else if (arg == "--force-update-check") cfg.forceUpdateCheck = true;
+        else if (arg.substr(0, gitara::platform::kConfirmEventArg.size()) == gitara::platform::kConfirmEventArg) {
+            cfg.updateConfirmEvent = std::string(arg.substr(gitara::platform::kConfirmEventArg.size()));
+        }
         else if (arg == "--portable") cfg.portable = true;
         else if (arg == "--no-browser") cfg.noBrowser = true;
         else if (arg == "--auto-shutdown") cfg.autoShutdown = true;
@@ -2277,6 +2338,7 @@ int appMain(int argc, char** argv) {
         gitara::platform::attachConsoleIfPresent();
         std::cout << "Apka Gitarowa v" << GITARA_APP_VERSION
                   << " (" << GITARA_BUILD_SHORT_COMMIT
+                  << ", build " << GITARA_BUILD_NUMBER
                   << ", built " << GITARA_BUILD_TIMESTAMP
                   << ", repo " << GITARA_UPDATE_REPO << ")\n";
         return 0;
@@ -2294,7 +2356,8 @@ int appMain(int argc, char** argv) {
     cfg.allowDiskDevAssets = !cfg.embeddedOnly;
 #endif
 
-    gitara::platform::cleanupPreviousUpdateArtifacts();
+    const std::filesystem::path exePath = gitara::platform::getExecutablePath();
+    gitara::platform::removePartialDownload(exePath);
 
     auto notifyStartupError = [&](const char* asciiMsg, const wchar_t* wideMsg) {
         std::cerr << asciiMsg << "\n";
@@ -2322,15 +2385,17 @@ int appMain(int argc, char** argv) {
         const int existingPort = readActivePortFile(cfg.paths.activePortFile);
         if (existingPort > 0 && gitara::platform::probeLocalhostPing(existingPort, 500)) {
             (void)gitara::platform::launchAppWindow(existingPort, cfg.paths);
-            return 0;
         }
-        return 0;
+        return cfg.updateConfirmEvent.empty() ? 0 : gitara::platform::kExitOtherInstanceRunning;
     }
 
     const bool envNoUpdate = isEnvFlagSet("GITARA_NO_UPDATE");
     if (!cfg.noUpdate && !cfg.skipUpdateOnce && !envNoUpdate) {
         gitara::platform::AutoUpdateOptions updOpts{};
+        const std::filesystem::path failedBuildFile = cfg.paths.runtimeDir / "failed_update.txt";
         updOpts.currentCommit = GITARA_BUILD_COMMIT;
+        updOpts.currentBuild = GITARA_BUILD_NUMBER;
+        updOpts.failedBuild = gitara::platform::readFailedBuild(failedBuildFile);
         updOpts.repo = GITARA_UPDATE_REPO;
         updOpts.tag = GITARA_UPDATE_TAG;
         updOpts.forceCheck = cfg.forceUpdateCheck;
@@ -2339,10 +2404,20 @@ int appMain(int argc, char** argv) {
         const auto outcome = gitara::platform::runPreLaunchAutoUpdate(updOpts);
         if (outcome.result == gitara::platform::AutoUpdateResult::UpdatedAndRelaunchReady) {
             singleInstance.release();
-            if (gitara::platform::spawnRelaunchedApp(outcome.relaunchExePath, forwardArgs)) {
+            const auto status = gitara::platform::runUpdatedAppUntilConfirmed(
+                outcome.relaunchExePath, forwardArgs);
+            if (status != gitara::platform::UpdatedAppStatus::Failed) {
                 return 0;
             }
-            (void)singleInstance.acquire(0);
+            // Nowa wersja zakończyła się przed potwierdzeniem startu: wracamy do poprzedniej
+            // i nie pobieramy tego samego wydania ponownie.
+            if (gitara::platform::restorePreviousVersion(outcome.relaunchExePath)) {
+                gitara::platform::ensureAppDirectories(cfg.paths);
+                gitara::platform::writeFailedBuild(failedBuildFile, outcome.installedBuild);
+            }
+            if (!singleInstance.acquire(2500)) {
+                return 0;
+            }
         }
     }
 #endif
@@ -2383,6 +2458,8 @@ int appMain(int argc, char** argv) {
         return 1;
     }
 
+    cfg.port = port;
+    cfg.sessionToken = gitara::platform::generateSessionToken();
     writeActivePortFile(cfg.paths, port);
 
     const auto dataDirU8 = cfg.paths.dataDir.u8string();
@@ -2409,8 +2486,22 @@ int appMain(int argc, char** argv) {
     const long long startTimeMs = nowSteadyMs();
     gLastClientActivityMs.store(startTimeMs);
     long long browserExitedAtMs = 0;
+    bool startConfirmed = false;
+    int oldVersionRemovalTries = 0;
 
     while (!gStopRequested.load()) {
+        // Start uznajemy za udany, gdy odezwie się interfejs (bez okna: gdy działa serwer).
+        if (!startConfirmed && (cfg.noBrowser || gUiHeartbeatSeen.load())) {
+            startConfirmed = true;
+            gitara::platform::confirmUpdatedApp(cfg.updateConfirmEvent);
+            oldVersionRemovalTries = 50; // poprzedni proces może jeszcze chwilę blokować plik .old
+        }
+        if (oldVersionRemovalTries > 0) {
+            oldVersionRemovalTries = gitara::platform::removePreviousVersion(exePath)
+                ? 0
+                : oldVersionRemovalTries - 1;
+        }
+
         const int ready = gitara::platform::waitReadableMs(serverFd, 200);
         if (ready > 0) {
             sockaddr_in clientAddr{};

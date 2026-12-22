@@ -652,32 +652,37 @@ bool downloadFileWinHttp(
 
 } // namespace
 
-void cleanupPreviousUpdateArtifacts() {
-    const std::filesystem::path exePath = getExecutablePath();
+void removePartialDownload(const std::filesystem::path& exePath) {
     if (exePath.empty()) return;
-
     std::filesystem::path newPath = exePath;
     newPath += L".new";
     ::DeleteFileW(newPath.c_str());
+}
 
+bool removePreviousVersion(const std::filesystem::path& exePath) {
+    if (exePath.empty()) return true;
     std::filesystem::path oldPath = exePath;
     oldPath += L".old";
-    std::error_code ec;
-    if (!std::filesystem::exists(oldPath, ec)) return;
+    if (::DeleteFileW(oldPath.c_str())) return true;
+    const DWORD err = ::GetLastError();
+    return err == ERROR_FILE_NOT_FOUND || err == ERROR_PATH_NOT_FOUND;
+}
 
-    for (int i = 0; i < 12; ++i) {
-        if (::DeleteFileW(oldPath.c_str())) {
-            break;
-        }
-        const DWORD err = ::GetLastError();
-        if (err == ERROR_FILE_NOT_FOUND) break;
+bool restorePreviousVersion(const std::filesystem::path& exePath) {
+    std::filesystem::path oldPath = exePath;
+    oldPath += L".old";
+    // Plik zakończonego procesu bywa jeszcze chwilę zablokowany (np. przez antywirus).
+    for (int i = 0; i < 30; ++i) {
+        if (::MoveFileExW(oldPath.c_str(), exePath.c_str(), MOVEFILE_REPLACE_EXISTING)) return true;
+        if (::GetLastError() == ERROR_FILE_NOT_FOUND) return false;
         ::Sleep(100);
     }
+    return false;
 }
 
 AutoUpdateOutcome runPreLaunchAutoUpdate(const AutoUpdateOptions& opts) {
     AutoUpdateOutcome outcome{};
-    if (!opts.forceCheck && (opts.currentCommit.empty() || opts.currentCommit == "dev")) {
+    if (!opts.forceCheck && (opts.currentCommit.empty() || opts.currentCommit == "dev" || opts.currentBuild == 0)) {
         return outcome;
     }
     if (opts.repo.empty() || opts.tag.empty()) {
@@ -762,7 +767,9 @@ AutoUpdateOutcome runPreLaunchAutoUpdate(const AutoUpdateOptions& opts) {
             return;
         }
 
-        const auto decision = evaluateUpdate(opts.currentCommit, *manifest, opts.repo, opts.forceCheck);
+        const auto decision = evaluateUpdate(
+            InstalledBuild{opts.currentCommit, opts.currentBuild, opts.failedBuild},
+            *manifest, opts.repo, opts.forceCheck);
         if (decision != UpdateCheckDecision::UpdateAvailable) {
             notifyDone();
             return;
@@ -819,6 +826,7 @@ AutoUpdateOutcome runPreLaunchAutoUpdate(const AutoUpdateOptions& opts) {
 
         outcome.result = AutoUpdateResult::UpdatedAndRelaunchReady;
         outcome.relaunchExePath = exePath;
+        outcome.installedBuild = manifest->buildNumber;
         state.phase.store(static_cast<int>(SplashState::Phase::Done));
         notifyDone();
     });
@@ -841,15 +849,23 @@ AutoUpdateOutcome runPreLaunchAutoUpdate(const AutoUpdateOptions& opts) {
     return outcome;
 }
 
-bool spawnRelaunchedApp(
+UpdatedAppStatus runUpdatedAppUntilConfirmed(
     const std::filesystem::path& exePath,
     const std::vector<std::string>& forwardArgs) {
-    if (exePath.empty()) return false;
+    const std::wstring eventName = L"Local\\ApkaGitarowa_UpdateOk_" +
+        std::to_wstring(::GetCurrentProcessId()) + L"_" + std::to_wstring(::GetTickCount64());
+    HANDLE confirmed = ::CreateEventW(nullptr, TRUE, FALSE, eventName.c_str());
 
     std::wstring cmdLine = quoteWinArg(exePath.wstring());
     cmdLine += L" --skip-update-once";
+    if (confirmed != nullptr) {
+        cmdLine += L" " + utf8ToWide(kConfirmEventArg) + eventName;
+    }
     for (const auto& arg : forwardArgs) {
-        if (arg == "--skip-update-once" || arg == "--force-update-check") continue;
+        if (arg == "--skip-update-once" || arg == "--force-update-check" ||
+            arg.compare(0, kConfirmEventArg.size(), kConfirmEventArg) == 0) {
+            continue;
+        }
         cmdLine.push_back(L' ');
         cmdLine += quoteWinArg(utf8ToWide(arg));
     }
@@ -860,23 +876,45 @@ bool spawnRelaunchedApp(
     STARTUPINFOW si{};
     si.cb = sizeof(si);
     PROCESS_INFORMATION pi{};
-    if (!::CreateProcessW(
-            exePath.c_str(),
-            cmdBuf.data(),
-            nullptr,
-            nullptr,
-            FALSE,
-            0,
-            nullptr,
-            nullptr,
-            &si,
-            &pi)) {
-        return false;
+    // Dla uszkodzonego pliku Windows pokazałby okno „Nieobsługiwana aplikacja 16-bitowa”
+    // i CreateProcess czekałby na kliknięcie OK, wstrzymując wycofanie aktualizacji.
+    DWORD previousErrorMode = 0;
+    ::SetThreadErrorMode(::GetThreadErrorMode() | SEM_FAILCRITICALERRORS, &previousErrorMode);
+    const BOOL started = ::CreateProcessW(
+        exePath.c_str(), cmdBuf.data(), nullptr, nullptr, FALSE, 0, nullptr, nullptr, &si, &pi);
+    ::SetThreadErrorMode(previousErrorMode, nullptr);
+    if (!started) {
+        if (confirmed != nullptr) ::CloseHandle(confirmed);
+        return UpdatedAppStatus::Failed;
     }
-
     ::CloseHandle(pi.hThread);
+
+    auto status = UpdatedAppStatus::Inconclusive;
+    if (confirmed != nullptr) {
+        // Bez limitu czasu: wolny pierwszy start to nie awaria, a proces zawsze kiedyś się kończy.
+        const HANDLE handles[2] = {confirmed, pi.hProcess};
+        const DWORD waited = ::WaitForMultipleObjects(2, handles, FALSE, INFINITE);
+        if (waited == WAIT_OBJECT_0) {
+            status = UpdatedAppStatus::Confirmed;
+        } else if (waited == WAIT_OBJECT_0 + 1) {
+            DWORD exitCode = 0;
+            ::GetExitCodeProcess(pi.hProcess, &exitCode);
+            status = exitCode == static_cast<DWORD>(kExitOtherInstanceRunning)
+                ? UpdatedAppStatus::Inconclusive
+                : UpdatedAppStatus::Failed;
+        }
+        ::CloseHandle(confirmed);
+    }
     ::CloseHandle(pi.hProcess);
-    return true;
+    return status;
+}
+
+void confirmUpdatedApp(std::string_view eventName) {
+    if (eventName.empty()) return;
+    HANDLE h = ::OpenEventW(EVENT_MODIFY_STATE, FALSE, utf8ToWide(eventName).c_str());
+    if (h == nullptr) return;
+    ::SetEvent(h);
+    ::CloseHandle(h);
 }
 
 } // namespace gitara::platform
@@ -885,19 +923,22 @@ bool spawnRelaunchedApp(
 
 namespace gitara::platform {
 
-void cleanupPreviousUpdateArtifacts() {}
+void removePartialDownload(const std::filesystem::path& exePath) { (void)exePath; }
+bool removePreviousVersion(const std::filesystem::path& exePath) { (void)exePath; return true; }
+bool restorePreviousVersion(const std::filesystem::path& exePath) { (void)exePath; return false; }
+void confirmUpdatedApp(std::string_view eventName) { (void)eventName; }
 
 AutoUpdateOutcome runPreLaunchAutoUpdate(const AutoUpdateOptions& opts) {
     (void)opts;
     return AutoUpdateOutcome{};
 }
 
-bool spawnRelaunchedApp(
+UpdatedAppStatus runUpdatedAppUntilConfirmed(
     const std::filesystem::path& exePath,
     const std::vector<std::string>& forwardArgs) {
     (void)exePath;
     (void)forwardArgs;
-    return false;
+    return UpdatedAppStatus::Failed;
 }
 
 } // namespace gitara::platform

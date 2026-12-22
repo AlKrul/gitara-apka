@@ -3,6 +3,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <filesystem>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -39,6 +40,13 @@ struct UpdateManifest {
     std::string downloadUrl;
     std::string sha256;
     std::uint64_t size = 0;
+    std::uint64_t buildNumber = 0; // 0 = manifest sprzed wprowadzenia numeracji
+};
+
+struct InstalledBuild {
+    std::string_view commit;
+    std::uint64_t number = 0;       // 0 = build lokalny
+    std::uint64_t failedNumber = 0; // wydanie wycofane po nieudanym starcie
 };
 
 [[nodiscard]] std::optional<UpdateManifest> parseUpdateManifest(std::string_view json);
@@ -50,13 +58,18 @@ enum class UpdateCheckDecision {
     UpToDate,
     UpdateAvailable,
     SkippedDevBuild,
+    SkippedFailedBuild,
     InvalidManifest
 };
 
 [[nodiscard]] UpdateCheckDecision evaluateUpdate(
-    std::string_view currentCommit,
+    const InstalledBuild& installed,
     const UpdateManifest& manifest,
     std::string_view repo,
-    bool allowDevOverride = false);
+    bool forceCheck = false);
+
+/// Numer wydania, które nie potwierdziło startu (0, gdy brak lub plik jest uszkodzony).
+[[nodiscard]] std::uint64_t readFailedBuild(const std::filesystem::path& file);
+bool writeFailedBuild(const std::filesystem::path& file, std::uint64_t buildNumber);
 
 } // namespace gitara::platform

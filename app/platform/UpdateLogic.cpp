@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cctype>
 #include <cstring>
+#include <fstream>
 
 namespace gitara::platform {
 namespace {
@@ -331,7 +332,7 @@ std::optional<UpdateManifest> parseUpdateManifest(std::string_view json) {
             }
             const std::string_view tok = json.substr(valStart, p - valStart);
             if (tok.empty()) return std::nullopt;
-            if (key == "schema" || key == "size") {
+            if (key == "schema" || key == "size" || key == "buildNumber") {
                 std::uint64_t num = 0;
                 for (char ch : tok) {
                     if (ch < '0' || ch > '9') return std::nullopt;
@@ -343,6 +344,8 @@ std::optional<UpdateManifest> parseUpdateManifest(std::string_view json) {
                     if (num > 100000u) return std::nullopt;
                     m.schema = static_cast<int>(num);
                     hasSchema = true;
+                } else if (key == "buildNumber") {
+                    m.buildNumber = num;
                 } else {
                     m.size = num;
                 }
@@ -412,11 +415,12 @@ std::string buildManifestUrl(std::string_view repo, std::string_view tag) {
 }
 
 UpdateCheckDecision evaluateUpdate(
-    std::string_view currentCommit,
+    const InstalledBuild& installed,
     const UpdateManifest& manifest,
     std::string_view repo,
-    bool allowDevOverride) {
-    if (!allowDevOverride && (currentCommit.empty() || currentCommit == "dev")) {
+    bool forceCheck) {
+    const bool localBuild = installed.commit.empty() || installed.commit == "dev" || installed.number == 0;
+    if (!forceCheck && localBuild) {
         return UpdateCheckDecision::SkippedDevBuild;
     }
     if (manifest.schema != 1 ||
@@ -425,10 +429,30 @@ UpdateCheckDecision evaluateUpdate(
         !isAllowedDownloadUrl(manifest.downloadUrl, repo)) {
         return UpdateCheckDecision::InvalidManifest;
     }
-    if (toLowerAscii(currentCommit) == toLowerAscii(manifest.commit)) {
+    if (toLowerAscii(installed.commit) == toLowerAscii(manifest.commit)) {
         return UpdateCheckDecision::UpToDate;
     }
+    // Starsze wydanie (np. ponowiony dawny workflow) nigdy nie zastępuje nowszego.
+    if (!localBuild && manifest.buildNumber <= installed.number) {
+        return UpdateCheckDecision::UpToDate;
+    }
+    if (!forceCheck && installed.failedNumber != 0 && manifest.buildNumber == installed.failedNumber) {
+        return UpdateCheckDecision::SkippedFailedBuild;
+    }
     return UpdateCheckDecision::UpdateAvailable;
+}
+
+std::uint64_t readFailedBuild(const std::filesystem::path& file) {
+    std::ifstream ifs(file);
+    std::uint64_t number = 0;
+    return (ifs >> number) ? number : 0;
+}
+
+bool writeFailedBuild(const std::filesystem::path& file, std::uint64_t buildNumber) {
+    std::ofstream ofs(file, std::ios::trunc);
+    ofs << buildNumber << "\n";
+    ofs.flush();
+    return ofs.good();
 }
 
 } // namespace gitara::platform

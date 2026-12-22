@@ -29,10 +29,14 @@ def main() -> int:
     parser.add_argument("--tag", default="latest")
     parser.add_argument("--version", default="0.1.0")
     parser.add_argument("--commit", required=True)
+    parser.add_argument("--build-number", type=int, required=True)
     parser.add_argument("--out-dir", type=pathlib.Path, required=True)
     parser.add_argument("--built-at", default="")
     args = parser.parse_args()
 
+    if args.build_number <= 0:
+        print("Error: --build-number must be positive", file=sys.stderr)
+        return 1
     if not args.exe.is_file():
         print(f"Error: executable not found: {args.exe}", file=sys.stderr)
         return 1
@@ -56,6 +60,7 @@ def main() -> int:
         "downloadUrl": download_url,
         "sha256": sha256_hex,
         "size": size_bytes,
+        "buildNumber": args.build_number,
     }
 
     (args.out_dir / "manifest.json").write_text(
@@ -71,6 +76,7 @@ def main() -> int:
         "## Apka Gitarowa — samodzielna wersja Windows (x64)\n\n"
         f"- **Stały link do pobrania:** {permalink_url}\n"
         f"- **Commit (`main`):** `{short_commit}` (`{args.commit}`)\n"
+        f"- **Numer wydania:** `{args.build_number}`\n"
         f"- **Zbudowano (UTC):** `{built_at}`\n"
         f"- **Rozmiar:** {size_bytes:,} B ({size_bytes / (1024 * 1024):.2f} MB)\n"
         f"- **SHA-256 (`{asset_name}`):** `{sha256_hex}`\n\n"

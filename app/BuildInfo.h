@@ -12,6 +12,11 @@
 #define GITARA_BUILD_SHORT_COMMIT "dev"
 #endif
 
+// Rosnący numer wydania z CI; 0 oznacza build lokalny, którego auto-updater nie podmienia.
+#ifndef GITARA_BUILD_NUMBER
+#define GITARA_BUILD_NUMBER 0
+#endif
+
 #ifndef GITARA_BUILD_TIMESTAMP
 #define GITARA_BUILD_TIMESTAMP "local"
 #endif

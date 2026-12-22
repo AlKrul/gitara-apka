@@ -69,7 +69,7 @@ if "%CLEAN%"=="1" if exist "%BUILD_DIR%" (
 
 rem --- Konfiguracja -----------------------------------------------------------
 rem Lokalny build ma commit "dev", wiec auto-updater go pomija. Z prawdziwym SHA
-rem podmienilby swiezy plik na wydanie "latest" z GitHuba (porownuje tylko, czy SHA sa rozne).
+rem i numerem wydania podmienilby swiezy plik na nowsze wydanie "latest" z GitHuba.
 echo [build] Konfiguracja ^(%CONFIG%, testy=%TESTS%^) ...
 "%CMAKE%" -B "%BUILD_DIR%" ^
     -DGITARA_BUILD_JUCE_APP=OFF ^

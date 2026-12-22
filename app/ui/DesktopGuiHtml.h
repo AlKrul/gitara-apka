@@ -8,6 +8,7 @@ inline constexpr const char* kDesktopGuiHtml = R"HTML(<!DOCTYPE html>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Apka Gitarowa – Studio Treningowe (A–G)</title>
+<link rel="icon" type="image/x-icon" sizes="16x16 32x32 48x48 256x256" href="/favicon.ico">
 <link rel="stylesheet" href="/web/css/studio.css">
 <script type="module" src="/web/js/uiIcons.js"></script>
 <script type="module" src="/web/js/dsp/guitarDspEngine.js"></script>
@@ -8016,6 +8017,35 @@ function getRootLabels() {
   return ['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'];
 }
 
+let apiSessionToken = '';
+let apiSessionTokenPromise = null;
+
+function loadApiSessionToken() {
+  if (!apiSessionTokenPromise) {
+    apiSessionTokenPromise = fetch('/api/session', { cache: 'no-store' })
+      .then(res => (res && res.ok ? res.json() : null))
+      .then(data => { apiSessionToken = String(data?.token || ''); })
+      .catch(() => {})
+      .finally(() => { apiSessionTokenPromise = null; });
+  }
+  return apiSessionTokenPromise;
+}
+
+// Zapisy w lokalnym API wymagają tokenu sesji. Po restarcie aplikacji token się zmienia,
+// dlatego po odpowiedzi 403 pobieramy go ponownie i ponawiamy żądanie jeden raz.
+async function apiFetch(url, opts = {}) {
+  if (!opts.method || opts.method === 'GET') return fetch(url, opts);
+  const send = () => fetch(url, {
+    ...opts,
+    headers: { ...(opts.headers || {}), 'X-Gitara-Token': apiSessionToken }
+  });
+  if (!apiSessionToken) await loadApiSessionToken();
+  const res = await send();
+  if (!res || res.status !== 403) return res;
+  await loadApiSessionToken();
+  return send();
+}
+
 async function fetchJson(url) {
   const res = await fetch(url);
   return await res.json();
@@ -8434,7 +8464,7 @@ async function initApp() {
   await ensureLabVisualizerLoaded();
   try {
     window.UserLibrary = await import('/web/js/userLibrary.js');
-    window.userLibraryStore = window.UserLibrary.createUserLibraryStore({ fetchFn: fetch, storage: localStorage });
+    window.userLibraryStore = window.UserLibrary.createUserLibraryStore({ fetchFn: apiFetch, storage: localStorage });
     await window.userLibraryStore.load();
     await migrateLegacyLocalItemsToLibrary();
     syncAllUserLibrariesIntoState();
@@ -22868,7 +22898,7 @@ function saveSettings() {
     localStorage.setItem('apka_gitara_settings_v1', jsonStr);
     clearTimeout(saveSettingsDiskTimer);
     saveSettingsDiskTimer = setTimeout(() => {
-      fetch('/api/save_settings', {
+      apiFetch('/api/save_settings', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: jsonStr
@@ -32025,18 +32055,18 @@ window.__gitaraStudioHost = {
 (() => {
   let closingSent = false;
   const pingBeat = () => {
-    fetch('/api/heartbeat', { method: 'POST', cache: 'no-store' }).catch(() => {});
+    apiFetch('/api/heartbeat', { method: 'POST', cache: 'no-store' }).catch(() => {});
   };
   const sendClosing = () => {
     if (closingSent) return;
     closingSent = true;
     try {
       if (navigator.sendBeacon) {
-        navigator.sendBeacon('/api/closing');
+        navigator.sendBeacon(`/api/closing?token=${encodeURIComponent(apiSessionToken)}`);
         return;
       }
     } catch (_) {}
-    fetch('/api/closing', { method: 'POST', keepalive: true }).catch(() => {});
+    apiFetch('/api/closing', { method: 'POST', keepalive: true }).catch(() => {});
   };
   pingBeat();
   setInterval(pingBeat, 3000);

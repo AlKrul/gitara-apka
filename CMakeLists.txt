@@ -10,6 +10,7 @@ option(GITARA_BUILD_DESKTOP_APP "Zbuduj samodzielna aplikacje desktopowa (HTTP G
 option(GITARA_BUILD_TESTS "Zbuduj pakiet testow automatycznych" ON)
 
 set(GITARA_BUILD_COMMIT "" CACHE STRING "Pelny SHA commita umieszczany w binarce")
+set(GITARA_BUILD_NUMBER "0" CACHE STRING "Rosnacy numer wydania z CI; 0 = build lokalny bez auto-update")
 set(GITARA_BUILD_TIMESTAMP "" CACHE STRING "Znacznik czasu buildu (UTC)")
 set(GITARA_UPDATE_REPO "AlKrul/gitara-apka" CACHE STRING "Repozytorium GitHub dla auto-update")
 set(GITARA_UPDATE_TAG "latest" CACHE STRING "Tag wydania GitHub dla auto-update")
@@ -132,6 +133,7 @@ target_include_directories(gitara_shared_code INTERFACE
 # Warstwa platformowa (sciezki danych, zasoby wbudowane, logika auto-update)
 add_library(gitara_platform_core STATIC
     app/platform/UpdateLogic.cpp
+    app/platform/RequestGuard.cpp
     app/platform/EmbeddedAssets.cpp
     app/platform/AppPaths.cpp
 )
@@ -198,15 +200,13 @@ elseif(GITARA_BUILD_DESKTOP_APP)
     )
     set(GITARA_GENERATED_DIR "${CMAKE_CURRENT_BINARY_DIR}/generated")
     set(GITARA_PAK_FILE "${GITARA_GENERATED_DIR}/gitara_assets.pak")
-    set(GITARA_PACK_EXTRA_ARGS)
-    set(GITARA_PACK_EXTRA_DEPS)
+    set(GITARA_ICON_FILE "${CMAKE_CURRENT_SOURCE_DIR}/app/resources/apka_gitara.ico")
+    set(GITARA_PACK_EXTRA_ARGS --icon "${GITARA_ICON_FILE}")
+    set(GITARA_PACK_EXTRA_DEPS "${GITARA_ICON_FILE}")
 
     if(WIN32)
         set(GITARA_PACK_MODE "rc")
         set(GITARA_EMBED_FILE "${GITARA_GENERATED_DIR}/gitara_resources.rc")
-        set(GITARA_ICON_FILE "${CMAKE_CURRENT_SOURCE_DIR}/app/resources/apka_gitara.ico")
-        list(APPEND GITARA_PACK_EXTRA_ARGS --icon "${GITARA_ICON_FILE}")
-        list(APPEND GITARA_PACK_EXTRA_DEPS "${GITARA_ICON_FILE}")
     elseif(UNIX AND NOT APPLE)
         enable_language(ASM)
         set(GITARA_PACK_MODE "asm")
@@ -256,6 +256,7 @@ elseif(GITARA_BUILD_DESKTOP_APP)
         GITARA_APP_VERSION="${PROJECT_VERSION}"
         GITARA_BUILD_COMMIT="${GITARA_BUILD_COMMIT}"
         GITARA_BUILD_SHORT_COMMIT="${GITARA_BUILD_SHORT_COMMIT}"
+        GITARA_BUILD_NUMBER=${GITARA_BUILD_NUMBER}
         GITARA_BUILD_TIMESTAMP="${GITARA_BUILD_TIMESTAMP}"
         GITARA_UPDATE_REPO="${GITARA_UPDATE_REPO}"
         GITARA_UPDATE_TAG="${GITARA_UPDATE_TAG}"
@@ -301,5 +302,11 @@ if(GITARA_BUILD_TESTS)
         gitara_shared_code
         gitara_platform_core
     )
+    if(WIN32)
+        # Test wycofywania aktualizacji uruchamia prawdziwe procesy
+        target_sources(GitaraTests PRIVATE app/platform/AutoUpdater.cpp)
+        target_link_libraries(GitaraTests PRIVATE winhttp user32 gdi32)
+    endif()
     add_test(NAME GitaraTests COMMAND GitaraTests)
+    set_tests_properties(GitaraTests PROPERTIES TIMEOUT 300)
 endif()
