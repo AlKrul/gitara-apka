@@ -8,10 +8,13 @@ import {
   renderVisualizerLibraryHtml
 } from '../web/js/guitar3d/visualizerLibrary.js';
 import {
+  FRETBOARD_END_CORNER_R,
   GUITAR_MODELS,
   adaptSequenceForBass4,
   computeTunerLayout,
   fretToPhysicalMm,
+  getFretboardEndX,
+  getFretboardPlanHalfW,
   getFretboardSurfaceZ,
   getModelContours,
   getNeckHalfW,
@@ -39,7 +42,7 @@ import {
   triangulateSimplePoly
 } from '../web/js/guitar3d/guitarMeshBuilder.js';
 import { MeshWriter, roundedRect, triangulatePolyWithHoles } from '../web/js/guitar3d/meshWriter.js';
-import { buildLockingNut } from '../web/js/guitar3d/guitarHardware.js';
+import { buildLockingNut, getSuperstratLayout } from '../web/js/guitar3d/guitarHardware.js';
 import {
   DEFAULT_BACKDROP_ID,
   SCENE_BACKDROPS,
@@ -185,6 +188,12 @@ console.log(`[OK] Visualizer 3D Test 1: Triangulacja i generowanie siatek 3D dla
     }
   }
   console.log('[OK] Visualizer 3D Test 3: Kształt główki Ibanez RG i wszystkie klucze wewnątrz główki');
+  // Weryfikacja, że klucze RG (Gotoh SG381) mają 6-kątną nakrętkę 10 mm z przodu, obudowę U-stadium z dekielkiem,
+  // kroplowe ucho montażowe 45° do wnętrza główki (+u, -v) oraz gładką główkę klucza bez śrubki na szczycie
+  const mbSrc = fs.readFileSync(new URL('../web/js/guitar3d/guitarMeshBuilder.js', import.meta.url), 'utf8');
+  assert.ok(mbSrc.includes('pushCylinderZ(0, 0, 0.65, 2.55, 5.55 * sc, 5.55 * sc, 6,'), 'Klucze RG muszą mieć 6-kątną nakrętkę 10 mm');
+  assert.ok(mbSrc.includes('uStadium') && mbSrc.includes('uLug = 6.30 * sc') && mbSrc.includes('vLug = -6.30 * sc'), 'Klucze RG muszą mieć obudowę U-stadium i ucho 45° do wnętrza główki');
+  assert.ok(mbSrc.includes('Gotoh SG381 (17.8 × 10.20 mm)') && !mbSrc.includes('outBtn0 + 14.12'), 'Klucze RG muszą mieć gładką główkę Gotoh SG381 bez śrubki na szczycie');
 }
 
 // 4. Suwak kąta 0-75°: dokładny kąt kamery, gitara nigdy nie jest odwrócona + projekcja 0..24
@@ -270,15 +279,22 @@ console.log(`[OK] Visualizer 3D Test 1: Triangulacja i generowanie siatek 3D dla
   console.log('[OK] Visualizer 3D Test 4c: Szerokości, radiusy i grubości gryfów zgodne ze specyfikacją');
 }
 
-// 4d. Końcówki progów ścięte pod stałym kątem i nie wystają poza gryf; boczne znaczniki to kwadraty
+// 4d. Końcówki progów ścięte pod stałym kątem i nie wystają poza gryf; boczne znaczniki to małe okrągłe kropki
 {
   const cos = Math.cos((FRET_BEVEL_DEG * Math.PI) / 180);
   const sin = Math.sin((FRET_BEVEL_DEG * Math.PI) / 180);
   assert.ok(FRET_BEVEL_DEG >= 30 && FRET_BEVEL_DEG <= 40);
+  assert.ok(SIDE_MARKER_MM >= 1.0 && SIDE_MARKER_MM <= 1.6, `Średnica kropki bocznej (${SIDE_MARKER_MM} mm) powinna być realistyczna (1.0..1.6 mm)`);
   for (const id of MODEL_IDS) {
     const model = GUITAR_MODELS[id];
     const nStr = id === 'bass' ? 4 : 6;
     const v = buildGuitarMesh(id, nStr).vertices;
+    const dotCenters = [];
+    for (const f of [3, 5, 7, 9, 12, 15, 17, 19, 21, 24]) {
+      const mid = fretToPhysicalMm(f - 0.5, model.scaleLenMm);
+      if (f % 12 === 0) dotCenters.push(mid - 2.2, mid + 2.2);
+      else dotCenters.push(mid);
+    }
     const fretsWithBevel = new Set();
     const markers = new Map();
     for (let i = 0; i < v.length; i += VERTEX_STRIDE) {
@@ -293,18 +309,50 @@ console.log(`[OK] Visualizer 3D Test 1: Triangulacja i generowanie siatek 3D dla
         }
       }
       if (ny === 1 && Math.abs(y - half - 0.04) < 1e-3 && z > 0 && x > 0) {
-        const key = Math.round(x / 4.8);
-        const m = markers.get(key) || [Infinity, -Infinity, Infinity, -Infinity];
-        markers.set(key, [Math.min(m[0], x), Math.max(m[1], x), Math.min(m[2], z), Math.max(m[3], z)]);
+        let key = -1;
+        let bestDist = Infinity;
+        for (let ci = 0; ci < dotCenters.length; ci++) {
+          const d = Math.abs(x - dotCenters[ci]);
+          if (d < bestDist) { bestDist = d; key = ci; }
+        }
+        if (bestDist <= 1.2) {
+          const m = markers.get(key) || [Infinity, -Infinity, Infinity, -Infinity, 0];
+          markers.set(key, [Math.min(m[0], x), Math.max(m[1], x), Math.min(m[2], z), Math.max(m[3], z), m[4] + 1]);
+        }
       }
     }
     const wires = fretsWithBevel.size / 2;
     assert.ok(wires >= 20, `${id}: ścięte końcówki ma tylko ${wires} progów`);
-    assert.ok(markers.size >= 8, `${id}: brak bocznych znaczników`);
+    assert.equal(markers.size, dotCenters.length, `${id}: liczba kropek bocznych niezgodna (${markers.size} vs ${dotCenters.length})`);
+    for (const [minX, maxX, minZ, maxZ, count] of markers.values()) {
+      assert.ok(count > 12, `${id}: znacznik boczny powinien być okrągłym dyskiem (wierzchołków=${count})`);
+      const dx = maxX - minX;
+      const dz = maxZ - minZ;
+      assert.ok(dx >= SIDE_MARKER_MM - 0.25 && dx <= SIDE_MARKER_MM + 0.25, `${id}: szerokość kropki dx=${dx.toFixed(2)}`);
+      assert.ok(dz >= SIDE_MARKER_MM - 0.25 && dz <= SIDE_MARKER_MM + 0.25, `${id}: wysokość kropki dz=${dz.toFixed(2)}`);
+    }
   }
-  const src = fs.readFileSync(new URL('../web/js/guitar3d/guitarMeshBuilder.js', import.meta.url), 'utf8');
-  assert.ok(src.includes('at(-half, half), at(half, half), at(half, -half), at(-half, -half)') && SIDE_MARKER_MM < 2.5, 'Boczny znacznik powinien być małym kwadratem');
-  console.log('[OK] Visualizer 3D Test 4d: Ścięte końcówki progów i kwadratowe znaczniki boczne');
+  console.log('[OK] Visualizer 3D Test 4d: Ścięte końcówki progów i okrągłe kropki znaczników bocznych');
+}
+
+// 4d2. Koniec podstrunnicy za 24. progiem, delikatne zaokrąglenie rogów i brak kolizji z przetwornikiem gryfowym
+{
+  const rg = GUITAR_MODELS.superstrat_fr;
+  const xEnd = getFretboardEndX(rg);
+  const f24 = fretToPhysicalMm(24, rg.scaleLenMm);
+  const gap22_23 = fretToPhysicalMm(23, rg.scaleLenMm) - fretToPhysicalMm(22, rg.scaleLenMm);
+  const overhang = xEnd - f24;
+  assert.ok(overhang >= 9.0 && overhang <= 11.0, `Overhang za 24. progiem (${overhang.toFixed(2)} mm) powinien być bliski odstępowi 22->23 (${gap22_23.toFixed(2)} mm)`);
+  assert.ok(FRETBOARD_END_CORNER_R >= 1.2 && FRETBOARD_END_CORNER_R <= 2.2, `Zaokrąglenie rogów (${FRETBOARD_END_CORNER_R}) powinno być delikatne (1.2..2.2 mm)`);
+  assert.ok(getFretboardPlanHalfW(rg, xEnd, 6) < getNeckHalfW(rg, xEnd, 6) - 1.2, 'Narożniki końca podstrunnicy powinny być lekko zaokrąglone');
+
+  // Wydłużona podstrunnica nie może kolidować z frezem przetwornika gryfowego
+  const contours = getModelContours(rg, 6);
+  const layout = getSuperstratLayout(rg, contours, 6);
+  const neckPu = layout.pickups[0];
+  const neckRouteMinX = Math.min(...neckPu.route.map(p => p[0]));
+  assert.ok(neckRouteMinX > xEnd + 2.5, `Brak luzu między podstrunnicą (${xEnd.toFixed(1)}) a frezem neck PU (${neckRouteMinX.toFixed(1)})`);
+  console.log('[OK] Visualizer 3D Test 4d2: Overhang za 24. progiem, delikatne rogi i brak kolizji z neck PU');
 }
 
 // 4e. Blokada siodełka FR: wymiary R3, spód równo z gryfem, struny nad podstawą i pod klockami
@@ -324,7 +372,60 @@ console.log(`[OK] Visualizer 3D Test 1: Triangulacja i generowanie siatek 3D dla
   assert.ok(Math.abs(hi[0] - lo[0] - 14) < 0.6 && hi[0] <= 0.01, 'Blokada wypełnia półkę 14 mm i kończy się na początku podstrunnicy');
   assert.ok(lo[2] <= 0 && lo[2] > -1.6, 'Podstawa blokady musi być osadzona w półce gryfu, bez szczeliny');
   assert.ok(getStringRestZ(model, 0, 0, 6) > getFretboardSurfaceZ(model, 0, 0, 6) + 1, 'Struny muszą przechodzić nad podstrunnicą');
-  console.log('[OK] Visualizer 3D Test 4e: Geometria blokady siodełka Floyd Rose');
+  assert.ok(hi[2] - getStringRestZ(model, 0, 0, 6) <= 5.0, `Nakładki i śruby blokady R3 są za wysokie: ${(hi[2] - getStringRestZ(model, 0, 0, 6)).toFixed(2)} mm nad struną`);
+  // Weryfikacja prawdziwych rowków V 3D na przednim grzbiecie: dno rowka pod struną niżej niż ścianki boczne i działowe
+  const frontWallMaxZ = (() => {
+    let maxZ = -Infinity;
+    for (let i = 0; i < mw.data.length; i += VERTEX_STRIDE) {
+      if (mw.data[i] >= -1.5 && Math.abs(Math.abs(mw.data[i + 1]) - 20.5) < 1.2) {
+        maxZ = Math.max(maxZ, mw.data[i + 2]);
+      }
+    }
+    return maxZ;
+  })();
+  for (let s = 0; s < 6; s++) {
+    const ys = getStringYMm(model, 0, s, 6);
+    let minGrooveZ = Infinity;
+    for (let i = 0; i < mw.data.length; i += VERTEX_STRIDE) {
+      if (mw.data[i] >= -1.5 && Math.abs(mw.data[i + 1] - ys) < 0.35 && mw.data[i + 2] > 2.0) {
+        minGrooveZ = Math.min(minGrooveZ, mw.data[i + 2]);
+      }
+    }
+    assert.ok(minGrooveZ < getStringRestZ(model, 0, ys, 6) - 0.15, `Brak wyfrezowanego rowka V pod struną ${s}: z=${minGrooveZ.toFixed(2)}`);
+    assert.ok(frontWallMaxZ - minGrooveZ >= 1.4, `Ścianka boczna za niska względem rowka V dla struny ${s}`);
+  }
+  // Weryfikacja 5 wewnętrznych zębów między strunami (razem z 2 narożnymi = 7 zębów R3)
+  const sortedYs = Array.from({ length: 6 }, (_, s) => getStringYMm(model, 0, s, 6)).sort((a, b) => a - b);
+  for (let s = 0; s < 5; s++) {
+    const yTooth = 0.5 * (sortedYs[s] + sortedYs[s + 1]);
+    let maxToothZ = -Infinity;
+    for (let i = 0; i < mw.data.length; i += VERTEX_STRIDE) {
+      if (mw.data[i] >= -1.5 && Math.abs(mw.data[i + 1] - yTooth) < 0.7) {
+        maxToothZ = Math.max(maxToothZ, mw.data[i + 2]);
+      }
+    }
+    assert.ok(maxToothZ > getStringRestZ(model, 0, yTooth, 6) + 1.25, `Brak wysokiego zęba prowadzącego między strunami ${s} i ${s + 1}`);
+  }
+  // Weryfikacja bocznego wycięcia „U” w podstawie oraz ścięcia przód–tył nakładek dociskowych
+  let sidePostZ = -Infinity;
+  let sideTroughZ = -Infinity;
+  let padCenterZ = -Infinity;
+  let padFrontEdgeZ = -Infinity;
+  for (let i = 0; i < mw.data.length; i += VERTEX_STRIDE) {
+    const [x, y, z] = [mw.data[i], mw.data[i + 1], mw.data[i + 2]];
+    const mat = mw.data[i + 11];
+    if (Math.abs(y) > 21.38) {
+      if (x > -0.6) sidePostZ = Math.max(sidePostZ, z);
+      if (x > -8.0 && x < -6.0) sideTroughZ = Math.max(sideTroughZ, z);
+    }
+    if (mat === 4 && Math.abs(y) < 2.0) {
+      if (x > -8.0 && x < -6.0) padCenterZ = Math.max(padCenterZ, z);
+      if (x > -2.05 && x < -1.90) padFrontEdgeZ = Math.max(padFrontEdgeZ, z);
+    }
+  }
+  assert.ok(sidePostZ - sideTroughZ >= 2.1, `Brak głębokiego wycięcia U z boku podstawy R3 (różnica=${(sidePostZ - sideTroughZ).toFixed(2)} mm)`);
+  assert.ok(padCenterZ - padFrontEdgeZ >= 0.70, `Nakładka dociskowa R3 musi opadać przód–tył poniżej zębów (różnica=${(padCenterZ - padFrontEdgeZ).toFixed(2)} mm)`);
+  console.log('[OK] Visualizer 3D Test 4e: Geometria blokady siodełka Floyd Rose R3 1:1 (kanał U, 7 zębów, nakładki, śruby M4)');
 }
 
 // 4f. Triangulacja z otworami: pole = obrys minus otwory, prostokąty zaokrąglone bez zdublowanych punktów

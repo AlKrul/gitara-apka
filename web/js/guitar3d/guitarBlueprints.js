@@ -278,12 +278,31 @@ export function getHeelHalfW(model, nStr = 6) {
   return model.heelHalfW;
 }
 
+export const FRETBOARD_END_FRET = 25.10;
+export const FRETBOARD_END_CORNER_R = 1.85;
+
+export function getFretboardEndX(model) {
+  return fretToPhysicalMm(FRETBOARD_END_FRET, model.scaleLenMm);
+}
+
 export function getNeckHalfW(model, xMm, nStr = 6) {
   const nutHw = getNutHalfW(model, nStr);
   const heelHw = getHeelHalfW(model, nStr);
-  const endX = fretToPhysicalMm(24.35, model.scaleLenMm);
-  const t = Math.max(0, Math.min(1.06, xMm / Math.max(1, endX)));
+  const refX = fretToPhysicalMm(24, model.scaleLenMm);
+  const t = Math.max(0, Math.min(1.06, xMm / Math.max(1, refX)));
   return nutHw + (heelHw - nutHw) * t;
+}
+
+/** Połowa szerokości obrysu podstrunnicy z zaokrąglonymi narożnikami za 24. progiem. */
+export function getFretboardPlanHalfW(model, xMm, nStr = 6) {
+  const xEnd = getFretboardEndX(model);
+  const hw = getNeckHalfW(model, xMm, nStr);
+  const r = FRETBOARD_END_CORNER_R;
+  const xArc = xEnd - r;
+  if (xMm <= xArc) return hw;
+  if (xMm >= xEnd) return Math.max(0, hw - r);
+  const u = Math.min(1, Math.max(0, (xMm - xArc) / r));
+  return Math.max(0, hw - r * (1 - Math.sqrt(Math.max(0, 1 - u * u))));
 }
 
 /** Połowa rozstawu skrajnych strun na mostku (rozstaw 10,8 mm Floyd Rose, 19 mm Jazz Bass). */
@@ -330,7 +349,7 @@ export const STRING_LIFT_MM = 2.15;
 
 /** Wysokość osi struny w spoczynku: nad podstrunnicą stała akcja, dalej prosto do siodełka mostka. */
 export function getStringRestZ(model, xMm, yMm, nStr = 6) {
-  const endX = fretToPhysicalMm(24.35, model.scaleLenMm);
+  const endX = getFretboardEndX(model);
   if (xMm <= endX) return getFretboardSurfaceZ(model, xMm, yMm, nStr) + STRING_LIFT_MM;
   const zEnd = getFretboardSurfaceZ(model, endX, yMm, nStr) + STRING_LIFT_MM;
   const span = getBridgeHalfSpan(model, nStr);
@@ -634,8 +653,8 @@ export function computeTunerLayout(model, nStr = 6) {
   for (let s = 0; s < nStr; s++) {
     const d = first + pitch * s;
     const t = edgeT(d);
-    const postX = -(d - nd * 12.0 + off);
-    const postY = -(t - nt * 12.0);
+    const postX = -(d - nd * 10.2 + off);
+    const postY = -(t - nt * 10.2);
     tuners.push({
       stringIdx: s,
       postX,

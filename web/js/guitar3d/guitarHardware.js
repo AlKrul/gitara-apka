@@ -6,9 +6,9 @@
  */
 
 import {
-  fretToPhysicalMm,
   getBridgeHalfSpan,
   getFretboardCrownDropMm,
+  getFretboardEndX,
   getLesPaulTopZ,
   getNutHalfW,
   getStringRestZ,
@@ -77,7 +77,7 @@ export function getSuperstratLayout(model, contours, nStr) {
   const { bridgeX } = contours;
   const isFloyd = model.bridgeStyle === 'floyd';
   const off = bridgeX - 648;
-  const neckPuX = fretToPhysicalMm(24.35, model.scaleLenMm) + 24.5;
+  const neckPuX = getFretboardEndX(model) + 24.5;
   const bridgePuX = bridgeX - 42;
   const puLen = (px) => Math.abs(getStringYMm(model, px, 0, nStr)) * 2 + 15.5;
   const hb = getBridgeHalfSpan(model, nStr);
@@ -299,33 +299,263 @@ function pushHardtail(mw, model, contours, nStr, zBody) {
 // =========================================================
 
 /**
- * Blokada R3: szerokość 42,85 mm, wysokość ok. 7 mm, półka 14 mm. Struny leżą na podstawie wyprofilowanej
- * do promienia podstrunnicy i wychodzą spod klocków 2 mm przed krawędzią; każdy klocek dociska parę strun.
+ * Blokada siodełka Floyd Rose R3 1:1:
+ *  - monolityczna podstawa o profilu bocznym „U” (poprzeczny kanał zaciskowy wyfrezowany na wylot w Y),
+ *  - przednia i tylna ścianka z 6 głębokimi rowkami V i 7 wysokimi trapezowymi zębami prowadzącymi,
+ *  - 3 kwadratowe nakładki dociskowe łukowo wyprofilowane przód–tył (wzdłuż X), schowane między zębami,
+ *  - 3 czarne oksydowane śruby imbusowe M4 DIN 912 z fazą, radełkowaniem i głębokim gniazdem 3D.
  */
 export function buildLockingNut(mw, model, nStr) {
   const col = model.colors.hardware;
   const bright = lighten(col, 1.22);
+  const bodyCol = lighten(col, 0.98);
+  const troughCol = lighten(col, 0.80);
+  const boltSideCol = [0.052, 0.054, 0.062];
+  const boltTopCol = [0.088, 0.092, 0.104];
+  const socketWallCol = [0.022, 0.023, 0.028];
+  const socketFloorCol = [0.010, 0.010, 0.013];
+
   const depth = model.headOffsetMm;
   const half = getNutHalfW(model, nStr) - 0.08;
   const stringZ = (y) => getStringRestZ(model, 0, y, nStr);
-  mw.pushRoundedBox(-depth, -half, -0.02, half, 0, stringZ(0) - 0.45, 0.5, col, METAL, (x, y) => stringZ(y) - 0.45 - 0.9 * smooth01((-x - depth + 3) / 3));
-  const pads = [];
-  for (let s = 0; s < nStr; s += 2) pads.push([s, Math.min(nStr - 1, s + 1)]);
-  const pitch = Math.abs(getStringYMm(model, 0, 0, nStr) - getStringYMm(model, 0, 1, nStr));
-  for (const [a, b] of pads) {
-    const y = (getStringYMm(model, 0, a, nStr) + getStringYMm(model, 0, b, nStr)) * 0.5;
-    const hw = Math.min(5.8, pitch * 0.5 + 2.2);
-    // Klocek leży na strunach: spód na wysokości osi struny, nachylony zgodnie z promieniem
-    const slope = (stringZ(y + 2) - stringZ(y - 2)) / 4;
-    const zTop = (x, yy) => stringZ(y) + slope * (yy - y) + 4.9;
-    mw.pushExtrudedPoly(roundedRect(-depth * 0.5 - 0.6, y, depth - 4.2, hw * 2, 1.0), 0, 4.8, 1.0, bright, bright, METAL, METAL, zTop, null, { roundBack: true, drop: 0.9, steps: 3 });
-    mw.pushScrew(-depth * 0.5 - 0.6, y, stringZ(y) + 4.85, 3.3, 2.9, col, METAL, { drive: 'hex' });
+  const rearDrop = (x) => 0.55 * Math.max(0, Math.min(1, (-1.0 - x) / Math.max(1, depth - 1.0)));
+
+  // Pozycje Y wszystkich strun posortowane od wiolinowej (-half) do basowej (+half)
+  const stringYs = Array.from({ length: nStr }, (_, s) => getStringYMm(model, 0, s, nStr)).sort((a, b) => a - b);
+  let minSpacing = Infinity;
+  for (let i = 1; i < stringYs.length; i++) {
+    minSpacing = Math.min(minSpacing, stringYs[i] - stringYs[i - 1]);
   }
-  // Rowki prowadzące na przednim grzbiecie
-  for (let s = 0; s < nStr; s++) {
-    const y = getStringYMm(model, 0, s, nStr);
-    const z = stringZ(y) - 0.42;
-    mw.pushQuad([-2.4, y - 0.75, z], [-0.5, y - 0.75, z], [-0.5, y + 0.75, z], [-2.4, y + 0.75, z], [0.02, 0.02, 0.024], MATTE, [0, 0, 1]);
+  if (!Number.isFinite(minSpacing)) minSpacing = 7.16;
+
+  // Szerokość rowka V dobrana tak, aby między każdą parą strun i na rogach powstało 7 wyraźnych płaskich zębów
+  const gHalf = Math.min(1.90, minSpacing * 0.272);
+  const toothHeight = 1.44;
+  const troughOffset = -1.18;
+
+  const grooveFloorRel = (ys) => {
+    const bassU = Math.max(0, Math.min(1, (ys + half) / (2 * half)));
+    const strR = lerp(0.20, 0.58, bassU);
+    return -(strR + 0.18);
+  };
+
+  // 1. Przekrój poprzeczny Y: [y, zWallRel, zTroughRel] (y ściśle rosnące od -half do +half)
+  const prof = [];
+  const pushProf = (y, zWallRel) => {
+    const yc = Math.max(-half, Math.min(half, y));
+    if (prof.length > 0 && yc <= prof[prof.length - 1][0] + 1e-4) return;
+    prof.push([yc, zWallRel, troughOffset]);
+  };
+
+  pushProf(-half, toothHeight - 0.08);
+  pushProf(-half + 0.12, toothHeight);
+  for (let s = 0; s < stringYs.length; s++) {
+    const ys = stringYs[s];
+    const fl = grooveFloorRel(ys);
+    pushProf(ys - gHalf - 0.10, toothHeight);
+    pushProf(ys - gHalf, toothHeight - 0.07);
+    pushProf(ys - 0.16, fl);
+    pushProf(ys + 0.16, fl);
+    pushProf(ys + gHalf, toothHeight - 0.07);
+    pushProf(ys + gHalf + 0.10, toothHeight);
+    if (s < stringYs.length - 1) {
+      pushProf(0.5 * (ys + stringYs[s + 1]), toothHeight);
+    }
+  }
+  pushProf(half - 0.12, toothHeight);
+  pushProf(half, toothHeight - 0.08);
+  prof[prof.length - 1][0] = half;
+
+  // 2. Siatka X × Y korpusu: przedni i tylny grzbiet z 7 zębami + przelotowy poprzeczny kanał „U”
+  //    [x, wallBlend (0 = dno kanału U, 1 = pełny ząb), anvilCrown]
+  const wThick = Math.min(1.76, depth * 0.14);
+  const xSpec = [
+    [-depth, 0.94, 0.0],
+    [-depth + 0.14, 1.00, 0.0],
+    [-depth + wThick - 0.14, 1.00, 0.0],
+    [-depth + wThick, 0.95, 0.0],
+    [-depth + wThick + 0.015, 0.00, 0.0],
+    [-depth * 0.68, 0.00, 0.16],
+    [-depth * 0.50, 0.00, 0.28],
+    [-depth * 0.32, 0.00, 0.16],
+    [-wThick - 0.015, 0.00, 0.0],
+    [-wThick, 0.95, 0.0],
+    [-wThick + 0.14, 1.00, 0.0],
+    [-0.16, 1.00, 0.0],
+    [-0.02, 0.94, 0.0]
+  ];
+
+  const grid = xSpec.map(([x, wBlend, crown]) => {
+    const rd = rearDrop(x);
+    return prof.map(([y, zw, zt]) => {
+      const zRel = lerp(zt + crown, zw, wBlend);
+      return [x, y, stringZ(y) + zRel - rd * lerp(0.95, 0.80, wBlend)];
+    });
+  });
+
+  for (let i = 0; i < grid.length - 1; i++) {
+    const isTroughFloor = xSpec[i][1] < 0.05 && xSpec[i + 1][1] < 0.05;
+    const isInnerDrop = Math.abs(xSpec[i][1] - xSpec[i + 1][1]) > 0.5;
+    const cQuad = (isTroughFloor || isInnerDrop) ? troughCol : bodyCol;
+    const nInner = isInnerDrop ? [xSpec[i][1] > xSpec[i + 1][1] ? 1 : -1, 0, 0] : null;
+    for (let j = 0; j < prof.length - 1; j++) {
+      mw.pushQuad(grid[i][j], grid[i + 1][j], grid[i + 1][j + 1], grid[i][j + 1], cQuad, METAL, nInner);
+    }
+  }
+
+  // Przednia ściana (+X) przy podstrunnicy i tylna ściana (-X) od strony główki
+  const lastI = grid.length - 1;
+  for (let j = 0; j < prof.length - 1; j++) {
+    const a = grid[lastI][j];
+    const b = grid[lastI][j + 1];
+    mw.pushQuad([a[0], a[1], 0], [b[0], b[1], 0], b, a, bodyCol, METAL, [1, 0, 0]);
+    const c = grid[0][j];
+    const d = grid[0][j + 1];
+    mw.pushQuad([d[0], d[1], 0], [c[0], c[1], 0], c, d, bodyCol, METAL, [-1, 0, 0]);
+  }
+
+  // Ścianki boczne (-Y, +Y) automatycznie rysują profil boczny „U”, spód na z = 0
+  const lastJ = prof.length - 1;
+  for (let i = 0; i < grid.length - 1; i++) {
+    const a0 = grid[i][0];
+    const a1 = grid[i + 1][0];
+    mw.pushQuad([a1[0], a1[1], 0], [a0[0], a0[1], 0], a0, a1, bodyCol, METAL, [0, -1, 0]);
+    const b0 = grid[i][lastJ];
+    const b1 = grid[i + 1][lastJ];
+    mw.pushQuad([b0[0], b0[1], 0], [b1[0], b1[1], 0], b1, b0, bodyCol, METAL, [0, 1, 0]);
+  }
+  mw.pushQuad([-depth, half, 0], [-0.02, half, 0], [-0.02, -half, 0], [-depth, -half, 0], bodyCol, METAL, [0, 0, -1]);
+
+  // Dwa wpuszczane gniazda śrub montażowych w dnie kanału U (widoczne w szczelinach między nakładkami)
+  const numPads = Math.max(2, Math.floor(nStr / 2));
+  const yDivs = [];
+  for (let p = 0; p < numPads - 1; p++) {
+    const idxL = (p + 1) * 2 - 1;
+    yDivs.push(0.5 * (stringYs[idxL] + stringYs[idxL + 1]));
+  }
+  const screwX = -depth * 0.50;
+  for (const yd of yDivs) {
+    const zFloor = stringZ(yd) + troughOffset + 0.28 - rearDrop(screwX) * 0.95;
+    mw.pushCylinderZ(screwX, yd, zFloor - 0.02, zFloor + 0.04, 1.85, 1.65, 14, socketWallCol, MATTE);
+  }
+
+  // 3. Kwadratowe nakładki dociskowe (3 szt. dla 6/7 strun): płaskie centralne gniazdo pod śrubę,
+  //    wyraźne ścięte rampy przód–tył (~23° wzdłuż X) schowane poniżej 7 zębów i prosty spód w kanale U
+  const padXMin = -depth + wThick + 0.20;
+  const padXMax = -wThick - 0.20;
+  const padHalfLen = (padXMax - padXMin) * 0.5;
+  const uXList = [-1.00, -0.96, -0.52, -0.46, -0.40, 0.00, 0.40, 0.46, 0.52, 0.96, 1.00];
+  const gapHalf = 0.56;
+
+  const padArchTop = (ux) => {
+    const a = Math.abs(ux);
+    if (a <= 0.40) return 1.52 - 0.02 * (a / 0.40) * (a / 0.40);
+    if (a <= 0.52) {
+      const t = (a - 0.40) / 0.12;
+      return lerp(1.50, 1.38, t * t * (3 - 2 * t));
+    }
+    const t = (a - 0.52) / 0.48;
+    return lerp(1.38, 0.54, t);
+  };
+
+  for (let p = 0; p < numPads; p++) {
+    const yLo = p === 0 ? (-half + 0.06) : (yDivs[p - 1] + gapHalf);
+    const yHi = p === numPads - 1 ? (half - 0.06) : (yDivs[p] - gapHalf);
+    const yMid = 0.5 * (yLo + yHi);
+    const yPts = [
+      yLo,
+      yLo + 0.18,
+      lerp(yLo, yHi, 0.25),
+      yMid,
+      lerp(yLo, yHi, 0.75),
+      yHi - 0.18,
+      yHi
+    ];
+
+    const padTop = [];
+    const padBot = [];
+    for (const ux of uXList) {
+      const x = screwX + ux * padHalfLen;
+      const rd = rearDrop(x) * 0.85;
+      const archT = padArchTop(ux);
+      const archB = -0.84;
+      const tRow = [];
+      const bRow = [];
+      for (let yi = 0; yi < yPts.length; yi++) {
+        const yy = yPts[yi];
+        const edgeChamfer = (yi === 0 || yi === yPts.length - 1) ? 0.10 : 0.0;
+        const zs = stringZ(yy);
+        tRow.push([x, yy, zs + archT - edgeChamfer - rd]);
+        bRow.push([x, yy, zs + archB + edgeChamfer * 0.4 - rd]);
+      }
+      padTop.push(tRow);
+      padBot.push(bRow);
+    }
+
+    const nxP = uXList.length;
+    const nyP = yPts.length;
+    for (let i = 0; i < nxP - 1; i++) {
+      for (let j = 0; j < nyP - 1; j++) {
+        mw.pushQuad(padTop[i][j], padTop[i + 1][j], padTop[i + 1][j + 1], padTop[i][j + 1], bright, METAL);
+        mw.pushQuad(padBot[i][j + 1], padBot[i + 1][j + 1], padBot[i + 1][j], padBot[i][j], troughCol, METAL);
+      }
+      mw.pushQuad(padBot[i + 1][0], padBot[i][0], padTop[i][0], padTop[i + 1][0], bodyCol, METAL, [0, -1, 0]);
+      mw.pushQuad(padBot[i][nyP - 1], padBot[i + 1][nyP - 1], padTop[i + 1][nyP - 1], padTop[i][nyP - 1], bodyCol, METAL, [0, 1, 0]);
+    }
+    for (let j = 0; j < nyP - 1; j++) {
+      mw.pushQuad(padBot[nxP - 1][j], padBot[nxP - 1][j + 1], padTop[nxP - 1][j + 1], padTop[nxP - 1][j], bodyCol, METAL, [1, 0, 0]);
+      mw.pushQuad(padBot[0][j + 1], padBot[0][j], padTop[0][j], padTop[0][j + 1], bodyCol, METAL, [-1, 0, 0]);
+    }
+
+    // 4. Satynowo-czarna śruba imbusowa M4 DIN 912 (Ø6.08 mm, gniazdo imbusowe 3 mm)
+    const zPadCenter = stringZ(yMid) + 1.52 - rearDrop(screwX) * 0.85;
+    const zBase = zPadCenter - 0.14;
+    const rOuter = 3.04;
+    const rBevel = 2.66;
+    const zTop = zPadCenter + 2.68;
+    const rHex = 1.64;
+    const rApothem = rHex * Math.cos(Math.PI / 6);
+    const sockDepth = 1.55;
+
+    mw.pushRevolve(screwX, yMid, [
+      [rOuter, zBase],
+      [rOuter, zTop - 0.36],
+      [rBevel, zTop]
+    ], 32, boltSideCol, PLASTIC, { flute: { n: 30, depth: 0.08, z0: zBase + 0.22, z1: zTop - 0.42 } });
+
+    const rimSegs = 24;
+    const hexRadAt = (ang) => {
+      const sector = Math.PI / 3;
+      const local = ((ang % sector) + sector) % sector - sector * 0.5;
+      return rApothem / Math.cos(local);
+    };
+    const up = [0, 0, 1];
+    for (let k = 0; k < rimSegs; k++) {
+      const a0 = (k / rimSegs) * Math.PI * 2;
+      const a1 = ((k + 1) / rimSegs) * Math.PI * 2;
+      const o0 = [screwX + rBevel * Math.cos(a0), yMid + rBevel * Math.sin(a0), zTop];
+      const o1 = [screwX + rBevel * Math.cos(a1), yMid + rBevel * Math.sin(a1), zTop];
+      const h0r = hexRadAt(a0);
+      const h1r = hexRadAt(a1);
+      const i0 = [screwX + h0r * Math.cos(a0), yMid + h0r * Math.sin(a0), zTop];
+      const i1 = [screwX + h1r * Math.cos(a1), yMid + h1r * Math.sin(a1), zTop];
+      mw.pushTri(o0, o1, i1, up, up, up, [0, 0], [1, 0], [1, 1], boltTopCol, PLASTIC);
+      mw.pushTri(o0, i1, i0, up, up, up, [0, 0], [1, 1], [0, 1], boltTopCol, PLASTIC);
+    }
+
+    const hexBot = zTop - sockDepth;
+    const hexRing = Array.from({ length: 6 }, (_, k) => {
+      const a = (k / 6) * Math.PI * 2;
+      return [screwX + rHex * Math.cos(a), yMid + rHex * Math.sin(a)];
+    });
+    for (let k = 0; k < 6; k++) {
+      const a = hexRing[k];
+      const b = hexRing[(k + 1) % 6];
+      const midA = ((k + 0.5) / 6) * Math.PI * 2;
+      const nIn = [-Math.cos(midA), -Math.sin(midA), 0];
+      mw.pushQuad([a[0], a[1], zTop], [b[0], b[1], zTop], [b[0], b[1], hexBot], [a[0], a[1], hexBot], socketWallCol, MATTE, nIn);
+      mw.pushTri([screwX, yMid, hexBot], [a[0], a[1], hexBot], [b[0], b[1], hexBot], up, up, up, [0.5, 0.5], [0, 0], [1, 0], socketFloorCol, MATTE);
+    }
   }
 }
 
@@ -428,7 +658,7 @@ function buildLesPaulHardware(mw, model, contours, nStr) {
   const col = model.colors.hardware;
   const cream = model.colors.pickguard;
   const zAt = (x, y) => getLesPaulTopZ(model, contours, x, y);
-  const neckPuX = fretToPhysicalMm(24.35, model.scaleLenMm) + 26;
+  const neckPuX = getFretboardEndX(model) + 26;
   const bridgePuX = bridgeX - 46;
   const stringZ = (x) => getStringRestZ(model, x, getBridgeHalfSpan(model, nStr), nStr);
 
@@ -495,7 +725,7 @@ function buildLesPaulHardware(mw, model, contours, nStr) {
 function buildJazzBassHardware(mw, model, contours, nStr) {
   const { joinX, bridgeX } = contours;
   const col = model.colors.hardware;
-  const neckPuX = fretToPhysicalMm(24.35, model.scaleLenMm) + 28;
+  const neckPuX = getFretboardEndX(model) + 28;
   const bridgePuX = bridgeX - 62;
 
   const pg = samplePathCmds([

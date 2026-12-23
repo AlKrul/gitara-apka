@@ -11,6 +11,7 @@ import {
   GUITAR_MODELS,
   adaptSequenceForBass4,
   fretToPhysicalMm,
+  getFretboardEndX,
   getFretboardSurfaceZ,
   getGuitarModel,
   getModelContours,
@@ -1508,7 +1509,7 @@ export function mount(stageEl, hostApi = null, mountOpts = {}) {
     const headPts = samplePathCmds(contours.headCmds, 8);
     drawPoly(bodyPts, -2, '#2b241d', '#57534e');
     drawPoly(headPts, -2, '#1d1814', '#57534e');
-    const xEnd = fretToPhysicalMm(24.35, model.scaleLenMm);
+    const xEnd = getFretboardEndX(model);
     const hw0 = getNeckHalfW(model, 0, nStr);
     const hw1 = getNeckHalfW(model, xEnd, nStr);
     drawPoly([[0, -hw0], [xEnd, -hw1], [xEnd, hw1], [0, hw0]], 3.2, '#221712', '#57534e');
@@ -1882,7 +1883,7 @@ export function mount(stageEl, hostApi = null, mountOpts = {}) {
     const vibPhase = Math.max(0, timeSinceHit - 0.04) * 32;
     const vibWave = Math.sin(vibPhase) * vibBlend;
     const tunerLayout = meshData.tunerLayout || [];
-    const nutEndX = fretToMm(24.35);
+    const nutEndX = getFretboardEndX(model);
 
     for (let s = 0; s < nStr; s++) {
       const tuner = tunerLayout.find(t => t.stringIdx === s);

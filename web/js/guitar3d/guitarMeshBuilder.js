@@ -16,10 +16,13 @@
  */
 
 import {
+  FRETBOARD_END_CORNER_R,
   SHARKTOOTH_OUTLINE_UV,
   SHARKTOOTH_SOLID_UV,
   computeTunerLayout,
   fretToPhysicalMm,
+  getFretboardEndX,
+  getFretboardPlanHalfW,
   getFretboardSurfaceZ,
   getGuitarModel,
   LES_PAUL_TOP_Z,
@@ -353,104 +356,158 @@ export function getRgContouring(model, bridgeX, nStr) {
 
 /** Nachylenie czoła progów względem pionu: typowe ścięcie lutnicze, zgodne z fazą krawędzi podstrunnicy. */
 export const FRET_BEVEL_DEG = 35;
-/** Bok kwadratowego znacznika na boku gryfu. */
-export const SIDE_MARKER_MM = 1.8;
+/** Średnica okrągłej kropki znacznika na boku gryfu (mm). */
+export const SIDE_MARKER_MM = 1.4;
 /** Szerokość sfazowanej (zrolowanej) krawędzi podstrunnicy. */
 const BOARD_ROLL_MM = 0.9;
 
-/** Połówka przekroju podstrunnicy od spodu boku do osi: [y, z, ny, nz]; krawędź jest zrolowana, nie ostra. */
-function boardEdgeProfile(model, x, nStr) {
-  const hw = getNeckHalfW(model, x, nStr);
-  const zIn = getFretboardSurfaceZ(model, x, hw - BOARD_ROLL_MM, nStr);
+/** Przekrój boku i zrolowanej krawędzi podstrunnicy: [odległość od zewnątrz, z, składowa normalnej outward, nz]. */
+function boardProfileAt(model, x, y, nx, ny, bindW, nStr) {
+  const dIn = bindW;
+  const xIn = x - nx * dIn;
+  const yIn = y - ny * dIn;
+  const zIn = getFretboardSurfaceZ(model, xIn, yIn, nStr);
   const drop = BOARD_ROLL_MM / Math.tan(FRET_BEVEL_DEG * DEG);
-  const nb = [Math.cos(FRET_BEVEL_DEG * DEG), Math.sin(FRET_BEVEL_DEG * DEG)];
-  const n1 = norm3([0, nb[0] + 1, nb[1]]);
-  const n2 = norm3([0, nb[0], nb[1] + 1]);
-  return [
-    [hw, 0, 1, 0],
-    [hw, zIn - drop - 0.25, 1, 0],
-    [hw - 0.10, zIn - drop + 0.12, n1[1], n1[2]],
-    [hw - BOARD_ROLL_MM + 0.18, zIn - 0.24, n2[1], n2[2]],
-    [hw - BOARD_ROLL_MM - 0.12, zIn, 0, 1]
+  const nbO = Math.cos(FRET_BEVEL_DEG * DEG);
+  const nbZ = Math.sin(FRET_BEVEL_DEG * DEG);
+  const n1 = norm3([nbO + 1, nbZ, 0]);
+  const n2 = norm3([nbO, nbZ + 1, 0]);
+  const rows = [
+    [0, 0, 1, 0],
+    [0, zIn - drop - 0.25, 1, 0],
+    [0.10, zIn - drop + 0.12, n1[0], n1[1]],
+    [BOARD_ROLL_MM - 0.18, zIn - 0.24, n2[0], n2[1]],
+    [BOARD_ROLL_MM + 0.12, zIn, 0, 1]
   ];
+  if (model.hasBinding) {
+    const px = x - nx * dIn;
+    const py = y - ny * dIn;
+    const dz = (getFretboardSurfaceZ(model, px - nx * 0.2, py - ny * 0.2, nStr) -
+                getFretboardSurfaceZ(model, px + nx * 0.2, py + ny * 0.2, nStr)) / 0.4;
+    const nInner = norm3([-dz, 1, 0]);
+    rows.push([dIn, zIn, nInner[0], nInner[1]]);
+  }
+  return rows;
 }
 
 function buildNeckAndFretboard(mw, model, nStr) {
   const scaleLenMm = model.scaleLenMm;
-  const fMax = 24.35;
-  const xEnd = fretToPhysicalMm(fMax, scaleLenMm);
-  const segsY = 12;
-  const { boardA: colA, boardB: colB, binding: colBind } = model.colors;
-
-  // 1. Podstrunnica: wypukły wierzch, zrolowane krawędzie i boki (binding albo lite drewno)
-  const fretStops = [];
-  for (let f = 0; f <= 24; f += 0.5) fretStops.push(f);
-  fretStops.push(fMax);
+  const xEnd = getFretboardEndX(model);
+  const rEnd = FRETBOARD_END_CORNER_R;
+  const xArc = xEnd - rEnd;
+  const hwArc = getNeckHalfW(model, xArc, nStr);
+  const yRear = Math.max(2, hwArc - rEnd);
   const bindW = model.hasBinding ? 1.6 : BOARD_ROLL_MM + 0.12;
+  const rIn = Math.max(0.2, rEnd - bindW);
+  const xWoodEnd = xArc + rIn;
+  const segsY = 12;
+  const arcSegs = 8;
+  const { boardA: colA, boardB: colB, binding: colBind } = model.colors;
   const crownN = (y) => norm3([0, y / model.fbRadiusMm, 1]);
+  const xToFretFloat = (x) => (x < scaleLenMm ? -12 * Math.log2(Math.max(1e-4, 1 - x / scaleLenMm)) : 26);
 
-  for (let ix = 0; ix < fretStops.length - 1; ix++) {
-    const fv = [fretStops[ix], fretStops[ix + 1]];
-    const xs = fv.map(f => fretToPhysicalMm(f, scaleLenMm));
-    const inner = xs.map(x => getNeckHalfW(model, x, nStr) - bindW);
+  // 1. Drewno podstrunnicy (matId = 1): prosta część do xArc + zaokrąglone narożniki do xWoodEnd
+  const straightXs = [];
+  for (let f = 0; f <= 24; f += 0.5) {
+    const fx = fretToPhysicalMm(f, scaleLenMm);
+    if (fx < xArc - 0.15) straightXs.push(fx);
+  }
+  straightXs.push(xArc);
 
+  const woodStations = straightXs.map(x => ({
+    x,
+    hw: getNeckHalfW(model, x, nStr) - bindW
+  }));
+  for (let k = 1; k <= arcSegs; k++) {
+    const a = (k / arcSegs) * Math.PI * 0.5;
+    woodStations.push({
+      x: xArc + rIn * Math.sin(a),
+      hw: yRear + rIn * Math.cos(a)
+    });
+  }
+
+  for (let ix = 0; ix < woodStations.length - 1; ix++) {
+    const s0 = woodStations[ix];
+    const s1 = woodStations[ix + 1];
+    const f0x = xToFretFloat(s0.x);
+    const f1x = xToFretFloat(s1.x);
     for (let iy = 0; iy < segsY; iy++) {
       const f0 = -1 + (2 * iy) / segsY;
       const f1 = -1 + (2 * (iy + 1)) / segsY;
-      const at = (k, f) => [xs[k], inner[k] * f, getFretboardSurfaceZ(model, xs[k], inner[k] * f, nStr)];
-      const [p00, p10, p11, p01] = [at(0, f0), at(1, f0), at(1, f1), at(0, f1)];
+      const at = (st, f) => [st.x, st.hw * f, getFretboardSurfaceZ(model, st.x, st.hw * f, nStr)];
+      const [p00, p10, p11, p01] = [at(s0, f0), at(s1, f0), at(s1, f1), at(s0, f1)];
       const tShade = 0.5 + 0.5 * ((iy + 0.5) / segsY);
       const c = [0, 1, 2].map(i => lerp(colB[i], colA[i], tShade));
-      mw.pushTri(p00, p10, p11, crownN(p00[1]), crownN(p10[1]), crownN(p11[1]), [fv[0], f0], [fv[1], f0], [fv[1], f1], c, 1);
-      mw.pushTri(p00, p11, p01, crownN(p00[1]), crownN(p11[1]), crownN(p01[1]), [fv[0], f0], [fv[1], f1], [fv[0], f1], c, 1);
-    }
-
-    const edgeCol = model.hasBinding ? colBind : colB;
-    const edgeMat = model.hasBinding ? 6 : 1;
-    const rows = xs.map((x, k) => {
-      const row = boardEdgeProfile(model, x, nStr);
-      const nTop = crownN(inner[k]);
-      row[row.length - 1][2] = nTop[1];
-      row[row.length - 1][3] = nTop[2];
-      if (model.hasBinding) row.push([inner[k], getFretboardSurfaceZ(model, x, inner[k], nStr), nTop[1], nTop[2]]);
-      return row;
-    });
-    for (const sg of [-1, 1]) {
-      const pt = (k, j) => [xs[k], sg * rows[k][j][0], rows[k][j][1]];
-      const nr = (k, j) => [0, sg * rows[k][j][2], rows[k][j][3]];
-      for (let j = 0; j < rows[0].length - 1; j++) {
-        mw.pushTri(pt(0, j), pt(1, j), pt(1, j + 1), nr(0, j), nr(1, j), nr(1, j + 1), [fv[0], sg], [fv[1], sg], [fv[1], sg], edgeCol, edgeMat);
-        mw.pushTri(pt(0, j), pt(1, j + 1), pt(0, j + 1), nr(0, j), nr(1, j + 1), nr(0, j + 1), [fv[0], sg], [fv[1], sg], [fv[0], sg], edgeCol, edgeMat);
-      }
-    }
-  }
-  // Zaślepka końca podstrunnicy z pełnym profilem krawędzi
-  {
-    const edge = boardEdgeProfile(model, xEnd, nStr).map(([y, z]) => [y, z]);
-    const hwIn = edge[edge.length - 1][0];
-    const top = [];
-    for (let k = 1; k < 12; k++) {
-      const y = lerp(hwIn, -hwIn, k / 12);
-      top.push([y, getFretboardSurfaceZ(model, xEnd, y, nStr)]);
-    }
-    const poly = [...edge, ...top, ...edge.map(([y, z]) => [-y, z]).reverse()];
-    const n = [1, 0, 0];
-    for (const t of triangulateSimplePoly(poly)) {
-      const [a, b, c] = t.map(i => [xEnd, ensureCCW(poly)[i][0], ensureCCW(poly)[i][1]]);
-      mw.pushTri(a, b, c, n, n, n, [fMax, 0], [fMax, 0], [fMax, 0], model.hasBinding ? colBind : colB, model.hasBinding ? 6 : 1);
+      mw.pushTri(p00, p10, p11, crownN(p00[1]), crownN(p10[1]), crownN(p11[1]), [f0x, f0], [f1x, f0], [f1x, f1], c, 1);
+      mw.pushTri(p00, p11, p01, crownN(p00[1]), crownN(p11[1]), crownN(p01[1]), [f0x, f0], [f1x, f1], [f0x, f1], c, 1);
     }
   }
 
-  // 2. Boczne znaczniki progów: małe kwadraciki wpuszczone w bok podstrunnicy od strony gracza (12 i 24 podwójne)
+  // Ciągły U-kształtny pasek zrolowanego rantu/bindingu (strona wiolinowa -> łuk -> koniec -> łuk -> basowa)
+  const edgeCol = model.hasBinding ? colBind : colB;
+  const edgeMat = model.hasBinding ? 6 : 1;
+  const uPath = [];
+  for (let i = 0; i < straightXs.length; i++) {
+    const x = straightXs[i];
+    uPath.push([x, -getNeckHalfW(model, x, nStr), 0, -1]);
+  }
+  for (let k = 1; k <= arcSegs; k++) {
+    const a = (k / arcSegs) * Math.PI * 0.5;
+    uPath.push([xArc + rEnd * Math.sin(a), -(yRear + rEnd * Math.cos(a)), Math.sin(a), -Math.cos(a)]);
+  }
+  for (let iy = 1; iy < segsY; iy++) {
+    const f = -1 + (2 * iy) / segsY;
+    uPath.push([xEnd, yRear * f, 1, 0]);
+  }
+  for (let k = arcSegs; k >= 0; k--) {
+    const a = (k / arcSegs) * Math.PI * 0.5;
+    uPath.push([xArc + rEnd * Math.sin(a), yRear + rEnd * Math.cos(a), Math.sin(a), Math.cos(a)]);
+  }
+  for (let i = straightXs.length - 2; i >= 0; i--) {
+    const x = straightXs[i];
+    uPath.push([x, getNeckHalfW(model, x, nStr), 0, 1]);
+  }
+
+  const profiles = uPath.map(([px, py, nx, ny]) => {
+    const prof = boardProfileAt(model, px, py, nx, ny, bindW, nStr);
+    const fu = xToFretFloat(px);
+    return prof.map(([d, z, nOut, nZ]) => ({
+      p: [px - nx * d, py - ny * d, z],
+      n: norm3([nx * nOut, ny * nOut, nZ]),
+      uv: [fu, 0]
+    }));
+  });
+  for (let i = 0; i < profiles.length - 1; i++) {
+    const r0 = profiles[i];
+    const r1 = profiles[i + 1];
+    for (let j = 0; j < r0.length - 1; j++) {
+      mw.pushTri(r0[j].p, r1[j].p, r1[j + 1].p, r0[j].n, r1[j].n, r1[j + 1].n, r0[j].uv, r1[j].uv, r1[j + 1].uv, edgeCol, edgeMat);
+      mw.pushTri(r0[j].p, r1[j + 1].p, r0[j + 1].p, r0[j].n, r1[j + 1].n, r0[j + 1].n, r0[j].uv, r1[j + 1].uv, r0[j + 1].uv, edgeCol, edgeMat);
+    }
+  }
+  // Upewnienie się, że koniec podstrunnicy nie zostawia szwu z xWoodEnd przy non-binding
+  void xWoodEnd;
+
+  // 2. Boczne znaczniki progów: małe okrągłe kropki wpuszczone w bok podstrunnicy od strony gracza (12 i 24 podwójne)
   const INLAY_FRETS = [3, 5, 7, 9, 12, 15, 17, 19, 21, 24];
   const markCol = model.hasBinding ? [0.05, 0.05, 0.055] : [0.92, 0.90, 0.84];
-  const half = SIDE_MARKER_MM * 0.5;
-  const zMark = (boardEdgeProfile(model, 0, nStr)[1][1]) * 0.5;
+  const markMat = model.hasBinding ? 6 : 5;
+  const rMark = SIDE_MARKER_MM * 0.5;
+  const segsDot = 16;
+  const nSide = [0, 1, 0];
+  const zMark = boardProfileAt(model, 0, getNeckHalfW(model, 0, nStr), 0, 1, bindW, nStr)[1][1] * 0.5;
   for (const f of INLAY_FRETS) {
     const mid = fretToPhysicalMm(f - 0.5, scaleLenMm);
-    for (const mx of (f % 12 === 0 ? [mid - 2.4, mid + 2.4] : [mid])) {
+    for (const mx of (f % 12 === 0 ? [mid - 2.2, mid + 2.2] : [mid])) {
       const at = (dx, dz) => [mx + dx, getNeckHalfW(model, mx + dx, nStr) + 0.04, zMark + dz];
-      mw.pushQuad(at(-half, half), at(half, half), at(half, -half), at(-half, -half), markCol, model.hasBinding ? 6 : 5, [0, 1, 0]);
+      const center = at(0, 0);
+      for (let k = 0; k < segsDot; k++) {
+        const a0 = (k / segsDot) * Math.PI * 2;
+        const a1 = ((k + 1) / segsDot) * Math.PI * 2;
+        const p0 = at(rMark * Math.cos(a0), rMark * Math.sin(a0));
+        const p1 = at(rMark * Math.cos(a1), rMark * Math.sin(a1));
+        mw.pushTri(center, p1, p0, nSide, nSide, nSide, [0.5, 0.5], [0, 0], [1, 0], markCol, markMat);
+      }
     }
   }
 
@@ -594,7 +651,8 @@ function buildNeckBackAndHead(mw, model, contours, nStr) {
   const xBlend = -(headOff + 44);         // od tego miejsca główka jest zwykłą płytą
   // Gryf korpusów pełnych sięga końca podstrunnicy (klocek w kieszeni), akustyk kończy się stopą przy pudle
   const isAcoustic = model.bodyStyle === 'dreadnought';
-  const xEnd = fretToPhysicalMm(24.35, model.scaleLenMm);
+  const xEnd = getFretboardEndX(model);
+  const xArcEnd = xEnd - FRETBOARD_END_CORNER_R;
   const xHeel = isAcoustic ? contours.joinX + 1 : xEnd;
   const glued = isAcoustic || model.bodyStyle === 'singlecut';
   const heelLen = isAcoustic ? 35 : 30;
@@ -623,8 +681,13 @@ function buildNeckBackAndHead(mw, model, contours, nStr) {
 
   // --- Loft szyjka -> główka
   const stations = [];
+  if (!isAcoustic) {
+    for (let k = 0; k <= 4; k++) {
+      stations.push(lerp(xEnd, xArcEnd, k / 4));
+    }
+  }
   const fine = [contours.joinX - 50, contours.joinX + 20];
-  for (let x = xHeel; x > 0.5; x -= (x > fine[0] && x < fine[1] ? 3 : 14)) stations.push(x);
+  for (let x = isAcoustic ? xHeel : xArcEnd - 3; x > 0.5; x -= (x > fine[0] && x < fine[1] ? 3 : 14)) stations.push(x);
   const outlineXs = pts.map(p => p[0]).filter(x => x < 0 && x > xBlend);
   for (let x = 0; x > xBlend; x -= 1.5) outlineXs.push(x);
   outlineXs.push(xBlend);
@@ -645,7 +708,14 @@ function buildNeckBackAndHead(mw, model, contours, nStr) {
   const K = 28;
   const loft = stations.map(x => {
     const flat = smooth01((-x - headOff * 0.7) / (-xBlend - headOff * 0.7 - 10));
-    let [lo, hi] = x >= 0 ? [-getNeckHalfW(model, x, nStr), getNeckHalfW(model, x, nStr)] : headSpanAt(pts, x);
+    let [lo, hi] = x >= 0
+      ? (() => {
+          const hw = (!isAcoustic && x > xArcEnd)
+            ? Math.max(2, getFretboardPlanHalfW(model, x, nStr) - 0.06)
+            : getNeckHalfW(model, x, nStr);
+          return [-hw, hw];
+        })()
+      : headSpanAt(pts, x);
     if (x === xBlend) [lo, hi] = headSpanAt(pts, x + 1e-4);
     const zTop = x >= 0 ? 0 : headZ(x) - edgeR;
     const zBack = backZ(x);
@@ -789,36 +859,248 @@ function buildHeadstockAndTuners(mw, model, contours, nStr) {
   for (const t of tuners) {
     const sc = t.keyScale || 1.0;
     const rg = (t.keyStyle === 'rg');
-    const rPost = (rg ? 2.7 : 2.4) * sc;
+    const rPost = (rg ? 2.95 : 2.4) * sc;
+    if (rg) {
+      // Klucz Ibanez RG / Gotoh SG381 1:1 osadzony w prawoskrętnym układzie pochylonej główki (12°):
+      //   +u = wzdłuż krawędzi ku siodełku, +v = na zewnątrz krawędzi basowej, +w = front główki
+      const tilt = (model.headTiltDeg || 12) * DEG;
+      const wHead = [-Math.sin(tilt), 0, Math.cos(tilt)];
+      const outVec = norm3([t.dirX, t.dirY, t.dirX * Math.tan(tilt)]);
+      const alongVec = norm3(cross3(outVec, wHead));
+      const dEdge = (t.edgeX - t.postX) * outVec[0] + (t.edgeY - t.postY) * outVec[1];
+      const hwBright = hwCol.map(v => Math.min(1, v * 1.20));
+      const hwDark = hwCol.map(v => v * 0.76);
+
+      mw.withTransform({ o: [t.postX, t.postY, t.postZ], u: alongVec, v: outVec, w: wHead }, () => {
+        // 1. Front główki: podkładka, 6-kątna nakrętka 10 mm, tuleja i klepsydrowy kołek Ø6 mm z otworem
+        mw.pushRevolve(0, 0, [[6.35 * sc, -0.15], [6.35 * sc, 0.65], [5.85 * sc, 0.72], [0, 0.72]], 28, hwBright, 4);
+        mw.pushCylinderZ(0, 0, 0.65, 2.55, 5.55 * sc, 5.55 * sc, 6, hwCol, 4);
+        mw.pushCylinderZ(0, 0, 2.55, 2.90, 5.55 * sc, 4.65 * sc, 6, hwBright, 4);
+        mw.pushRevolve(0, 0, [[3.70 * sc, 2.80], [3.70 * sc, 3.40], [3.40 * sc, 3.55], [0, 3.55]], 24, hwDark, 4);
+        mw.pushRevolve(0, 0, [
+          [2.95 * sc, 3.40], [2.95 * sc, 4.20], [2.38 * sc, 5.20], [2.38 * sc, 6.80],
+          [2.85 * sc, 7.60], [2.85 * sc, 9.60], [2.35 * sc, 10.20], [0, 10.25]
+        ], 24, hwBright, 4);
+        mw.withTransform({ o: [0, 0, 7.8], u: [1, 0, 0], v: [0, 0, -1], w: [0, 1, 0] }, () => {
+          mw.pushCylinderZ(0, 0, -2.92 * sc, 2.92 * sc, 0.85 * sc, 0.85 * sc, 12, [0.015, 0.015, 0.018], 7);
+        });
+
+        // 2. Tył główki: kompaktowa obudowa przekładni U-stadium (okrągły bęben + krótki prosty nos
+        //    tuż przy krawędzi główki) oraz koncentryczny okrągły dekielek z tyłu puszki (wg zdj. ref.)
+        const wWoodBack = -13.10;
+        const wHousingBot = wWoodBack - 7.20 * sc;
+        const rDrum = 6.75 * sc;
+        const vFront = Math.max(7.9 * sc, dEdge - 1.15 * sc);
+        const rFrontC = 1.55 * sc;
+        const uStadium = [];
+        for (let k = 0; k <= 16; k++) {
+          const a = Math.PI + (k / 16) * Math.PI;
+          uStadium.push([rDrum * Math.cos(a), rDrum * Math.sin(a)]);
+        }
+        for (let k = 0; k <= 5; k++) {
+          const a = (k / 5) * Math.PI * 0.5;
+          uStadium.push([(rDrum - rFrontC) + rFrontC * Math.cos(a), (vFront - rFrontC) + rFrontC * Math.sin(a)]);
+        }
+        for (let k = 0; k <= 5; k++) {
+          const a = Math.PI * 0.5 + (k / 5) * Math.PI * 0.5;
+          uStadium.push([(-rDrum + rFrontC) + rFrontC * Math.cos(a), (vFront - rFrontC) + rFrontC * Math.sin(a)]);
+        }
+        mw.pushExtrudedPoly(
+          uStadium, wHousingBot, wWoodBack, 0.82 * sc, hwCol, hwCol, 4, 4, null, null,
+          { roundBack: true, drop: 0.76 * sc, steps: 3 }
+        );
+
+        // Okrągły pierścień bębna + lekko wpuszczony satynowy dekielek na tyle obudowy (-w)
+        mw.withTransform({ o: [0, 0, wHousingBot + 0.05 * sc], u: [1, 0, 0], v: [0, -1, 0], w: [0, 0, -1] }, () => {
+          mw.pushRevolve(0, 0, [
+            [6.32 * sc, 0.0],
+            [6.06 * sc, 0.48 * sc],
+            [5.26 * sc, 0.54 * sc],
+            [5.08 * sc, 0.20 * sc]
+          ], 32, hwBright, 4);
+          mw.pushRevolve(0, 0, [
+            [5.08 * sc, 0.20 * sc],
+            [0.0, 0.20 * sc]
+          ], 32, [0.062, 0.064, 0.074], 6);
+        });
+
+        // 3. Kroplowe ucho montażowe skierowane pod kątem 45° do wnętrza główki i w stronę siodełka (+u, -v)
+        const uLug = 6.30 * sc;
+        const vLug = -6.30 * sc;
+        const lugDist = Math.hypot(uLug, vLug);
+        const rBase = 4.65 * sc;
+        const rTip = 2.45 * sc;
+        const th0 = Math.atan2(vLug, uLug);
+        const alpha = Math.acos(Math.max(-0.95, Math.min(0.95, (rBase - rTip) / lugDist)));
+        const lugPoly = [];
+        for (let k = 0; k <= 10; k++) {
+          const a = (th0 - alpha) + (k / 10) * (2 * alpha);
+          lugPoly.push([uLug + rTip * Math.cos(a), vLug + rTip * Math.sin(a)]);
+        }
+        for (let k = 0; k <= 10; k++) {
+          const a = (th0 + alpha) + (k / 10) * (2 * Math.PI - 2 * alpha);
+          lugPoly.push([rBase * Math.cos(a), rBase * Math.sin(a)]);
+        }
+        const wLugBot = wWoodBack - 1.70 * sc;
+        mw.pushExtrudedPoly(
+          lugPoly, wLugBot, wWoodBack, 0.34 * sc, hwCol, hwCol, 4, 4, null, null,
+          { roundBack: true, drop: 0.28 * sc, steps: 2 }
+        );
+        mw.withTransform({ o: [uLug, vLug, wLugBot], u: [1, 0, 0], v: [0, -1, 0], w: [0, 0, -1] }, () => {
+          mw.pushRevolve(0, 0, [[1.80 * sc, -0.04], [1.80 * sc, 0.16 * sc], [0, 0.16 * sc]], 18, hwDark, 4);
+          mw.pushScrew(0, 0, 0.14 * sc, 1.40 * sc, 0.85 * sc, hwBright, 4, { drive: 'cross' });
+        });
+
+        // 4. Smukły trzpień ślimaka: krótki kołnierz obudowy, jasny pierścień oporowy, cylindryczny wałek i stożkowa szyjka
+        const wShaft = wWoodBack - 3.65 * sc;
+        mw.withTransform({ o: [0, vFront, wShaft], u: [1, 0, 0], v: [0, 0, -1], w: [0, 1, 0] }, () => {
+          mw.pushRevolve(0, 0, [
+            [3.32 * sc, -0.30 * sc],
+            [3.32 * sc, 0.52 * sc],
+            [3.02 * sc, 0.72 * sc],
+            [1.96 * sc, 0.72 * sc]
+          ], 24, hwDark, 4);
+          // Jasny srebrno-biały pierścień podkładki oporowej przy wyjściu z obudowy
+          mw.pushRevolve(0, 0, [
+            [1.96 * sc, 0.72 * sc],
+            [2.86 * sc, 0.76 * sc],
+            [2.86 * sc, 1.32 * sc],
+            [1.96 * sc, 1.36 * sc]
+          ], 24, [0.82, 0.84, 0.88], 6);
+          // Smukły cylindryczny wałek trzpienia
+          mw.pushRevolve(0, 0, [
+            [1.96 * sc, 1.36 * sc],
+            [1.96 * sc, 6.85 * sc]
+          ], 24, hwBright, 4);
+          // Rozszerzająca się stożkowa szyjka + cienki jasny pierścień u nasady główki klucza
+          mw.pushRevolve(0, 0, [
+            [1.96 * sc, 6.85 * sc],
+            [2.38 * sc, 7.65 * sc],
+            [3.02 * sc, 8.52 * sc]
+          ], 24, hwCol, 4);
+          mw.pushRevolve(0, 0, [
+            [3.02 * sc, 8.52 * sc],
+            [3.14 * sc, 8.58 * sc],
+            [3.14 * sc, 8.78 * sc],
+            [2.60 * sc, 8.88 * sc]
+          ], 24, [0.56, 0.58, 0.64], 4);
+        });
+
+        // 5. Główka klucza Ibanez / Gotoh SG381 (17.8 × 10.20 mm): płaskie szerokie lica z zaokrąglonym
+        //    rantem, ukośne dolne policzki ~40°, pełne zaokrąglone górne narożniki i łagodny łuk szczytu
+        const outBtn0 = vFront + 8.74 * sc;
+        const btn2D = ensureCCW(samplePathCmds([
+          ['M', -2.85 * sc, outBtn0],
+          ['L', 2.85 * sc, outBtn0],
+          ['Q', 3.30 * sc, outBtn0, 3.72 * sc, outBtn0 + 0.35 * sc],
+          ['L', 8.25 * sc, outBtn0 + 4.05 * sc],
+          ['C', 8.78 * sc, outBtn0 + 4.48 * sc, 8.92 * sc, outBtn0 + 5.25 * sc, 8.90 * sc, outBtn0 + 6.20 * sc],
+          ['C', 8.88 * sc, outBtn0 + 7.35 * sc, 8.68 * sc, outBtn0 + 8.25 * sc, 8.05 * sc, outBtn0 + 8.95 * sc],
+          ['C', 7.35 * sc, outBtn0 + 9.72 * sc, 4.40 * sc, outBtn0 + 10.20 * sc, 0.0, outBtn0 + 10.20 * sc],
+          ['C', -4.40 * sc, outBtn0 + 10.20 * sc, -7.35 * sc, outBtn0 + 9.72 * sc, -8.05 * sc, outBtn0 + 8.95 * sc],
+          ['C', -8.68 * sc, outBtn0 + 8.25 * sc, -8.88 * sc, outBtn0 + 7.35 * sc, -8.90 * sc, outBtn0 + 6.20 * sc],
+          ['C', -8.92 * sc, outBtn0 + 5.25 * sc, -8.78 * sc, outBtn0 + 4.48 * sc, -8.25 * sc, outBtn0 + 4.05 * sc],
+          ['L', -3.72 * sc, outBtn0 + 0.35 * sc],
+          ['Q', -3.30 * sc, outBtn0, -2.85 * sc, outBtn0],
+          ['Z']
+        ], 7));
+
+        const cU = 0.0;
+        const cV = outBtn0 + 5.30 * sc;
+        const nB = btn2D.length;
+        const nrm2D = btn2D.map((_, i) => {
+          const prev = btn2D[(i - 1 + nB) % nB];
+          const next = btn2D[(i + 1) % nB];
+          const du = next[0] - prev[0];
+          const dv = next[1] - prev[1];
+          const l = Math.hypot(du, dv) || 1;
+          return [dv / l, -du / l];
+        });
+
+        const invU2 = 1 / ((9.00 * sc) * (9.00 * sc));
+        const invV2 = 1 / ((5.50 * sc) * (5.50 * sc));
+        const halfThick = (u, v) => {
+          const dv = v - cV;
+          return Math.max(0.85 * sc, (2.06 - 0.24 * sc * sc * u * u * invU2 - 0.14 * sc * sc * dv * dv * invV2) * sc);
+        };
+        const faceNrm = (u, v, sg) => {
+          const dwDu = -2 * 0.24 * (sc ** 3) * u * invU2;
+          const dwDv = -2 * 0.14 * (sc ** 3) * (v - cV) * invV2;
+          return norm3([-sg * dwDu, -sg * dwDv, sg]);
+        };
+
+        const sEdge = 0.89;
+        const rings = [];
+        for (const s of [0.30, 0.62]) {
+          rings.push(btn2D.map(([pu, pv]) => {
+            const uu = lerp(cU, pu, s);
+            const vv = lerp(cV, pv, s);
+            return { p: [uu, vv, wShaft + halfThick(uu, vv)], n: faceNrm(uu, vv, 1) };
+          }));
+        }
+        const rimStepsB = 6;
+        for (let k = 0; k <= rimStepsB; k++) {
+          const phi = (0.5 - k / rimStepsB) * Math.PI;
+          const cp = Math.cos(phi);
+          const sp = Math.sin(phi);
+          const tRad = lerp(sEdge, 1.0, cp);
+          rings.push(btn2D.map(([pu, pv], i) => {
+            const uu = lerp(cU, pu, tRad);
+            const vv = lerp(cV, pv, tRad);
+            const uIn = lerp(cU, pu, sEdge);
+            const vIn = lerp(cV, pv, sEdge);
+            const hEdge = halfThick(uIn, vIn);
+            const fn = faceNrm(uIn, vIn, sp >= 0 ? 1 : -1);
+            const en = nrm2D[i];
+            const n = k === 0 ? fn : (k === rimStepsB ? fn : norm3([
+              en[0] * cp * 1.15 + fn[0] * Math.abs(sp) * 0.35,
+              en[1] * cp * 1.15 + fn[1] * Math.abs(sp) * 0.35,
+              sp
+            ]));
+            return { p: [uu, vv, wShaft + sp * hEdge], n };
+          }));
+        }
+        for (const s of [0.62, 0.30]) {
+          rings.push(btn2D.map(([pu, pv]) => {
+            const uu = lerp(cU, pu, s);
+            const vv = lerp(cV, pv, s);
+            return { p: [uu, vv, wShaft - halfThick(uu, vv)], n: faceNrm(uu, vv, -1) };
+          }));
+        }
+
+        const polePos = [cU, cV, wShaft + halfThick(cU, cV)];
+        const poleNeg = [cU, cV, wShaft - halfThick(cU, cV)];
+        const nPos = [0, 0, 1];
+        const nNeg = [0, 0, -1];
+        const firstRing = rings[0];
+        const lastRing = rings[rings.length - 1];
+        for (let i = 0; i < nB; i++) {
+          const ni = (i + 1) % nB;
+          mw.pushTri(polePos, firstRing[i].p, firstRing[ni].p, nPos, firstRing[i].n, firstRing[ni].n, [0.5, 0.5], [0, 0], [1, 0], keyCol, keyMat);
+          mw.pushTri(poleNeg, lastRing[ni].p, lastRing[i].p, nNeg, lastRing[ni].n, lastRing[i].n, [0.5, 0.5], [0, 0], [1, 0], keyCol, keyMat);
+        }
+        for (let r = 0; r < rings.length - 1; r++) {
+          const rA = rings[r];
+          const rB = rings[r + 1];
+          for (let i = 0; i < nB; i++) {
+            const ni = (i + 1) % nB;
+            mw.pushTri(rA[i].p, rB[i].p, rB[ni].p, rA[i].n, rB[i].n, rB[ni].n, [0, 0], [0, 1], [1, 1], keyCol, keyMat);
+            mw.pushTri(rA[i].p, rB[ni].p, rA[ni].p, rA[i].n, rB[ni].n, rA[ni].n, [0, 0], [1, 1], [1, 0], keyCol, keyMat);
+          }
+        }
+      });
+
+      pushHeadString(mw, model, t, rPost, nStr, retainer);
+      continue;
+    }
+
     // Podkładka, nakrętka i kołek nawijający z przewężeniem na zwoje i zaokrągloną główką
     mw.pushCylinderZ(t.postX, t.postY, t.postZ - 0.4, t.postZ + 0.9, 5.4 * sc, 5.1 * sc, 28, hwCol, 4);
-    mw.pushCylinderZ(t.postX, t.postY, t.postZ + 0.9, t.postZ + 2.3, 4.3 * sc, 3.9 * sc, rg ? 28 : 6, hwCol, 4);
+    mw.pushCylinderZ(t.postX, t.postY, t.postZ + 0.9, t.postZ + 2.3, 4.3 * sc, 3.9 * sc, 6, hwCol, 4);
     mw.pushCylinderZ(t.postX, t.postY, t.postZ + 2.2, t.postZ + 6.4, rPost, rPost * 0.86, 20, hwCol, 4);
     mw.pushCylinderZ(t.postX, t.postY, t.postZ + 6.4, t.postZ + 8.6, rPost * 0.86, rPost, 20, hwCol, 4);
     mw.pushCylinderZ(t.postX, t.postY, t.postZ + 8.6, t.postZ + 9.4, rPost, rPost * 0.6, 20, hwCol, 4);
     pushHeadString(mw, model, t, rPost, nStr, retainer);
-
-    if (rg) {
-      // Obudowa przekładni na tylnej płaszczyźnie główki, trzpień i owalny motylek
-      const nx = t.dirX;
-      const ny = t.dirY;
-      const at = (along, out) => [t.postX - ny * along + nx * out, t.postY + nx * along + ny * out];
-      const box = [[-7, -6.5], [7, -6.5], [7, 9], [-7, 9]].map(([a, o]) => at(a * sc, o * sc));
-      mw.pushExtrudedPoly(box, t.edgeZ - 4.5, t.postZ - 13.2, 1.2, hwCol, hwCol, 4, 4, null, null, { roundBack: true, drop: 1.2 });
-      const s0 = at(0, 8 * sc);
-      const s1 = [t.edgeX + nx * 6 * sc, t.edgeY + ny * 6 * sc];
-      mw.pushCylinderAxis([s0[0], s0[1], t.edgeZ], [s1[0], s1[1], t.edgeZ], 2.5 * sc, 16, hwCol, 4);
-      const btn = [];
-      for (let k = 0; k < 36; k++) {
-        const a = (k / 36) * Math.PI * 2;
-        const e = 0.72;                    // superelipsa: zaokrąglony prostokąt jak na zdj. 3
-        const la = 6.9 * sc * Math.sign(Math.cos(a)) * Math.pow(Math.abs(Math.cos(a)), e);
-        const lo = 5.9 * sc * Math.sign(Math.sin(a)) * Math.pow(Math.abs(Math.sin(a)), e);
-        btn.push([s1[0] - ny * la + nx * (lo + 5.2 * sc), s1[1] + nx * la + ny * (lo + 5.2 * sc)]);
-      }
-      mw.pushExtrudedPoly(btn, t.edgeZ - 3.6 * sc, t.edgeZ + 3.6 * sc, 2.6 * sc, keyCol, keyCol, keyMat, keyMat, null, null, { roundBack: true, drop: 2.2 * sc });
-      continue;
-    }
 
     // Puszka mechanizmu z tyłu główki + krótki trzpień z kołnierzem przy krawędzi
     mw.pushCylinderZ(t.postX, t.postY, t.postZ - 14.0, t.postZ - 9.8, 5.0 * sc, 5.0 * sc, 12, hwCol, 4);
@@ -883,9 +1165,40 @@ function pushHeadString(mw, model, t, rPost, nStr, retainer) {
   const path = [[0, y0, z0]];
   if (retainer) {
     const yr = lerp(y0, t.postY, (model.headOffsetMm + 10) / Math.abs(t.postX));
-    path.push([-model.headOffsetMm + 1.5, lerp(y0, t.postY, 0.02), z0 - 0.1], [retainer.x + 1.6, yr, retainer.z], [retainer.x - 1.6, yr, retainer.z]);
+    path.push([-model.headOffsetMm, lerp(y0, t.postY, 0.02), z0 - 0.55], [retainer.x + 1.6, yr, retainer.z], [retainer.x - 1.6, yr, retainer.z]);
   } else {
     path.push([-4.0, lerp(y0, t.postY, 0.03), z0 - 0.5]);
+  }
+  const turns = 3;
+  const steps = turns * 14;
+  const pitch = Math.min(1.3, r * 2.05);
+  if (t.keyStyle === 'rg') {
+    // Zwoje dokładnie wokół osi pochylonego o 12° kołka Gotoh SG381
+    const tilt = (model.headTiltDeg || 12) * DEG;
+    const uPost = [Math.cos(tilt), 0, Math.sin(tilt)];
+    const vPost = [0, 1, 0];
+    const wHead = [-Math.sin(tilt), 0, Math.cos(tilt)];
+    const rgWrapR = rPost * 0.84 + r;
+    const wBase = 5.8;
+    const from = path[path.length - 1];
+    const rel = [from[0] - t.postX, from[1] - t.postY, from[2] - t.postZ];
+    const fu = dot3(rel, uPost);
+    const fv = dot3(rel, vPost);
+    const side = t.dirY > 0 ? -1 : 1;
+    const base = Math.atan2(fv, fu);
+    const dist = Math.hypot(fu, fv);
+    const a0 = base + side * Math.acos(Math.min(1, rgWrapR / Math.max(rgWrapR, dist)));
+    for (let k = 0; k <= steps; k++) {
+      const a = a0 + side * (k / steps) * turns * Math.PI * 2;
+      const wOff = wBase - (k / steps) * pitch * (turns - 1) * 0.65;
+      path.push([
+        t.postX + uPost[0] * rgWrapR * Math.cos(a) + vPost[0] * rgWrapR * Math.sin(a) + wHead[0] * wOff,
+        t.postY + uPost[1] * rgWrapR * Math.cos(a) + vPost[1] * rgWrapR * Math.sin(a) + wHead[1] * wOff,
+        t.postZ + uPost[2] * rgWrapR * Math.cos(a) + vPost[2] * rgWrapR * Math.sin(a) + wHead[2] * wOff
+      ]);
+    }
+    mw.pushTube(path, r, 7, col, 4);
+    return;
   }
   // Styczna do kołka od strony osi gryfu (tak nawija się strunę w układzie 6-w-rzędzie)
   const from = path[path.length - 1];
@@ -893,9 +1206,6 @@ function pushHeadString(mw, model, t, rPost, nStr, retainer) {
   const base = Math.atan2(from[1] - t.postY, from[0] - t.postX);
   const dist = Math.hypot(from[0] - t.postX, from[1] - t.postY);
   const a0 = base + side * Math.acos(Math.min(1, wrapR / dist));
-  const turns = 3;
-  const steps = turns * 14;
-  const pitch = Math.min(1.3, r * 2.05);
   for (let k = 0; k <= steps; k++) {
     const a = a0 + side * (k / steps) * turns * Math.PI * 2;
     path.push([t.postX + wrapR * Math.cos(a), t.postY + wrapR * Math.sin(a), zWrap - (k / steps) * pitch * turns]);
