@@ -188,12 +188,11 @@ console.log(`[OK] Visualizer 3D Test 1: Triangulacja i generowanie siatek 3D dla
     }
   }
   console.log('[OK] Visualizer 3D Test 3: Kształt główki Ibanez RG i wszystkie klucze wewnątrz główki');
-  // Weryfikacja, że klucze RG (Gotoh SG381) mają 6-kątną nakrętkę 10 mm z przodu, obudowę U-stadium z dekielkiem,
-  // kroplowe ucho montażowe 45° do wnętrza główki (+u, -v) oraz gładką główkę klucza bez śrubki na szczycie
+  // Weryfikacja integracji CAD kluczy Gotoh/Ibanez SG381 i mostka Ibanez Edge
   const mbSrc = fs.readFileSync(new URL('../web/js/guitar3d/guitarMeshBuilder.js', import.meta.url), 'utf8');
-  assert.ok(mbSrc.includes('pushCylinderZ(0, 0, 0.65, 2.55, 5.55 * sc, 5.55 * sc, 6,'), 'Klucze RG muszą mieć 6-kątną nakrętkę 10 mm');
-  assert.ok(mbSrc.includes('uStadium') && mbSrc.includes('uLug = 6.30 * sc') && mbSrc.includes('vLug = -6.30 * sc'), 'Klucze RG muszą mieć obudowę U-stadium i ucho 45° do wnętrza główki');
-  assert.ok(mbSrc.includes('Gotoh SG381 (17.8 × 10.20 mm)') && !mbSrc.includes('outBtn0 + 14.12'), 'Klucze RG muszą mieć gładką główkę Gotoh SG381 bez śrubki na szczycie');
+  assert.ok(mbSrc.includes('getIbanezHardwareParts().tuner'), 'Klucze RG powinny używać siatki CAD getIbanezHardwareParts().tuner');
+  assert.ok(fs.existsSync(new URL('../web/js/guitar3d/assets/ibanezHardwareParts.js', import.meta.url)), 'Brak pliku assets/ibanezHardwareParts.js');
+  assert.ok(fs.existsSync(new URL('../web/js/guitar3d/assets/ibanezBridgeMesh.js', import.meta.url)), 'Brak pliku assets/ibanezBridgeMesh.js');
 }
 
 // 4. Suwak kąta 0-75°: dokładny kąt kamery, gitara nigdy nie jest odwrócona + projekcja 0..24
@@ -443,11 +442,11 @@ console.log(`[OK] Visualizer 3D Test 1: Triangulacja i generowanie siatek 3D dla
   console.log('[OK] Visualizer 3D Test 4f: Triangulacja z otworami (frezy pod przetworniki i mostek)');
 }
 
-// 4g. Scenerie: ściana wzmacniaczy jako domyślna, poprawne siatki, kamera zawsze wypoziomowana
+// 4g. Scenerie: ciemne tło (plain) jako domyślne, poprawne siatki, kamera zawsze wypoziomowana
 {
-  assert.equal(DEFAULT_BACKDROP_ID, 'stacks');
-  assert.ok(SCENE_BACKDROPS.length >= 5 && new Set(SCENE_BACKDROPS.map(b => b.id)).size === SCENE_BACKDROPS.length);
-  assert.equal(resolveBackdropId('nie-ma-takiego'), 'stacks');
+  assert.equal(DEFAULT_BACKDROP_ID, 'plain');
+  assert.ok(SCENE_BACKDROPS.length >= 3 && new Set(SCENE_BACKDROPS.map(b => b.id)).size === SCENE_BACKDROPS.length);
+  assert.equal(resolveBackdropId('nie-ma-takiego'), 'plain');
   assert.equal(buildBackdropScene('plain'), null);
   for (const { id } of SCENE_BACKDROPS.filter(b => b.id !== 'plain')) {
     const scene = buildBackdropScene(id);
@@ -465,7 +464,7 @@ console.log(`[OK] Visualizer 3D Test 1: Triangulacja i generowanie siatek 3D dla
   assert.ok(Math.abs(px(-50, 188, 0)[1] - px(50, 188, 0)[1]) < 1e-3, 'Horyzont scenerii musi być poziomy');
   assert.ok(px(50, 100, 0)[0] > px(-50, 100, 0)[0], 'Sceneria nie może być lustrzana (napisy)');
   assert.ok(px(0, 188, 0)[1] > 130, 'Głowy wzmacniaczy powinny być widoczne pod paskiem TAB');
-  console.log(`[OK] Visualizer 3D Test 4g: ${SCENE_BACKDROPS.length} teł, ściana wzmacniaczy domyślna`);
+  console.log(`[OK] Visualizer 3D Test 4g: ${SCENE_BACKDROPS.length} teł, ciemne tło (plain) domyślne`);
 }
 
 // 5. Konwersja 6-strunowej sekwencji na bas 4-strunowy (zawsze 4 struny, progi 0..24)
@@ -527,7 +526,9 @@ console.log(`[OK] Visualizer 3D Test 1: Triangulacja i generowanie siatek 3D dla
   assert.ok(src.includes('BPM`;') && src.includes('speedLabel.textContent = `${state.speedPct}% · ${effBpm} BPM`'), 'Etykieta prędkości powinna jawnie pokazywać jednostkę BPM');
   assert.equal(src.includes('Math.max(25, seq.bpm'), false, 'Dolny limit effBpm nie powinien blokować wolnych temp na 25 BPM');
   assert.ok(src.includes('setLineDash([4, 3])'), 'Nadchodzące dźwięki powinny mieć przerywaną obwódkę');
-  assert.ok(src.includes('drawFretboardDisc3D'), 'Styl Pro powinien rzutować 3D dyski na płaszczyznę podstrunnicy');
+  assert.ok(src.includes('#fbd36b'), 'Styl 2: Progi powinien używać okrągłych gradientowych znaczników jak 1: Nuty');
+  assert.ok(src.includes('playheadX = Math.round(w * 0.50)'), 'Wskaźnik granej tabulatury powinien być wyśrodkowany nad gryfem');
+  assert.equal(src.includes('labVizFingersBtn'), false, 'Przycisk Palce 1–4 powinien być usunięty');
   assert.ok(src.includes('fillTop:') && src.includes('fillBottom:'), 'Styl 1: Nuty powinien używać gradientowych pełnych kul jak 2D Sweep');
   assert.ok(src.includes('lesson_sweep_neoclassical') && src.includes('lesson_arp_ballad'), 'Brak gotowych melodii w źródłach Wizualizera 3D');
   for (const prefix of ['sweep_current', 'exercise_current', 'demo:', 'studio_lib:', 'prog_lib:', 'sweep_lib:', 'tab_lib:']) {

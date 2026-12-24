@@ -14,7 +14,14 @@ import {
   getStringRestZ,
   getStringYMm
 } from './guitarBlueprints.js';
-import { ensureCCW, lerp, roundedRect, samplePathCmds, smooth01 } from './meshWriter.js';
+import { ensureCCW, lerp, norm3, outlineNormals, roundedRect, samplePathCmds, smooth01 } from './meshWriter.js';
+import {
+  IBANEZ_EDGE_REF_HALF_SPAN,
+  IBANEZ_EDGE_REF_SADDLE_Z,
+  IBANEZ_EDGE_WING_SPLIT_Y,
+  getIbanezEdgeParts
+} from './assets/ibanezBridgeMesh.js';
+import { IBANEZ_HW_META, getIbanezHardwareParts } from './assets/ibanezHardwareParts.js';
 
 const BLACK = [0.055, 0.055, 0.062];
 const BOBBIN = [0.085, 0.085, 0.095];
@@ -35,18 +42,6 @@ function extrudeY(mw, profile, ox, oz, y0, y1, bevel, col, mat, opts = {}) {
   });
 }
 
-/** Bryła z owalnych przekrojów [z, promień X, promień Y] (kapturek przełącznika). */
-function pushOvalLoft(mw, sections, col, mat, segs = 28) {
-  mw.pushGrid(sections.map(([z, a, b]) => {
-    const row = [];
-    for (let k = 0; k <= segs; k++) {
-      const t = (k / segs) * Math.PI * 2;
-      row.push([a * Math.cos(t), b * Math.sin(t), z]);
-    }
-    return row;
-  }), () => col, mat);
-}
-
 /** Wyfrezowana kieszeń: ściany od z = zTop w dół oraz dno. */
 function pushCavity(mw, hole, zTop, depth) {
   mw.pushWall(ensureCCW(hole), () => zTop, () => zTop - depth, CAVITY, MATTE);
@@ -58,6 +53,269 @@ function pushCavity(mw, hole, zTop, depth) {
 // =========================================================
 
 const BOBBIN_W = 17.8;
+
+// Ramka i styl otwartych szpul dla superstrata hardtail (bez Floyd Rose)
+const BOBBIN_RING_COL = [0.068, 0.070, 0.078];
+const BEZEL_COL = [0.048, 0.048, 0.054];
+const TAPE_RING_COL = [0.036, 0.036, 0.040];
+const CAVITY_RING_COL = [0.028, 0.026, 0.028];
+const OXIDE_PLATE_COL = [0.075, 0.076, 0.084];
+const OXIDE_SCREW_COL = [0.16, 0.17, 0.19];
+const POLE_SATIN_COL = [0.56, 0.58, 0.62];
+const BRASS_DARK_COL = [0.42, 0.34, 0.22];
+const DARK_RING_COL = [0.015, 0.015, 0.019];
+
+const BEZEL_OUTER_W = 44.0;
+const BEZEL_INNER_W = 38.5;
+const BEZEL_PAD_OUTER_LEN = 21.0;
+const BEZEL_PAD_INNER_LEN = 3.2;
+const BEZEL_R_OUT = 3.0;
+const BEZEL_R_IN = 1.8;
+const BEZEL_BEVEL = 0.65;
+
+/**
+ * Zwraca kontur CCW zaokrąglonego prostokąta o dokładnie stałej liczbie wierzchołków
+ * (`4 * (steps + 1)`), startując z narożnika (+X, -Y) — umożliwia łączenie pierścieni 1:1.
+ */
+function exactRoundedRect(cx, cy, w, h, r, steps = 5) {
+  const c = Math.max(0.05, Math.min(r, w * 0.49, h * 0.49));
+  const hw = w * 0.5 - c;
+  const hh = h * 0.5 - c;
+  const pts = [];
+  const corners = [
+    [1, -1, -Math.PI * 0.5],
+    [1, 1, 0],
+    [-1, 1, Math.PI * 0.5],
+    [-1, -1, Math.PI]
+  ];
+  for (const [sx, sy, a0] of corners) {
+    for (let k = 0; k <= steps; k++) {
+      const a = a0 + (k / steps) * (Math.PI * 0.5);
+      pts.push([cx + sx * hw + c * Math.cos(a), cy + sy * hh + c * Math.sin(a)]);
+    }
+  }
+  return pts;
+}
+
+/**
+ * Rzeźbiona, szczelna (watertight) czarna ramka humbuckera ze skośnym profilem wzdłuż X,
+ * ostrą fazą 0.65 mm, 4 narożnymi śrubami Phillips oraz 2 bocznymi śrubami regulacji wysokości.
+ */
+function pushHumbuckerBezel(mw, pu, zBody) {
+  const { x: px, len, role } = pu;
+  const outerLen = len + BEZEL_PAD_OUTER_LEN;
+  const innerLen = len + BEZEL_PAD_INNER_LEN;
+  const steps = 5;
+
+  const oPts = exactRoundedRect(px, 0, BEZEL_OUTER_W, outerLen, BEZEL_R_OUT, steps);
+  const iPts = exactRoundedRect(px, 0, BEZEL_INNER_W, innerLen, BEZEL_R_IN, steps);
+  const { avg: oAvg } = outlineNormals(oPts);
+  const { avg: iAvg } = outlineNormals(iPts);
+  const n = oPts.length;
+
+  const hFront = role === 'bridge' ? 5.2 : 4.0;
+  const hRear = role === 'bridge' ? 6.4 : 5.0;
+  const zTopAt = (x) => {
+    const t = Math.max(0, Math.min(1, (x - (px - BEZEL_OUTER_W * 0.5)) / BEZEL_OUTER_W));
+    return zBody + lerp(hFront, hRear, t);
+  };
+  const slopeAngle = Math.atan2(hRear - hFront, BEZEL_OUTER_W);
+
+  const bevOut = BEZEL_BEVEL;
+  const bevIn = BEZEL_BEVEL * 0.68;
+
+  const ringOuterBot = oPts.map(([x, y]) => [x, y, zBody - 0.35]);
+  const ringOuterShd = oPts.map(([x, y]) => [x, y, zTopAt(x) - bevOut]);
+  const ringOuterTop = oPts.map(([x, y], i) => {
+    const ix = x - oAvg[i][0] * bevOut;
+    const iy = y - oAvg[i][1] * bevOut;
+    return [ix, iy, zTopAt(ix)];
+  });
+  const ringInnerTop = iPts.map(([x, y], i) => {
+    const ox = x + iAvg[i][0] * bevIn;
+    const oy = y + iAvg[i][1] * bevIn;
+    return [ox, oy, zTopAt(ox)];
+  });
+  const ringInnerShd = iPts.map(([x, y]) => [x, y, zTopAt(x) - bevIn]);
+  const ringInnerBot = iPts.map(([x, y]) => [x, y, zBody - 4.0]);
+
+  const rings = [ringOuterBot, ringOuterShd, ringOuterTop, ringInnerTop, ringInnerShd, ringInnerBot];
+  const nSlope = norm3([-(hRear - hFront) / BEZEL_OUTER_W, 0, 1]);
+
+  for (let r = 0; r < rings.length - 1; r++) {
+    const A = rings[r];
+    const B = rings[r + 1];
+    const isTop = (r === 2);
+    for (let i = 0; i < n; i++) {
+      const ni = (i + 1) % n;
+      if (isTop) {
+        mw.pushQuad(A[i], A[ni], B[ni], B[i], BEZEL_COL, PLASTIC, nSlope);
+      } else {
+        mw.pushQuad(A[i], A[ni], B[ni], B[i], BEZEL_COL, PLASTIC);
+      }
+    }
+  }
+
+  const cu = Math.cos(slopeAngle);
+  const su = Math.sin(slopeAngle);
+  const pushRingScrew = (sx, sy, rad, ht, angle) => {
+    const sz = zTopAt(sx);
+    mw.withTransform({ o: [sx, sy, sz], u: [cu, 0, su], v: [0, 1, 0], w: [-su, 0, cu] }, () => {
+      mw.pushFlatPoly(roundedRect(0, 0, (rad + 0.16) * 2, (rad + 0.16) * 2, rad + 0.16, 4), 0.015, DARK_RING_COL, MATTE);
+      mw.pushScrew(0, 0, 0.02, rad, ht, OXIDE_SCREW_COL, METAL, { drive: 'cross', countersunk: true, angle });
+    });
+  };
+
+  const wingMidY = (innerLen + outerLen) * 0.25;
+  const cornerX = BEZEL_OUTER_W * 0.5 - 4.5;
+  [-1, 1].forEach(sy => {
+    const yCorner = sy * (outerLen * 0.5 - 4.0);
+    [-1, 1].forEach(sx => {
+      pushRingScrew(px + sx * cornerX, yCorner, 1.65, 0.55, (sx + sy * 2) * 0.27);
+    });
+    pushRingScrew(px, sy * wingMidY, 1.85, 0.62, sy * 0.35);
+  });
+}
+
+/**
+ * Otwarty humbucker w rzeźbionej ramce montażowej (wyłącznie `superstrat` hardtail).
+ */
+function pushRingedHumbucker(mw, model, nStr, pu, zBody) {
+  const { x: px, len, role } = pu;
+  const zTop = getStringRestZ(model, px, Math.abs(getStringYMm(model, px, 0, nStr)), nStr) - 3.6;
+  const zFn = (x, y) => zTop + getFretboardCrownDropMm(model, len * 0.5) - getFretboardCrownDropMm(model, y);
+  const zBase = zTop - 11.2;
+
+  mw.pushWall(ensureCCW(pu.route), () => zBody, () => zBody - 16.0, CAVITY_RING_COL, MATTE);
+  mw.pushFlatPoly(pu.route, zBody - 16.0, lighten(CAVITY_RING_COL, 0.72), MATTE);
+
+  mw.pushExtrudedPoly(
+    roundedRect(px, 0, BOBBIN_W * 2 + 0.6, len - 1.2, 3.6, 5),
+    zBase - 1.1, zBase, 0.22, OXIDE_PLATE_COL, OXIDE_PLATE_COL, METAL, METAL
+  );
+  pushHumbuckerBezel(mw, pu, zBody);
+
+  mw.pushExtrudedPoly(roundedRect(px, 0, 1.2, len - 9.0, 0.45, 2), zBase, zTop - 2.2, 0, TAPE_RING_COL, TAPE_RING_COL, MATTE, MATTE);
+  [-1, 1].forEach(sg => {
+    mw.pushRevolve(px, sg * (len * 0.5 - 6.6), [
+      [0.85, zTop - 2.25], [0.85, zTop - 1.82], [0.65, zTop - 1.72], [0, zTop - 1.72]
+    ], 12, BRASS_DARK_COL, METAL);
+  });
+
+  const bobbinR = 5.8;
+  const poleR = 2.02;
+  const boreR = 2.28;
+  const slotAngles = [-0.22, 0.26, -0.08, 0.31, -0.17, 0.14, -0.11, 0.20];
+
+  [-1, 1].forEach(sg => {
+    const cx = px + sg * (BOBBIN_W * 0.5 + 0.45);
+    const yOuterHole = Math.abs(getStringYMm(model, cx, 0, nStr)) + 4.8;
+
+    mw.pushExtrudedPoly(roundedRect(cx, 0, BOBBIN_W - 2.6, len - 2.6, Math.max(2.0, bobbinR - 1.0), 6), zBase + 1.35, zTop - 1.35, 0, TAPE_RING_COL, TAPE_RING_COL, MATTE, MATTE);
+    mw.pushExtrudedPoly(roundedRect(cx, 0, BOBBIN_W - 2.0, len - 2.0, Math.max(1.8, bobbinR - 0.8), 6), zBase + 2.8, zTop - 2.5, 0, TAPE_RING_COL, TAPE_RING_COL, MATTE, MATTE);
+
+    mw.pushExtrudedPoly(roundedRect(cx, 0, BOBBIN_W, len, bobbinR, 6), zBase + 0.1, zBase + 1.5, 0.25, BOBBIN_RING_COL, BOBBIN_RING_COL, PLASTIC, PLASTIC);
+    mw.pushExtrudedPoly(roundedRect(cx, 0, BOBBIN_W, len, bobbinR, 6), zTop - 1.45, zTop, 0.42, BOBBIN_RING_COL, BOBBIN_RING_COL, PLASTIC, PLASTIC, zFn, null, { drop: 0.42, steps: 3 });
+
+    const zHoleNeg = zFn(cx, -yOuterHole);
+    mw.pushRevolve(cx, -yOuterHole, [[1.20, zHoleNeg + 0.01], [0.92, zHoleNeg + 0.03]], 16, [0.13, 0.13, 0.15], PLASTIC);
+    mw.pushFlatPoly(roundedRect(cx, -yOuterHole, 1.84, 1.84, 0.92, 5), zHoleNeg + 0.04, DARK_RING_COL, MATTE);
+
+    const zHolePos = zFn(cx, yOuterHole);
+    mw.pushFlatPoly(roundedRect(cx, yOuterHole, 2.00, 2.00, 0.22, 2), zHolePos + 0.02, [0.13, 0.13, 0.15], PLASTIC);
+    mw.pushFlatPoly(roundedRect(cx, yOuterHole, 1.56, 1.56, 0.16, 2), zHolePos + 0.04, DARK_RING_COL, MATTE);
+
+    for (let s = 0; s < nStr; s++) {
+      const y = getStringYMm(model, cx, s, nStr);
+      const z = zFn(cx, y);
+      mw.pushRevolve(cx, y, [[boreR, z + 0.015], [poleR + 0.04, z + 0.035]], 24, DARK_RING_COL, MATTE);
+
+      if (role === 'bridge' && sg > 0) {
+        mw.pushScrew(cx, y, z - 0.25, poleR, 1.05, POLE_SATIN_COL, METAL, { drive: 'hex', angle: s * 0.45 });
+      } else if (role === 'neck' && sg < 0) {
+        mw.pushScrew(cx, y, z - 0.25, poleR, 1.05, POLE_SATIN_COL, METAL, { drive: 'slot', angle: slotAngles[s % slotAngles.length] || 0 });
+      } else {
+        mw.pushRevolve(cx, y, [
+          [poleR, z - 0.25],
+          [poleR, z + 0.30],
+          [poleR - 0.32, z + 0.54],
+          [0, z + 0.56]
+        ], 24, POLE_SATIN_COL, METAL);
+      }
+    }
+  });
+}
+
+/** Pomocnik rysujący uproszczoną część CAD z bufora (pos, norm, idx, groups). */
+function pushCadPart(mw, part, palette, matByTag, mapP, mapN) {
+  const { pos, norm, idx, groups } = part;
+  const vCount = pos.length / 3;
+  const px = new Float32Array(vCount);
+  const py = new Float32Array(vCount);
+  const pz = new Float32Array(vCount);
+  const nx = new Float32Array(vCount);
+  const ny = new Float32Array(vCount);
+  const nz = new Float32Array(vCount);
+  for (let i = 0; i < vCount; i++) {
+    const i3 = i * 3;
+    const p = mapP(pos[i3], pos[i3 + 1], pos[i3 + 2]);
+    px[i] = p[0]; py[i] = p[1]; pz[i] = p[2];
+    const n = mapN(norm[i3], norm[i3 + 1], norm[i3 + 2]);
+    nx[i] = n[0]; ny[i] = n[1]; nz[i] = n[2];
+  }
+  for (const [matTag, start, count] of groups) {
+    const c = palette[matTag] || [0.2, 0.2, 0.22];
+    const mId = matByTag[matTag] ?? METAL;
+    for (let i = start; i < start + count; i += 3) {
+      const a = idx[i], b = idx[i + 1], d = idx[i + 2];
+      mw.pushTri(
+        [px[a], py[a], pz[a]], [px[b], py[b], pz[b]], [px[d], py[d], pz[d]],
+        [nx[a], ny[a], nz[a]], [nx[b], ny[b], nz[b]], [nx[d], ny[d], nz[d]],
+        [0, 0], [1, 0], [0, 1], c, mId
+      );
+    }
+  }
+}
+
+/** Ciasny frez direct-mount z zaokrąglonymi zatokami na ciemne uszy bazy (superstrat_fr HSH). */
+function directMountRoute(px, len, halfW, padY, earHalfW, earExtraY, outerR, earR = 2.4) {
+  const l = len * 0.5 + padY;
+  const t = l + earExtraY;
+  const maxC = Math.max(0.6, Math.min(outerR, halfW - earHalfW - 0.5, l - 1.0));
+  const ce = Math.max(0.5, Math.min(earR, earHalfW - 0.4, earExtraY - 0.4));
+  const arcPts = (cx, cy, rad, aStart, aEnd, steps) => {
+    const out = [];
+    for (let k = 0; k <= steps; k++) {
+      const a = lerp(aStart, aEnd, k / steps);
+      out.push([cx + rad * Math.cos(a), cy + rad * Math.sin(a)]);
+    }
+    return out;
+  };
+  const raw = [
+    ...arcPts(halfW - maxC, -l + maxC, maxC, -Math.PI * 0.5, 0, 3),
+    ...arcPts(halfW - maxC, l - maxC, maxC, 0, Math.PI * 0.5, 3),
+    [earHalfW, l],
+    ...arcPts(earHalfW - ce, t - ce, ce, 0, Math.PI * 0.5, 2),
+    ...arcPts(-earHalfW + ce, t - ce, ce, Math.PI * 0.5, Math.PI, 2),
+    [-earHalfW, l],
+    ...arcPts(-halfW + maxC, l - maxC, maxC, Math.PI * 0.5, Math.PI, 3),
+    ...arcPts(-halfW + maxC, -l + maxC, maxC, Math.PI, Math.PI * 1.5, 3),
+    [-earHalfW, -l],
+    ...arcPts(-earHalfW + ce, -t + ce, ce, Math.PI, Math.PI * 1.5, 2),
+    ...arcPts(earHalfW - ce, -t + ce, ce, Math.PI * 1.5, Math.PI * 2, 2),
+    [earHalfW, -l]
+  ];
+  const clean = [];
+  for (const [x, y] of raw) {
+    const wx = px + x;
+    const prev = clean[clean.length - 1];
+    if (!prev || Math.hypot(wx - prev[0], y - prev[1]) > 0.08) clean.push([wx, y]);
+  }
+  if (clean.length > 2 && Math.hypot(clean[0][0] - clean[clean.length - 1][0], clean[0][1] - clean[clean.length - 1][1]) <= 0.08) {
+    clean.pop();
+  }
+  return ensureCCW(clean);
+}
 
 /** Obrys frezu pod humbucker montowany bezpośrednio: prostokąt cewek z węższymi zatokami na uszy. */
 function humbuckerRoute(px, len) {
@@ -77,24 +335,30 @@ export function getSuperstratLayout(model, contours, nStr) {
   const { bridgeX } = contours;
   const isFloyd = model.bridgeStyle === 'floyd';
   const off = bridgeX - 648;
-  const neckPuX = getFretboardEndX(model) + 24.5;
+  const neckPuX = getFretboardEndX(model) + (isFloyd ? 24.5 : 25.0);
   const bridgePuX = bridgeX - 42;
   const puLen = (px) => Math.abs(getStringYMm(model, px, 0, nStr)) * 2 + 15.5;
   const hb = getBridgeHalfSpan(model, nStr);
   const pickups = [
-    { kind: 'humbucker', x: neckPuX, len: puLen(neckPuX), drive: 'slug' },
-    ...(isFloyd ? [{ kind: 'single', x: (neckPuX + bridgePuX) * 0.5, len: puLen((neckPuX + bridgePuX) * 0.5) }] : []),
-    { kind: 'humbucker', x: bridgePuX, len: puLen(bridgePuX), drive: 'hex' }
+    { kind: 'humbucker', role: 'neck', x: neckPuX, len: puLen(neckPuX), drive: 'slug', mount: isFloyd ? 'direct' : 'bezel' },
+    ...(isFloyd ? [{ kind: 'single', role: 'mid', x: (neckPuX + bridgePuX) * 0.5, len: puLen((neckPuX + bridgePuX) * 0.5), mount: 'direct' }] : []),
+    { kind: 'humbucker', role: 'bridge', x: bridgePuX, len: puLen(bridgePuX), drive: 'hex', mount: isFloyd ? 'direct' : 'bezel' }
   ];
   for (const pu of pickups) {
-    pu.route = pu.kind === 'humbucker' ? humbuckerRoute(pu.x, pu.len) : roundedRect(pu.x, 0, 20.4, pu.len + 5, 9.8, 6);
+    if (pu.kind === 'humbucker') {
+      pu.route = pu.mount === 'bezel'
+        ? roundedRect(pu.x, 0, BOBBIN_W * 2 + 2.8, pu.len + BEZEL_PAD_INNER_LEN - 0.6, 2.2, 4)
+        : directMountRoute(pu.x, pu.len, 19.2, 2.8, 6.2, 9.0, 5.4, 2.8);
+    } else {
+      pu.route = directMountRoute(pu.x, pu.len + 1.8, 10.1, 1.8, 5.8, 8.8, 4.6, 3.0);
+    }
   }
   const sw = { x: off + 596, y: -103, angle: Math.atan2(-7.6, 18.6) };
-  const slot = roundedRect(0, 0, 27, 2.3, 1.1, 3).map(([x, y]) => [
+  const slot = roundedRect(0, 0, 27, 2.1, 1.0, 3).map(([x, y]) => [
     sw.x + x * Math.cos(sw.angle) - y * Math.sin(sw.angle),
     sw.y + x * Math.sin(sw.angle) + y * Math.cos(sw.angle)
   ]);
-  const trem = isFloyd ? roundedRect(bridgeX + 20, 0, 78, (hb + 20) * 2, 7, 5) : null;
+  const trem = isFloyd ? roundedRect(bridgeX + 18.5, 0, 77, (hb + 21) * 2, 7, 5) : null;
   return {
     isFloyd,
     pickups,
@@ -107,55 +371,156 @@ export function getSuperstratLayout(model, contours, nStr) {
 }
 
 /**
- * Otwarty humbucker montowany bezpośrednio do korpusu: dwie szpule z kołnierzami, uzwojenie owinięte
- * taśmą, blacha bazowa z uszami na śrubach i nabiegunniki dokładnie pod strunami.
+ * Otwarty humbucker direct-mount (`superstrat_fr`):
+ * ciemna oksydowana blacha bazowa CAD z Guitar_Ibanez.glb + ultra-gładkie, masywne szpule
+ * (gruba zaokrąglona górna flansza 2.55 mm, zero kanciastości) + pełna zewnętrzna owijka
+ * materiałowa wokół obu cewek + autentyczne otworki technologiczne i nabiegunniki pod każdą struną.
  */
 function pushHumbucker(mw, model, nStr, pu, zBody) {
   const { x: px, len } = pu;
+  const hw = getIbanezHardwareParts();
   const zTop = getStringRestZ(model, px, Math.abs(getStringYMm(model, px, 0, nStr)), nStr) - 3.6;
-  const zFn = (x, y) => zTop + getFretboardCrownDropMm(model, len * 0.5) - getFretboardCrownDropMm(model, y);
-  const zBase = zTop - 11.5;
-  mw.pushExtrudedPoly(roundedRect(px, 0, BOBBIN_W * 2 + 1, len - 1, 2.5), zBase - 1.2, zBase, 0.3, BRASS, BRASS, METAL, METAL);
+  const hbPitch = Math.abs(getStringYMm(model, px, nStr - 1, nStr) - getStringYMm(model, px, 0, nStr));
+  const yScale = (nStr === 6) ? (hbPitch / 48.65) : (len / 67.05);
+  const invY = yScale !== 0 ? 1 / yScale : 1;
+  const puPal = {
+    1: [0.46, 0.48, 0.54],    // nabiegunniki CAD (gunmetal/steel)
+    2: [0.075, 0.078, 0.088]  // ciemna oksydowana baza z uszami
+  };
+  const puMats = { 1: METAL, 2: METAL };
+
+  mw.pushWall(ensureCCW(pu.route), () => zBody, () => zBody - 16.0, CAVITY_RING_COL, MATTE);
+  mw.pushFlatPoly(pu.route, zBody - 16.0, lighten(CAVITY_RING_COL, 0.72), MATTE);
+
+  // Ciemna oksydowana płyta bazowa CAD z uszami montażowymi
+  pushCadPart(
+    mw, hw.hbBaseplate, puPal, puMats,
+    (x, y, z) => [px + x, y * yScale, zTop + z],
+    (a, b, c) => (Math.abs(yScale - 1) < 0.01 ? [a, b, c] : norm3([a, b * invY, c]))
+  );
+
+  // Dyskretne ciemne śruby montażowe na uszach bazy
   [-1, 1].forEach(sg => {
-    // Ucho z gwintowaną śrubą i sprężyną dociskową
-    const ey = sg * (len * 0.5 + 4.2);
-    mw.pushExtrudedPoly(roundedRect(px, sg * (len * 0.5 + 2.4), 13, 10.5, 2.4), zBase - 1.2, zBase, 0.3, BRASS, BRASS, METAL, METAL);
-    mw.pushScrew(px, ey, zBase, 2.9, 1.9, STEEL, METAL, { drive: 'cross' });
+    const ey = sg * (38.8 * yScale);
+    mw.pushScrew(px, ey, zTop - 13.35, 2.0, 1.15, OXIDE_SCREW_COL, METAL, { drive: 'cross', countersunk: true, angle: sg * 0.3 });
   });
+
+  // Wymiary gładkich, masywnych szpul dopasowane do frezu i bazy CAD
+  const coilW = 17.55;
+  const coilGap = 0.80;
+  const coilOffX = (coilW + coilGap) * 0.5;
+  const bobLen = 67.05 * yScale;
+  const bobR = Math.min(7.55, coilW * 0.44);
+  const zBaseSeat = zTop - 13.45;
+  const flangeThick = 2.55;
+  const bobCol = [0.068, 0.070, 0.078];
+  const wrapCol = [0.030, 0.030, 0.036];
+
+  // Pełna zewnętrzna owijka z czarnej taśmy materiałowej wokół OBIE cewek razem
+  mw.pushExtrudedPoly(
+    roundedRect(px, 0, coilW * 2 + coilGap - 1.30, bobLen - 1.30, Math.max(2.0, bobR - 0.75), 14),
+    zBaseSeat + 0.9, zTop - flangeThick + 0.25, 0.24, wrapCol, wrapCol, MATTE, MATTE, null, null, { drop: 0.24, steps: 2 }
+  );
+  // Wewnętrzna przegroda taśmy wypełniająca szczelinę między cewkami tuż pod flanszami
+  mw.pushExtrudedPoly(
+    roundedRect(px, 0, 2.2, bobLen - 2.6, 0.9, 4),
+    zBaseSeat + 1.0, zTop - flangeThick + 0.55, 0, wrapCol, wrapCol, MATTE, MATTE
+  );
+
+  // Dwie ultra-gładkie szpule z grubą, miękko zaokrągloną górną flanszą (zero fasetowania)
   [-1, 1].forEach(sg => {
-    const cx = px + sg * (BOBBIN_W * 0.5 + 0.45);
-    mw.pushExtrudedPoly(roundedRect(cx, 0, BOBBIN_W - 2.6, len - 2.6, 5.5), zBase, zTop - 1.4, 0, TAPE, TAPE, MATTE, MATTE);
-    mw.pushExtrudedPoly(roundedRect(cx, 0, BOBBIN_W, len, 3.4), zBase + 0.1, zBase + 1.5, 0.3, BOBBIN, BOBBIN, PLASTIC, PLASTIC);
-    mw.pushExtrudedPoly(roundedRect(cx, 0, BOBBIN_W, len, 3.4), zTop - 1.9, zTop, 0.55, BOBBIN, BOBBIN, PLASTIC, PLASTIC, zFn, null, { drop: 0.55 });
+    const cx = px + sg * coilOffX;
+
+    // Dolna flansza osadzona bezpośrednio na bazie CAD
+    mw.pushExtrudedPoly(
+      roundedRect(cx, 0, coilW, bobLen, bobR, 12),
+      zBaseSeat, zBaseSeat + 1.45, 0.25, bobCol, bobCol, PLASTIC, PLASTIC
+    );
+
+    // Masywna górna flansza (2.55 mm) z płynną 4-stopniową fazą
+    mw.pushExtrudedPoly(
+      roundedRect(cx, 0, coilW, bobLen, bobR, 14),
+      zTop - flangeThick, zTop, 0.64, bobCol, bobCol, PLASTIC, PLASTIC, null, null, { drop: 0.64, steps: 4 }
+    );
+
+    // Autentyczne drobne otworki technologiczne między nabiegunnikami 1–2 i (N-1)–N
+    if (nStr >= 4) {
+      const yPinLo = 0.5 * (getStringYMm(model, cx, 0, nStr) + getStringYMm(model, cx, 1, nStr));
+      const yPinHi = 0.5 * (getStringYMm(model, cx, nStr - 2, nStr) + getStringYMm(model, cx, nStr - 1, nStr));
+      [yPinLo, yPinHi].forEach(yPin => {
+        mw.pushRevolve(cx, yPin, [[0.82, zTop + 0.01], [0.58, zTop + 0.03]], 14, [0.042, 0.044, 0.050], PLASTIC);
+        mw.pushFlatPoly(roundedRect(cx, yPin, 1.15, 1.15, 0.575, 6), zTop + 0.035, DARK_RING_COL, MATTE);
+      });
+    }
+
+    // Dyskretne skrajne ślady formy wtryskowej (okrągły po -Y, kwadratowy po +Y)
+    const yEnd = Math.abs(getStringYMm(model, cx, 0, nStr)) + 4.4;
+    mw.pushRevolve(cx, -yEnd, [[0.92, zTop + 0.01], [0.70, zTop + 0.025]], 14, [0.048, 0.050, 0.056], PLASTIC);
+    mw.pushFlatPoly(roundedRect(cx, -yEnd, 1.40, 1.40, 0.70, 5), zTop + 0.03, DARK_RING_COL, MATTE);
+    mw.pushFlatPoly(roundedRect(cx, yEnd, 1.50, 1.50, 0.20, 2), zTop + 0.015, [0.048, 0.050, 0.056], PLASTIC);
+    mw.pushFlatPoly(roundedRect(cx, yEnd, 1.16, 1.16, 0.14, 2), zTop + 0.025, DARK_RING_COL, MATTE);
+
+    // Nabiegunniki dokładnie w osi każdej struny (4/6/7/8 str.)
     for (let s = 0; s < nStr; s++) {
       const y = getStringYMm(model, cx, s, nStr);
-      const z = zFn(cx, y);
-      // Pierścień otworu w szpuli, żeby nabiegunnik nie wyglądał jak naklejka
-      mw.pushRevolve(cx, y, [[2.95, z + 0.02], [2.5, z + 0.03]], 24, [0.02, 0.02, 0.022], MATTE);
-      if (pu.drive === 'hex') mw.pushScrew(cx, y, z - 0.3, 2.45, 1.25, STEEL, METAL, { drive: 'hex' });
-      else if (sg > 0) mw.pushScrew(cx, y, z - 0.3, 2.45, 1.15, STEEL, METAL, { drive: 'slot' });
-      else mw.pushRevolve(cx, y, [[2.4, z - 0.3], [2.4, z + 0.45], [2.05, z + 0.75], [0, z + 0.78]], 24, STEEL, METAL);
+      if (pu.drive === 'hex') {
+        mw.pushRevolve(cx, y, [[2.38, zTop + 0.01], [2.08, zTop + 0.03]], 24, DARK_RING_COL, MATTE);
+        mw.pushScrew(cx, y, zTop - 0.35, 2.05, 1.05, [0.46, 0.48, 0.54], METAL, { drive: 'hex', angle: s * 0.45 });
+      } else {
+        mw.pushRevolve(cx, y, [[2.35, zTop + 0.01], [2.05, zTop + 0.03]], 24, DARK_RING_COL, MATTE);
+        pushCadPart(
+          mw, hw.hbPole, puPal, puMats,
+          (x, py, z) => [cx + x, y + py, zTop + z],
+          (a, b, c) => [a, b, c]
+        );
+      }
     }
   });
-  // Mostek między szpulami i dwa otwory technologiczne na końcach
-  mw.pushExtrudedPoly(roundedRect(px, 0, 1.6, len - 9, 0.6, 2), zBase, zTop - 2.6, 0, TAPE, TAPE, MATTE, MATTE);
-  pushCavity(mw, pu.route, zBody, 16);
 }
 
-/** Środkowy singiel: zaokrąglona osłona z sześcioma magnesami o różnej wysokości. */
+/**
+ * Środkowy singiel direct-mount (`superstrat_fr`) wyodrębniony z Guitar_Ibanez.glb:
+ * zaokrąglona osłona z integralnymi uszami i nabiegunnikami pod każdą struną.
+ */
 function pushSingleCoil(mw, model, nStr, pu, zBody) {
   const { x: px, len } = pu;
-  const zTop = getStringRestZ(model, px, Math.abs(getStringYMm(model, px, 0, nStr)), nStr) - 4.6;
-  const zFn = (x, y) => zTop + getFretboardCrownDropMm(model, len * 0.5) - getFretboardCrownDropMm(model, y);
-  mw.pushExtrudedPoly(roundedRect(px, 0, 18, len + 2.6, 8.6, 8), zBody - 8, zTop, 1.6, BOBBIN, BOBBIN, PLASTIC, PLASTIC, zFn, null, { drop: 1.4 });
-  const stagger = [0.5, 0.9, 1.25, 1.1, 0.35, 0.8, 0.6, 0.5];
+  const hw = getIbanezHardwareParts();
+  const zTop = getStringRestZ(model, px, Math.abs(getStringYMm(model, px, 0, nStr)), nStr) - 3.9;
+  const scPitch = Math.abs(getStringYMm(model, px, nStr - 1, nStr) - getStringYMm(model, px, 0, nStr));
+  const yScale = (nStr === 6) ? (scPitch / 50.0) : ((len + 15.0) / 84.1);
+  const invY = yScale !== 0 ? 1 / yScale : 1;
+  const puPal = {
+    0: [0.068, 0.070, 0.078],
+    1: [0.46, 0.48, 0.54],
+    2: [0.075, 0.078, 0.088]
+  };
+  const puMats = { 0: PLASTIC, 1: METAL, 2: MATTE };
+
+  mw.pushWall(ensureCCW(pu.route), () => zBody, () => zBody - 16.0, CAVITY_RING_COL, MATTE);
+  mw.pushFlatPoly(pu.route, zBody - 16.0, lighten(CAVITY_RING_COL, 0.72), MATTE);
+
+  pushCadPart(
+    mw, hw.scBody, puPal, puMats,
+    (x, y, z) => [px + x, y * yScale, zTop + z],
+    (a, b, c) => (Math.abs(yScale - 1) < 0.01 ? [a, b, c] : norm3([a, b * invY, c]))
+  );
+
+  // Dyskretne ciemne śruby montażowe na dolnych uszach singla (wewnątrz zatoki frezu, Z_rel = -19.80)
+  [-1, 1].forEach(sg => {
+    const ey = sg * (39.6 * yScale);
+    mw.pushScrew(px, ey, zTop - 19.78, 1.75, 0.85, OXIDE_SCREW_COL, METAL, { drive: 'cross', countersunk: true, angle: sg * 0.25 });
+  });
+
+  const stagger = [0.22, 0.48, 0.72, 0.60, 0.14, 0.40, 0.28, 0.22];
   for (let s = 0; s < nStr; s++) {
     const y = getStringYMm(model, px, s, nStr);
-    const z = zFn(px, y);
-    mw.pushRevolve(px, y, [[2.95, z + 0.02], [2.45, z + 0.03]], 24, [0.02, 0.02, 0.022], MATTE);
-    mw.pushRevolve(px, y, [[2.4, z - 0.4], [2.4, z + stagger[s] - 0.25], [2.1, z + stagger[s]], [0, z + stagger[s]]], 24, STEEL, METAL);
+    const st = stagger[s % stagger.length] || 0.35;
+    pushCadPart(
+      mw, hw.scPole, puPal, puMats,
+      (x, py, z) => [px + x, y + py, zTop - 0.85 + st + z],
+      (a, b, c) => [a, b, c]
+    );
   }
-  pushCavity(mw, pu.route, zBody, 16);
 }
 
 // =========================================================
@@ -163,103 +528,103 @@ function pushSingleCoil(mw, model, nStr, pu, zBody) {
 // =========================================================
 
 /**
- * Pływające tremolo klasy Floyd Rose Original / Edge: rozstaw słupków 74 mm, rozstaw strun 10,8 mm,
- * płyta na nożach, siodełka z blokami zaciskowymi, długie śruby blokujące i mikrostroiki.
+ * Mostek Ibanez Edge / Floyd Rose oraz wajcha wyodrębnione bezpośrednio z Guitar_Ibanez.glb.
+ * Obsługuje 4, 6, 7 i 8 strun modularnie: płyta rozciągana jest wyłącznie w wewnętrznej
+ * zatoce siodełek (skrzydełka pod trzpienie i wajchę pozostają sztywne), a tory mikrostroików
+ * oraz siodełek instancjonowane są dokładnie w osi każdej struny.
  */
 function pushFloydRose(mw, model, contours, nStr, zBody, trem) {
   const { bridgeX } = contours;
   const col = model.colors.hardware;
-  const bright = lighten(col, 1.22);
-  const dark = lighten(col, 0.72);
   const hb = getBridgeHalfSpan(model, nStr);
-  const post = hb + 10;                       // 37 mm od osi = rozstaw 74 mm
-  const wide = hb + 16.4;                     // szerokość płyty z uszami ok. 87 mm
-  const rear = hb + 6.2;
-  const at = (x, z) => [bridgeX + x, zBody + z];
-  const [postX] = at(-13, 0);
+  const delta = Math.abs(hb - IBANEZ_EDGE_REF_HALF_SPAN) < 0.8 ? 0 : (hb - IBANEZ_EDGE_REF_HALF_SPAN);
+  const splitY = IBANEZ_EDGE_WING_SPLIT_Y;
+  const scaleInner = (splitY + delta) / splitY;
+  const zOffset = 1.05;
+  const zBase = zBody + zOffset;
+  const parts = getIbanezEdgeParts();
+
+  // Paleta dwutonowa cosmo-gunmetal / deep black-chrome + jasny chrom tulei i wajchy
+  const palette = [
+    lighten(col, 1.45),     // 0: Bridge_silver (płyta główna i siodełka)
+    lighten(col, 0.45),     // 1: Bridge_black (mikrostroiki, śruby blokady, trzpienie)
+    lighten(col, 1.75),     // 2: Silver_details (tuleja i wajcha)
+    [0.62, 0.64, 0.68]      // 3: Screwes (podkładki, kołki)
+  ];
 
   pushCavity(mw, trem, zBody, 17);
-  // Blok sustain pod płytą, widoczny w kieszeni
-  mw.pushRoundedBox(bridgeX + 0, -hb - 2, bridgeX + 13, hb + 2, zBody - 16, zBody + 2.4, 0.8, lighten(BRASS, 0.62), METAL);
 
-  // Słupki z rowkiem na noże i gniazdem imbusowym
-  [-1, 1].forEach(sg => {
-    mw.pushRevolve(postX - 1.6, sg * post, [
-      [5.6, zBody - 17], [5.6, zBody + 0.4], [5.0, zBody + 0.9], [5.0, zBody + 2.2], [3.5, zBody + 3.0], [3.5, zBody + 4.2],
-      [5.0, zBody + 5.0], [5.0, zBody + 6.6], [4.4, zBody + 7.2], [0, zBody + 7.2]
-    ], 32, bright, METAL);
-    mw.pushFlatPoly(Array.from({ length: 6 }, (_, k) => [postX - 1.6 + 2.3 * Math.cos(k * Math.PI / 3), sg * post + 2.3 * Math.sin(k * Math.PI / 3)]), zBody + 7.24, [0.012, 0.012, 0.014], MATTE);
-  });
+  const pushPart = (part, mapP, mapN) => {
+    const { pos, norm, idx, groups } = part;
+    const vCount = pos.length / 3;
+    const px = new Float32Array(vCount);
+    const py = new Float32Array(vCount);
+    const pz = new Float32Array(vCount);
+    const nx = new Float32Array(vCount);
+    const ny = new Float32Array(vCount);
+    const nz = new Float32Array(vCount);
+    for (let i = 0; i < vCount; i++) {
+      const i3 = i * 3;
+      const p = mapP(pos[i3], pos[i3 + 1], pos[i3 + 2]);
+      px[i] = p[0]; py[i] = p[1]; pz[i] = p[2];
+      const n = mapN(norm[i3], norm[i3 + 1], norm[i3 + 2], pos[i3 + 1]);
+      nx[i] = n[0]; ny[i] = n[1]; nz[i] = n[2];
+    }
+    for (const [matTag, start, count] of groups) {
+      const c = palette[matTag] || col;
+      for (let i = start; i < start + count; i += 3) {
+        const a = idx[i], b = idx[i + 1], d = idx[i + 2];
+        mw.pushTri(
+          [px[a], py[a], pz[a]], [px[b], py[b], pz[b]], [px[d], py[d], pz[d]],
+          [nx[a], ny[a], nz[a]], [nx[b], ny[b], nz[b]], [nx[d], ny[d], nz[d]],
+          [0, 0], [1, 0], [0, 1], c, METAL
+        );
+      }
+    }
+  };
 
-  // Płyta bazowa: noże z półokrągłymi wycięciami na słupki, uszy i zwężenie ku tyłowi
-  const notch = (sg) => Array.from({ length: 9 }, (_, k) => {
-    const a = -Math.PI * 0.5 + (k / 8) * Math.PI;
-    return [-14.6 + 4.1 * Math.cos(a), sg * post + sg * 4.1 * Math.sin(a)];
-  });
-  const half = [[-7.5, 0], [-7.5, post - 11], [-13.2, post - 7], ...notch(1), [-13.2, wide - 1.6], [-10.5, wide], [8, wide], [16, wide - 4], [27, rear + 1], [31, rear], [31, 0]];
-  const plate = [...half, ...half.slice(1, -1).reverse().map(([x, y]) => [x, -y])].map(([x, y]) => [bridgeX + x, y]);
-  mw.pushExtrudedPoly(plate, zBody + 2.4, zBody + 5.2, 0.7, col, dark, METAL, METAL, null, null, { roundBack: true, drop: 0.7, steps: 3 });
+  // 1. Płyta bazowa + trzpienie pivotów + skrzydełka nożowe (sztywne uszy poza ±32.6 mm)
+  const mapFrameY = (y) => {
+    if (delta === 0) return y;
+    if (y > splitY) return y + delta;
+    if (y < -splitY) return y - delta;
+    return y * scaleInner;
+  };
+  const invInner = scaleInner !== 0 ? 1 / scaleInner : 1;
+  pushPart(
+    parts.frame,
+    (x, y, z) => [bridgeX + x, mapFrameY(y), zBase + z],
+    (a, b, c, y) => (delta === 0 || Math.abs(y) > splitY ? [a, b, c] : norm3([a, b * invInner, c]))
+  );
 
-  // Belka mikrostroików nad śrubami blokującymi, spięta z płytą bocznymi policzkami
-  const tail = [[42, 9.0], [55.5, 9.0], [57, 9.8], [57, 11.2], [55.8, 12.0], [43.5, 12.0], [41.4, 11.0], [41, 9.8]];
-  extrudeY(mw, tail, bridgeX, zBody, -rear, rear, 0.7, col, METAL);
-  [-1, 1].forEach(sg => {
-    const cheek = [[16, 3.0], [31, 3.0], [40, 6.2], [47, 8.8], [56, 9.0], [57, 10.4], [56, 12.1], [44, 12.1], [36, 9.4], [27, 6.4], [16, 5.0]];
-    const y = sg * (rear + 0.9);
-    extrudeY(mw, cheek, bridgeX, zBody, y - 1.4, y + 1.4, 0.6, col, METAL);
-  });
+  // 2. Tuleja i wajcha (zawsze sztywno, przesunięte razem z krawędzią wiolinową -Y)
+  pushPart(
+    parts.arm,
+    (x, y, z) => [bridgeX + x, y - delta, zBase + z],
+    (a, b, c) => [a, b, c]
+  );
 
+  // 3. Tory mikrostroików (stałe X względem płyty) i siodełka (lekka kompensacja menzury + promień)
   const pitch = (2 * hb) / Math.max(1, nStr - 1);
-  const w = Math.min(10.2, pitch - 0.5) * 0.5;
+  const yScale = Math.min(1.0, pitch / 10.8);
+  const invYScale = yScale !== 0 ? 1 / yScale : 1;
+  const compTable = [1.8, 1.2, 0.5, 1.1, 0.5, 0.0];
   for (let s = 0; s < nStr; s++) {
-    const y = getStringYMm(model, bridgeX, s, nStr);
-    const crest = getStringRestZ(model, bridgeX, y, nStr) - zBody - 0.45;
-    // Kompensacja menzury: siodełka strun owiniętych są cofnięte
-    const comp = [2.6, 1.7, 0.9, 1.9, 1.0, 0.1][Math.round((s / Math.max(1, nStr - 1)) * 5)];
-    const profile = [
-      [-9.5, 5.1], [-9.5, 6.7], [-5.2, 7.2], [-3.2, crest - 1.7], [-1.4, crest - 0.25], [0.2, crest], [1.8, crest - 0.45], [4.2, crest - 2.2],
-      [5.0, crest - 2.4], [5.0, 6.4], [12.6, 6.4], [12.6, crest - 1.5], [13.4, crest - 0.9], [19.4, crest - 1.3], [20.4, crest - 2.4], [20.4, 5.1]
-    ];
-    extrudeY(mw, ensureCCW(profile), bridgeX + comp, zBody, y - w, y + w, 0.55, bright, METAL);
-    // Rowek pod strunę na grzbiecie, śruba mocująca siodełko i blok zaciskający strunę
-    mw.pushScrew(bridgeX + comp - 7.0, y, zBody + 6.7, 2.2, 2.0, dark, METAL, { drive: 'hex' });
-    extrudeY(mw, [[5.6, 6.4], [12.1, 6.4], [12.1, crest - 1.9], [11.6, crest - 1.4], [6.2, crest - 1.4], [5.6, crest - 1.9]], bridgeX + comp, zBody, y - 3.1, y + 3.1, 0.35, dark, METAL);
-    // Śruba blokująca biegnie pod belką mikrostroików i kończy się łbem imbusowym
-    const zs = 6.4;
-    mw.withTransform({ o: [bridgeX + comp + 20, y, zBody + zs], u: [0, 1, 0], v: [0, 0, 1], w: [1, 0, 0] }, () => {
-      const len = 41 - comp;
-      mw.pushRevolve(0, 0, [[2.3, 0], [2.3, len - 4.6], [2.5, len - 4.4], [2.5, len - 0.5], [2.2, len], [1.7, len], [1.5, len - 0.1], [0, len - 0.1]], 20, bright, METAL);
-      mw.pushFlatPoly(Array.from({ length: 6 }, (_, k) => [1.55 * Math.cos(k * Math.PI / 3), 1.55 * Math.sin(k * Math.PI / 3)]), len + 0.04, [0.012, 0.012, 0.014], MATTE);
-    });
-    // Radełkowany mikrostroik osadzony w belce
-    mw.withTransform({ o: [bridgeX + 49, y, zBody + 11.8], u: [0.985, 0, 0.174], w: [-0.174, 0, 0.985] }, () => {
-      mw.pushRevolve(0, 0, [[2.6, -4.6], [2.6, 1.0], [3.9, 1.3], [3.9, 5.2], [3.4, 5.9], [1.6, 6.1], [0, 6.1]], 28, bright, METAL, { flute: { n: 22, depth: 0.42, z0: 1.3, z1: 5.2 } });
-    });
-  }
+    const yS = getStringYMm(model, bridgeX, s, nStr);
+    const comp = compTable[Math.round((s / Math.max(1, nStr - 1)) * 5)];
+    const dz = (getStringRestZ(model, bridgeX, yS, nStr) - 0.35) - (zBase + IBANEZ_EDGE_REF_SADDLE_Z);
 
-  // Tuleja i wajcha po stronie wiolinowej: wyjście w górę, łuk i długie ramię odchylone od strun
-  const [ax] = at(6, 0);
-  const ay = -(wide - 5.4);
-  mw.pushRevolve(ax, ay, [[5.6, zBody + 5.1], [5.6, zBody + 7.4], [5.1, zBody + 7.8], [5.1, zBody + 11.6], [4.4, zBody + 12.2], [2.9, zBody + 12.2]], 32, bright, METAL, { flute: { n: 26, depth: 0.4, z0: zBody + 7.8, z1: zBody + 11.6 } });
-  const dir = [-Math.cos(0.30), -Math.sin(0.30)];
-  // Pion z tulei, łuk o promieniu 13 mm i lekko opadające, wygięte ramię
-  const arm = [[0, 8], [0, 12]];
-  for (let k = 1; k <= 10; k++) {
-    const a = (k / 10) * 78 * Math.PI / 180;
-    arm.push([13 * (1 - Math.cos(a)), 12 + 13 * Math.sin(a)]);
+    pushPart(
+      parts.fixedLane,
+      (x, y, z) => [bridgeX + x, yS + y * yScale, zBase + z],
+      (a, b, c) => (yScale === 1 ? [a, b, c] : norm3([a, b * invYScale, c]))
+    );
+    pushPart(
+      parts.saddle,
+      (x, y, z) => [bridgeX + comp + x, yS + y * yScale, zBase + dz + z],
+      (a, b, c) => (yScale === 1 ? [a, b, c] : norm3([a, b * invYScale, c]))
+    );
   }
-  const [r0, h0] = arm[arm.length - 1];
-  for (let k = 1; k <= 24; k++) {
-    const t = k / 24;
-    arm.push([r0 + 104 * t, h0 + 9 * t * (1 - t) * (1 - t) + 2.4 * t - 4.5 * t * t]);
-  }
-  arm.forEach((p, i) => { arm[i] = [ax + dir[0] * p[0], ay + dir[1] * p[0], zBody + p[1]]; });
-  mw.pushTube(arm, 2.7, 18, bright, METAL);
-  const tip = arm.slice(-9);
-  const last = tip[tip.length - 1];
-  const end = (d) => [last[0] + dir[0] * d, last[1] + dir[1] * d, last[2]];
-  const tipPath = [...tip, end(1.6), end(2.9), end(3.6)];
-  mw.pushTube(tipPath, tipPath.map((_, i) => (i === 0 ? 2.8 : (i === tipPath.length - 1 ? 0.05 : (i === tipPath.length - 2 ? 2.6 : 3.7)))), 18, BLACK, PLASTIC);
 }
 
 /** Stały mostek: fazowana płyta, sześć siodełek z wkrętami wysokości i sprężynami menzury. */
@@ -559,19 +924,39 @@ export function buildLockingNut(mw, model, nStr) {
   }
 }
 
-/** Belka dociskowa za blokadą: sprowadza struny na podstawę blokady bez ostrego załamania. */
+/** Belka dociskowa za blokadą wyodrębniona z Guitar_Ibanez.glb (Head_smal_plate + śruby). */
 export function buildStringRetainer(mw, model, nStr, headZ) {
   const col = model.colors.hardware;
+  const hw = getIbanezHardwareParts();
   const x = -(model.headOffsetMm + 10);
-  const half = getNutHalfW(model, nStr) + 0.6;
+  const half = getNutHalfW(model, nStr) + 0.3;
+  const yScale = half / IBANEZ_HW_META.retainerHalfLen;
+  const invY = yScale !== 0 ? 1 / yScale : 1;
   const z = getStringRestZ(model, 0, half, nStr) - 3.2;
-  mw.pushExtrudedPoly(roundedRect(x, 0, 6.2, half * 2, 2.9, 6), z + 0.35, z + 4.2, 1.3, lighten(col, 1.22), col, METAL, METAL, null, null, { roundBack: true, drop: 1.2 });
-  const between = (getStringYMm(model, 0, 0, nStr) + getStringYMm(model, 0, 1, nStr)) * 0.5;
+  const pal = { 0: lighten(col, 1.24), 1: lighten(col, 1.38) };
+  const mats = { 0: METAL, 1: METAL };
+
+  pushCadPart(
+    mw, hw.retainerBar, pal, mats,
+    (px, py, pz) => [x + px, py * yScale, z + 0.35 + pz],
+    (a, b, c) => (Math.abs(yScale - 1) < 0.01 ? [a, b, c] : norm3([a, b * invY, c]))
+  );
+
+  const screwY = IBANEZ_HW_META.retainerHalfLen * IBANEZ_HW_META.retainerScrewYRatio * yScale;
+  const screwX = x + IBANEZ_HW_META.retainerScrewDx;
   [-1, 1].forEach(sg => {
-    mw.pushRevolve(x, sg * between, [[1.6, headZ(x) - 0.5], [1.6, z + 1]], 16, STEEL, METAL);
-    mw.pushScrew(x, sg * between, z + 4.1, 2.5, 1.3, lighten(col, 1.22), METAL, { drive: 'cross' });
+    mw.pushRevolve(screwX, sg * screwY, [[1.35, headZ(screwX) - 0.6], [1.35, z + 1.0]], 16, darkenColor(col, 0.72), METAL);
+    pushCadPart(
+      mw, hw.retainerScrew, pal, mats,
+      (px, py, pz) => [screwX + px, sg * screwY + py, z + 0.35 + pz],
+      (a, b, c) => [a, b, c]
+    );
   });
-  return { x, z };
+  return { x, z: z + 0.15 };
+}
+
+function darkenColor(c, k) {
+  return c.map(v => Math.max(0, v * k));
 }
 
 // =========================================================
@@ -590,28 +975,28 @@ function pushMetalKnob(mw, x, y, z, col, r = 9.0, h = 15.5) {
   mw.pushRoundedBox(x - r + 1.7, y - 0.45, x - 2.2, y + 0.45, z + h - 1.0, z + h + 0.32, 0.12, mark, PLASTIC);
 }
 
-/** Pięciopozycyjny przełącznik: prawdziwa szczelina w korpusie, wkręty co 41,3 mm, blaszka i owalny kapturek. */
+/** Pięciopozycyjny przełącznik Ibanez wyodrębniony z Guitar_Ibanez.glb (blaszka + stożkowy kapturek). */
 function pushBladeSwitch(mw, sw, slot, zBody, col) {
   pushCavity(mw, slot, zBody, 9);
   const c = Math.cos(sw.angle);
   const s = Math.sin(sw.angle);
-  [-1, 1].forEach(sg => mw.pushScrew(sw.x + sg * 20.65 * c, sw.y + sg * 20.65 * s, zBody - 0.1, 2.9, 0.9, lighten(col, 1.3), METAL, { drive: 'cross' }));
-  // Dźwignia w pozycji przetwornika przy mostku: przesunięta i wychylona wzdłuż szczeliny
-  const lean = 0.24;
-  const along = 7.5;
-  mw.withTransform({
-    o: [sw.x + along * c, sw.y + along * s, zBody - 4],
-    u: [c * Math.cos(lean), s * Math.cos(lean), -Math.sin(lean)],
-    v: [-s, c, 0],
-    w: [c * Math.sin(lean), s * Math.sin(lean), Math.cos(lean)]
-  }, () => {
-    mw.pushRoundedBox(-2.4, -0.6, 2.4, 0.6, 0, 11, 0.2, STEEL, METAL);
-    pushOvalLoft(mw, [
-      [8.0, 0.05, 0.05], [8.0, 3.1, 2.2], [8.5, 3.9, 2.9], [10.2, 4.15, 3.1], [15.5, 3.55, 2.7], [19.4, 3.25, 2.5], [20.6, 2.9, 2.2], [21.3, 2.1, 1.6], [21.6, 0.05, 0.05]
-    ], [0.075, 0.075, 0.082], PLASTIC);
-    // Poprzeczne żeberka chwytu
-    [12.4, 14.0, 15.6].forEach(z => pushOvalLoft(mw, [[z - 0.35, 3.6, 2.7], [z, 4.05, 3.1], [z + 0.35, 3.6, 2.7]], [0.06, 0.06, 0.066], PLASTIC));
-  });
+  [-1, 1].forEach(sg => mw.pushScrew(
+    sw.x + sg * 20.65 * c, sw.y + sg * 20.65 * s, zBody - 0.05,
+    2.65, 0.72, lighten(col, 1.32), METAL,
+    { drive: 'cross', countersunk: true, angle: sw.angle + sg * 0.4 }
+  ));
+  // Pozycja przetwornika przy mostku: oś przełącznika przesunięta i wychylona wzdłuż szczeliny
+  const along = 6.2;
+  const ox = sw.x + along * c;
+  const oy = sw.y + along * s;
+  const hw = getIbanezHardwareParts();
+  const pal = { 0: [0.054, 0.056, 0.064], 1: lighten(col, 0.95) };
+  const mats = { 0: PLASTIC, 1: METAL };
+  pushCadPart(
+    mw, hw.bladeSwitch, pal, mats,
+    (px, py, pz) => [ox + px * c - py * s, oy + px * s + py * c, zBody + pz],
+    (nx, ny, nz) => [nx * c - ny * s, nx * s + ny * c, nz]
+  );
 }
 
 /** Zaczep paska: podkładka filcowa, szyjka i kołnierz; dir - kierunek na zewnątrz korpusu. */
@@ -630,7 +1015,7 @@ function buildSuperstratHardware(mw, model, contours, nStr) {
   const zBody = model.bodyTopZ;
   const layout = getSuperstratLayout(model, contours, nStr);
   for (const pu of layout.pickups) {
-    (pu.kind === 'humbucker' ? pushHumbucker : pushSingleCoil)(mw, model, nStr, pu, zBody);
+    (pu.kind === 'humbucker' ? (pu.mount === 'bezel' ? pushRingedHumbucker : pushHumbucker) : pushSingleCoil)(mw, model, nStr, pu, zBody);
   }
   if (layout.isFloyd) pushFloydRose(mw, model, contours, nStr, zBody, layout.trem);
   else pushHardtail(mw, model, contours, nStr, zBody);

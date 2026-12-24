@@ -115,15 +115,39 @@ float box(vec2 p, vec2 c, vec2 h, float soft) {
 
 // Proceduralne studio: duży softbox nad instrumentem, wąski pas z boku i ciepłe odbicie od podłogi
 vec3 studioEnv(vec3 d, float rough) {
-  float soft = mix(0.05, 0.75, rough);
+  float soft = mix(0.025, 0.75, rough);
   float up = d.z * 0.5 + 0.5;
-  vec3 col = mix(vec3(0.055, 0.045, 0.038), vec3(0.105, 0.112, 0.130), smoothstep(0.0, 1.0, up));
+  float crisp = 1.0 - smoothstep(0.025, 0.10, rough);
+  vec3 floorCol = mix(vec3(0.055, 0.045, 0.038), vec3(0.008, 0.009, 0.012), crisp);
+  vec3 ceilCol = mix(vec3(0.105, 0.112, 0.130), vec3(0.028, 0.033, 0.048), crisp);
+  vec3 col = mix(floorCol, ceilCol, smoothstep(0.0, 1.0, up));
   vec2 p = d.xy / max(0.18, d.z + 0.35);
   float front = smoothstep(-0.30, 0.10 + soft * 0.4, d.z);
   float energy = mix(1.0, 0.10, smoothstep(0.05, 0.60, rough));
-  col += vec3(1.00, 0.97, 0.93) * 1.55 * energy * front * box(p, vec2(-0.30, -0.95), vec2(1.05, 0.30), soft);
-  col += vec3(0.80, 0.88, 1.00) * 0.75 * energy * front * box(p, vec2(1.35, 0.25), vec2(0.16, 0.95), soft);
-  col += vec3(1.00, 0.86, 0.70) * 0.42 * energy * front * box(p, vec2(-0.55, 1.10), vec2(0.70, 0.10), soft);
+  float stripBoost = mix(1.0, 1.55, crisp);
+  col += vec3(1.00, 0.98, 0.95) * 1.55 * stripBoost * energy * front * box(p, vec2(-0.30, -0.95), vec2(1.05, mix(0.30, 0.19, crisp)), soft);
+  col += vec3(0.80, 0.89, 1.00) * 0.82 * stripBoost * energy * front * box(p, vec2(1.35, 0.25), vec2(mix(0.16, 0.10, crisp), 0.95), soft);
+  col += vec3(1.00, 0.88, 0.74) * 0.46 * mix(1.0, 1.25, crisp) * energy * front * box(p, vec2(-0.55, 1.10), vec2(0.70, mix(0.10, 0.07, crisp)), soft);
+  return col * uEnvTint;
+}
+
+// Gładkie, rozproszone studio gradientowe dla głębokiej połyskującej czerni (bez punktowych plam i bez szarej mgły)
+vec3 studioEnvObsidian(vec3 d, float rough) {
+  float up = smoothstep(-0.25, 0.95, d.z);
+  vec3 floorCol = vec3(0.0010, 0.0010, 0.0014);
+  vec3 ceilCol = mix(vec3(0.011, 0.013, 0.019), vec3(0.008, 0.010, 0.015), smoothstep(0.04, 0.45, rough));
+  vec3 col = mix(floorCol, ceilCol, up);
+  float blur = smoothstep(0.04, 0.55, rough);
+  // Szeroki, miękki gradient rozproszonego światła (bez ostrej punktowej żarówki)
+  vec3 dirMain = normalize(vec3(-0.35, -0.50, 0.79));
+  vec3 dirRimA = normalize(vec3(0.72, 0.34, 0.60));
+  vec3 dirRimB = normalize(vec3(-0.56, 0.68, 0.47));
+  float gMain = smoothstep(-0.20, 0.96, dot(d, dirMain));
+  float gRimA = smoothstep(0.08, 0.98, dot(d, dirRimA));
+  float gRimB = smoothstep(0.12, 0.98, dot(d, dirRimB));
+  col += vec3(0.95, 0.97, 1.00) * pow(gMain, mix(2.4, 1.4, blur)) * mix(0.28, 0.11, blur);
+  col += vec3(0.84, 0.91, 1.00) * pow(gRimA, mix(3.2, 1.8, blur)) * mix(0.42, 0.14, blur);
+  col += vec3(1.00, 0.96, 0.92) * pow(gRimB, mix(3.4, 1.8, blur)) * mix(0.24, 0.09, blur);
   return col * uEnvTint;
 }
 
@@ -148,6 +172,42 @@ float ggx(float ndoth, float a) {
   return a2 / (3.14159 * d * d);
 }
 
+// Spokojna, stabilna w ruchu mikrowarstwa perły (zakotwiczona głównie do światła, bez migotania przy ruchu kamerą)
+vec3 crystalGrid(vec3 worldPos, vec3 N, vec3 T, vec3 B, vec3 Hcalm, float nl1, float cellMm, float seed) {
+  vec2 p = (worldPos.xy + vec2(worldPos.z * 0.57, -worldPos.z * 0.43)) / cellMm;
+  vec2 fw = fwidth(p);
+  float aaFade = 1.0 - smoothstep(0.45, 1.35, max(fw.x, fw.y));
+  if (aaFade <= 0.01) return vec3(0.0);
+
+  vec2 cell = floor(p);
+  vec2 f = fract(p);
+  float rnd = hash21(cell + seed);
+  if (rnd < 0.80) return vec3(0.0);
+
+  vec2 jit = vec2(hash21(cell + seed + 3.1), hash21(cell + seed + 7.9)) * 0.44 - 0.22;
+  float r2 = dot(f - 0.5 - jit, f - 0.5 - jit);
+  float shape = 1.0 - smoothstep(0.008, 0.075, r2);
+  if (shape <= 0.002) return vec3(0.0);
+
+  // Niewielkie odchylenie normalnej + łagodny wykładnik => brak drażniącego mrugania przy lekkim ruchu
+  float rx = (hash21(cell + seed + 17.3) - 0.5) * 0.22;
+  float ry = (hash21(cell + seed + 41.7) - 0.5) * 0.22;
+  vec3 Nf = normalize(N + T * rx + B * ry);
+  float sp = pow(max(dot(Nf, Hcalm), 0.0), 16.0) * nl1;
+
+  float t = hash21(cell + seed + 73.1);
+  vec3 flakeCol = vec3(0.84, 0.90, 1.00);
+  if (t > 0.74 && t <= 0.88) flakeCol = vec3(0.42, 0.60, 0.98);
+  else if (t > 0.88) flakeCol = vec3(0.66, 0.52, 0.94);
+  return flakeCol * sp * shape * aaFade;
+}
+
+vec3 xirallicGlints(vec3 worldPos, vec3 N, vec3 T, vec3 B, vec3 Hcalm, float nl1) {
+  vec3 g1 = crystalGrid(worldPos, N, T, B, Hcalm, nl1, 1.55, 11.3);
+  vec3 g2 = crystalGrid(worldPos + vec3(0.41, 0.67, 0.19), N, T, B, Hcalm, nl1, 0.95, 83.7);
+  return g1 * 0.62 + g2 * 0.38;
+}
+
 vec3 envBrdf(vec3 f0, float rough, float ndotv) {
   vec4 r = rough * vec4(-1.0, -0.0275, -0.572, 0.022) + vec4(1.0, 0.0425, 1.04, -0.04);
   float a004 = min(r.x * r.x, exp2(-9.28 * ndotv)) * r.x + r.y;
@@ -166,11 +226,20 @@ void main() {
   float metal = 0.0;
   float coat = 0.0;
   float spec = 0.04;
+  float darkPaint = 0.0;
 
   if (vMatId == 0) {
-    // Lakier: baza + przezroczysta, wypolerowana warstwa
-    rough = 0.42;
-    spec = 0.02;
+    // Lakier: dla głębokiej czerni przełączamy w tryb Obsidian Black Diamond / Xirallic Pearl
+    // (głęboka baza fortepianowa metal=0.0 bez szarej mgły + kryształki perły + twardy klar)
+    float luma = dot(base, vec3(0.30, 0.59, 0.11));
+    darkPaint = 1.0 - smoothstep(0.004, 0.028, luma);
+    float ndotvBase = max(dot(N, V), 0.0);
+    float pearlFlop = pow(1.0 - ndotvBase, 2.8);
+    vec3 obsidianBase = mix(vec3(0.0005, 0.0006, 0.0010), vec3(0.0022, 0.0027, 0.0044), pearlFlop);
+    base = mix(base, obsidianBase, darkPaint);
+    metal = 0.0;
+    rough = mix(0.42, 0.28, darkPaint);
+    spec = mix(0.02, 0.0025, darkPaint);
     coat = 1.0;
   } else if (vMatId == 1) {
     // Podstrunnica: podłużne słoje, włókna i pory
@@ -207,7 +276,7 @@ void main() {
     metal = 1.0;
     // Kolory osprzętu były dobrane jako albedo - podnosimy je do realnej odbijalności
     base = mix(base, vec3(dot(base, vec3(0.333))), 0.2) * 0.85 + 0.075;
-    rough = 0.26;
+    rough = 0.20;
   } else if (vMatId == 5) {
     // Masa perłowa: płatki o różnym połysku i delikatna iryzacja zależna od kąta
     vec2 c = vWorldPos.xy * vec2(0.20, 0.34);
@@ -236,7 +305,8 @@ void main() {
   vec3 dy = dFdy(N);
   float variance = min(0.20, 0.35 * (dot(dx, dx) + dot(dy, dy)));
   rough = sqrt(clamp(rough * rough + variance, 0.0, 1.0));
-  float coatRough = sqrt(clamp(0.0064 + variance, 0.0, 1.0));
+  float coatBaseR2 = (vMatId == 0) ? 0.0007 : 0.0064;
+  float coatRough = sqrt(clamp(coatBaseR2 + variance, 0.0, 1.0));
 
   vec3 L1 = uLightDir;
   vec3 L2 = normalize(vec3(0.48, 0.44, 0.75));
@@ -261,15 +331,36 @@ void main() {
 
   vec3 R = reflect(-V, N);
   float occl = mix(0.55, 1.0, sh);
-  lit += studioEnv(R, rough) * envBrdf(f0, rough, ndotv) * occl * mix(1.0, 2.1, metal);
+  vec3 envBase = mix(studioEnv(R, rough), studioEnvObsidian(R, rough), darkPaint);
+  lit += envBase * envBrdf(f0, rough, ndotv) * occl * mix(1.0, 2.1, metal);
 
+  float fc = 0.0;
   if (coat > 0.0) {
-    float fc = (0.04 + 0.96 * pow(1.0 - ndotv, 5.0)) * coat;
+    float f0Coat = (vMatId == 0) ? mix(0.045, 0.052, darkPaint) : 0.040;
+    fc = (f0Coat + (1.0 - f0Coat) * pow(1.0 - ndotv, 5.0)) * coat;
     lit *= 1.0 - fc;
-    lit += studioEnv(R, coatRough) * fc * 0.80 * occl;
-    // Miękkie nasycenie zamiast twardego obcięcia: odblask lampy gaśnie płynnie, bez tarczy o ostrej krawędzi
-    float hl = ggx(max(dot(N, H1), 0.0), max(0.045, coatRough * coatRough));
-    lit += key * nl1 * fc * 0.25 * hl / (1.0 + hl / 9.0);
+    vec3 envCoat = mix(studioEnv(R, coatRough), studioEnvObsidian(R, coatRough), darkPaint);
+    float coatEnvGain = (vMatId == 0) ? mix(1.05, 0.88, darkPaint) : 0.80;
+    lit += envCoat * fc * coatEnvGain * occl;
+    // Dla głębokiej czerni rozproszony gradient bez ostrego punktowego refleksu
+    float coatFloor = (vMatId == 0) ? mix(0.0018, 0.26, darkPaint) : 0.045;
+    float hl = ggx(max(dot(N, H1), 0.0), max(coatFloor, coatRough * coatRough));
+    float coatKeyGain = (vMatId == 0) ? mix(0.34, 0.048, darkPaint) : 0.25;
+    float coatKeyCap = (vMatId == 0) ? mix(22.0, 2.5, darkPaint) : 9.0;
+    lit += key * nl1 * fc * coatKeyGain * hl / (1.0 + hl / coatKeyCap);
+  }
+
+  // Luksusowa połyskująca czerń: rozproszony gradient i spokojna mikrowarstwa perły stabilna w ruchu
+  if (darkPaint > 0.001 && (nl1 > 0.0 || nl2 > 0.0)) {
+    vec3 refUp = abs(N.z) < 0.95 ? vec3(0.0, 0.0, 1.0) : vec3(1.0, 0.0, 0.0);
+    vec3 T = normalize(cross(refUp, N));
+    vec3 B = cross(N, T);
+    vec3 Hcalm = normalize(mix(L1, H1, 0.18));
+    float softGrad = smoothstep(0.15, 0.98, dot(N, Hcalm));
+    vec3 pearlGlow = vec3(0.006, 0.009, 0.016) * pow(softGrad, 3.0) * nl1 * sh
+                   + vec3(0.003, 0.005, 0.009) * pow(max(dot(N, L2), 0.0), 2.5) * 0.45;
+    vec3 glints = xirallicGlints(vWorldPos, N, T, B, Hcalm, nl1);
+    lit += (pearlGlow + glints * softGrad * mix(0.08, 1.0, sh) * 0.075) * (1.0 - fc) * darkPaint;
   }
 
   // Filmowa krzywa tonalna (ACES) i kodowanie sRGB + drobny dithering przeciw pasom na czerni

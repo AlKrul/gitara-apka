@@ -654,19 +654,169 @@ export class MeshWriter {
     }
   }
 
-  /** Śruba z łbem walcowym i gniazdem: hex (imbus), cross (krzyżak) albo slot (nacięcie). */
-  pushScrew(cx, cy, z, r, h, col, matId, { drive = 'hex', dark = [0.012, 0.012, 0.014] } = {}) {
-    this.pushRevolve(cx, cy, [[r, z], [r, z + h * 0.72], [r * 0.86, z + h], [0, z + h * (drive === 'cross' ? 1.08 : 1)]], 20, col, matId);
-    const zt = z + h * (drive === 'cross' ? 1.06 : 1) + 0.03;
-    if (drive === 'hex') {
-      const hex = Array.from({ length: 6 }, (_, k) => [cx + r * 0.52 * Math.cos(k * Math.PI / 3), cy + r * 0.52 * Math.sin(k * Math.PI / 3)]);
-      this.pushFlatPoly(hex, zt, dark, 7);
-    } else {
-      const arm = r * 0.62;
-      const t = r * 0.13;
-      this.pushFlatPoly([[cx - arm, cy - t], [cx + arm, cy - t], [cx + arm, cy + t], [cx - arm, cy + t]], zt, dark, 7);
-      if (drive === 'cross') this.pushFlatPoly([[cx - t, cy - arm], [cx + t, cy - arm], [cx + t, cy + arm], [cx - t, cy + arm]], zt, dark, 7);
-    }
+  /** Śruba z prawdziwym gniazdem 3D: hex (imbus), cross (krzyżak) albo slot (nacięcie). */
+  pushScrew(cx, cy, z, r, h, col, matId, { drive = 'hex', dark = [0.012, 0.012, 0.014], countersunk = false, angle = 0 } = {}) {
+    const rad = Math.max(0.15, Number(r) || 1);
+    const ht = Math.max(0.15, Number(h) || 0.5);
+    const rBevel = rad * 0.85;
+    const wallCol = col.map(v => v * 0.28);
+    const up = [0, 0, 1];
+    const ca = Math.cos(angle);
+    const sa = Math.sin(angle);
+
+    this.withTransform({ o: [cx, cy, z], u: [ca, sa, 0], v: [-sa, ca, 0], w: [0, 0, 1] }, () => {
+      if (drive === 'slot') {
+        const sw = rad * 0.145;
+        const sd = Math.min(ht * 0.56, rad * 0.42);
+        const zBot = Math.max(0.05, ht - sd);
+        const zRim = zBot + (ht - zBot) * 0.52;
+        const lowerProf = countersunk
+          ? [[rad * 0.45, -ht * 0.55], [rad * 0.92, zBot * 0.7], [rad, zBot]]
+          : [[rad, 0], [rad, zBot]];
+        this.pushRevolve(0, 0, lowerProf, 20, col, matId);
+
+        const xSlot = Math.sqrt(Math.max(0.002, rad * rad - sw * sw));
+        const b0 = Math.asin(Math.min(0.92, sw / rBevel));
+        const a0 = Math.asin(Math.min(0.92, sw / rad));
+        const arcSteps = 10;
+
+        for (const sg of [1, -1]) {
+          for (let k = 0; k < arcSteps; k++) {
+            const t0 = k / arcSteps;
+            const t1 = (k + 1) / arcSteps;
+            const aa0 = lerp(a0, Math.PI - a0, t0);
+            const aa1 = lerp(a0, Math.PI - a0, t1);
+            const bb0 = lerp(b0, Math.PI - b0, t0);
+            const bb1 = lerp(b0, Math.PI - b0, t1);
+
+            const r0 = [rad * Math.cos(aa0), sg * rad * Math.sin(aa0)];
+            const r1 = [rad * Math.cos(aa1), sg * rad * Math.sin(aa1)];
+            const v0 = [rBevel * Math.cos(bb0), sg * rBevel * Math.sin(bb0)];
+            const v1 = [rBevel * Math.cos(bb1), sg * rBevel * Math.sin(bb1)];
+            const s0 = [v0[0], sg * sw];
+            const s1 = [v1[0], sg * sw];
+
+            const nr0 = norm3([r0[0], r0[1], 0.1]);
+            const nr1 = norm3([r1[0], r1[1], 0.1]);
+            const nb0 = norm3([v0[0], v0[1], rad]);
+            const nb1 = norm3([v1[0], v1[1], rad]);
+            const nWall = [0, -sg, 0];
+
+            if (sg > 0) {
+              this.pushTri([r0[0], r0[1], zBot], [r1[0], r1[1], zBot], [r1[0], r1[1], zRim], nr0, nr1, nr1, [0, 0], [1, 0], [1, 1], col, matId);
+              this.pushTri([r0[0], r0[1], zBot], [r1[0], r1[1], zRim], [r0[0], r0[1], zRim], nr0, nr1, nr0, [0, 0], [1, 1], [0, 1], col, matId);
+              this.pushTri([r0[0], r0[1], zRim], [r1[0], r1[1], zRim], [v1[0], v1[1], ht], nr0, nr1, nb1, [0, 0], [1, 0], [1, 1], col, matId);
+              this.pushTri([r0[0], r0[1], zRim], [v1[0], v1[1], ht], [v0[0], v0[1], ht], nr0, nb1, nb0, [0, 0], [1, 1], [0, 1], col, matId);
+              this.pushQuad([s0[0], s0[1], ht], [v0[0], v0[1], ht], [v1[0], v1[1], ht], [s1[0], s1[1], ht], col, matId, up);
+              this.pushQuad([s1[0], s1[1], ht], [s0[0], s0[1], ht], [s0[0], s0[1], zBot], [s1[0], s1[1], zBot], wallCol, 7, nWall);
+            } else {
+              this.pushTri([r1[0], r1[1], zBot], [r0[0], r0[1], zBot], [r0[0], r0[1], zRim], nr1, nr0, nr0, [0, 0], [1, 0], [1, 1], col, matId);
+              this.pushTri([r1[0], r1[1], zBot], [r0[0], r0[1], zRim], [r1[0], r1[1], zRim], nr1, nr0, nr1, [0, 0], [1, 1], [0, 1], col, matId);
+              this.pushTri([r1[0], r1[1], zRim], [r0[0], r0[1], zRim], [v0[0], v0[1], ht], nr1, nr0, nb0, [0, 0], [1, 0], [1, 1], col, matId);
+              this.pushTri([r1[0], r1[1], zRim], [v0[0], v0[1], ht], [v1[0], v1[1], ht], nr1, nb0, nb1, [0, 0], [1, 1], [0, 1], col, matId);
+              this.pushQuad([v0[0], v0[1], ht], [s0[0], s0[1], ht], [s1[0], s1[1], ht], [v1[0], v1[1], ht], col, matId, up);
+              this.pushQuad([s0[0], s0[1], ht], [s1[0], s1[1], ht], [s1[0], s1[1], zBot], [s0[0], s0[1], zBot], wallCol, 7, nWall);
+            }
+          }
+          // Małe zaślepki zamykające końce rowka między rBevel a r
+          const xB = rBevel * Math.cos(b0);
+          for (const side of [1, -1]) {
+            const pOuter = [side * xSlot, sg * sw, zRim];
+            const pOuterB = [side * xSlot, sg * sw, zBot];
+            const pInner = [side * xB, sg * sw, ht];
+            const pInnerB = [side * xB, sg * sw, zBot];
+            const nIn = [0, -sg, 0];
+            if (side * sg > 0) {
+              this.pushTri(pOuterB, pOuter, pInner, nIn, nIn, nIn, [0, 0], [1, 0], [1, 1], wallCol, 7);
+              this.pushTri(pOuterB, pInner, pInnerB, nIn, nIn, nIn, [0, 0], [1, 1], [0, 1], wallCol, 7);
+            } else {
+              this.pushTri(pOuter, pOuterB, pInnerB, nIn, nIn, nIn, [0, 0], [1, 0], [1, 1], wallCol, 7);
+              this.pushTri(pOuter, pInnerB, pInner, nIn, nIn, nIn, [0, 0], [1, 1], [0, 1], wallCol, 7);
+            }
+          }
+        }
+        this.pushQuad([-xSlot, -sw, zBot], [xSlot, -sw, zBot], [xSlot, sw, zBot], [-xSlot, sw, zBot], dark, 7, up);
+        return;
+      }
+
+      const outerProf = countersunk
+        ? [[rad * 0.45, -ht * 0.55], [rad, ht * 0.65], [rBevel, ht]]
+        : [[rad, 0], [rad, ht * 0.74], [rBevel, ht]];
+      this.pushRevolve(0, 0, outerProf, 24, col, matId);
+
+      if (drive === 'hex') {
+        const rHex = rad * 0.54;
+        const rApothem = rHex * Math.cos(Math.PI / 6);
+        const depth = Math.min(ht * 0.74, rad * 0.58);
+        const zBot = ht - depth;
+        const rimSegs = 24;
+        const hexRadAt = (ang) => {
+          const sector = Math.PI / 3;
+          const local = ((ang % sector) + sector) % sector - sector * 0.5;
+          return rApothem / Math.cos(local);
+        };
+        for (let k = 0; k < rimSegs; k++) {
+          const a0 = (k / rimSegs) * Math.PI * 2;
+          const a1 = ((k + 1) / rimSegs) * Math.PI * 2;
+          const o0 = [rBevel * Math.cos(a0), rBevel * Math.sin(a0), ht];
+          const o1 = [rBevel * Math.cos(a1), rBevel * Math.sin(a1), ht];
+          const h0 = hexRadAt(a0);
+          const h1 = hexRadAt(a1);
+          const i0 = [h0 * Math.cos(a0), h0 * Math.sin(a0), ht];
+          const i1 = [h1 * Math.cos(a1), h1 * Math.sin(a1), ht];
+          this.pushTri(o0, o1, i1, up, up, up, [0, 0], [1, 0], [1, 1], col, matId);
+          this.pushTri(o0, i1, i0, up, up, up, [0, 0], [1, 1], [0, 1], col, matId);
+        }
+        const hexRing = Array.from({ length: 6 }, (_, k) => {
+          const a = (k / 6) * Math.PI * 2;
+          return [rHex * Math.cos(a), rHex * Math.sin(a)];
+        });
+        for (let k = 0; k < 6; k++) {
+          const a = hexRing[k];
+          const b = hexRing[(k + 1) % 6];
+          const midA = ((k + 0.5) / 6) * Math.PI * 2;
+          const nIn = [-Math.cos(midA), -Math.sin(midA), 0];
+          this.pushQuad([a[0], a[1], ht], [b[0], b[1], ht], [b[0], b[1], zBot], [a[0], a[1], zBot], wallCol, 7, nIn);
+          this.pushTri([0, 0, zBot], [a[0], a[1], zBot], [b[0], b[1], zBot], up, up, up, [0.5, 0.5], [0, 0], [1, 0], dark, 7);
+        }
+        return;
+      }
+
+      // Prawdziwe 3D wgłębienie krzyżowe Phillips (12 wierzchołków)
+      const arm = rad * 0.62;
+      const tw = rad * 0.145;
+      const depth = Math.min(ht * 0.62, rad * 0.44);
+      const zBot = ht - depth;
+      const crossVerts = [
+        [arm, -tw], [arm, tw], [tw, tw], [tw, arm], [-tw, arm], [-tw, tw],
+        [-arm, tw], [-arm, -tw], [-tw, -tw], [-tw, -arm], [tw, -arm], [tw, -tw]
+      ];
+      const nV = crossVerts.length;
+      for (let k = 0; k < nV; k++) {
+        const a = crossVerts[k];
+        const b = crossVerts[(k + 1) % nV];
+        const aa = Math.atan2(a[1], a[0]);
+        let bb = Math.atan2(b[1], b[0]);
+        if (bb <= aa) bb += Math.PI * 2;
+        const nSub = (bb - aa) > 0.35 ? 2 : 1;
+        for (let s = 0; s < nSub; s++) {
+          const t0 = s / nSub;
+          const t1 = (s + 1) / nSub;
+          const ang0 = lerp(aa, bb, t0);
+          const ang1 = lerp(aa, bb, t1);
+          const i0 = [lerp(a[0], b[0], t0), lerp(a[1], b[1], t0), ht];
+          const i1 = [lerp(a[0], b[0], t1), lerp(a[1], b[1], t1), ht];
+          const o0 = [rBevel * Math.cos(ang0), rBevel * Math.sin(ang0), ht];
+          const o1 = [rBevel * Math.cos(ang1), rBevel * Math.sin(ang1), ht];
+          this.pushTri(o0, o1, i1, up, up, up, [0, 0], [1, 0], [1, 1], col, matId);
+          this.pushTri(o0, i1, i0, up, up, up, [0, 0], [1, 1], [0, 1], col, matId);
+        }
+        const nIn = norm3([-(b[1] - a[1]), b[0] - a[0], 0]);
+        this.pushQuad([a[0], a[1], ht], [b[0], b[1], ht], [b[0], b[1], zBot], [a[0], a[1], zBot], wallCol, 7, nIn);
+      }
+      this.pushQuad([-arm, -tw, zBot], [arm, -tw, zBot], [arm, tw, zBot], [-arm, tw, zBot], dark, 7, up);
+      this.pushQuad([-tw, -arm, zBot], [tw, -arm, zBot], [tw, arm, zBot], [-tw, arm, zBot], dark, 7, up);
+    });
   }
 
   pushCylinderAxis(pA, pB, radius, segs, col, matId) {

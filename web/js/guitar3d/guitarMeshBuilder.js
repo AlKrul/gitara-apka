@@ -35,6 +35,7 @@ import {
   getStringYMm
 } from './guitarBlueprints.js';
 import { buildHardware, buildLockingNut, buildStringRetainer, getSuperstratLayout } from './guitarHardware.js';
+import { getIbanezHardwareParts } from './assets/ibanezHardwareParts.js';
 import {
   MeshWriter,
   VERTEX_STRIDE,
@@ -861,231 +862,55 @@ function buildHeadstockAndTuners(mw, model, contours, nStr) {
     const rg = (t.keyStyle === 'rg');
     const rPost = (rg ? 2.95 : 2.4) * sc;
     if (rg) {
-      // Klucz Ibanez RG / Gotoh SG381 1:1 osadzony w prawoskrętnym układzie pochylonej główki (12°):
+      // Autentyczny klucz Ibanez RG / Gotoh SG381 wyodrębniony z Guitar_Ibanez.glb:
       //   +u = wzdłuż krawędzi ku siodełku, +v = na zewnątrz krawędzi basowej, +w = front główki
       const tilt = (model.headTiltDeg || 12) * DEG;
       const wHead = [-Math.sin(tilt), 0, Math.cos(tilt)];
       const outVec = norm3([t.dirX, t.dirY, t.dirX * Math.tan(tilt)]);
       const alongVec = norm3(cross3(outVec, wHead));
       const dEdge = (t.edgeX - t.postX) * outVec[0] + (t.edgeY - t.postY) * outVec[1];
-      const hwBright = hwCol.map(v => Math.min(1, v * 1.20));
-      const hwDark = hwCol.map(v => v * 0.76);
+      // Wycofanie wystającej tulejki przy krawędzi główki (dEdge ~10.18 mm vs 15.08 mm w GLB)
+      const tuck = Math.max(0, Math.min(3.8, 14.2 - dEdge));
+      const sleeveStart = 7.0;
+      const sleeveEnd = 17.4;
+      const sleeveLen = sleeveEnd - sleeveStart;
+      const sleeveScale = (sleeveLen - tuck) / sleeveLen;
+      const invSleeveScale = sleeveScale > 0.1 ? 1 / sleeveScale : 1;
+      // Dokładne wyśrodkowanie osi kołka CAD na (postX, postY)
+      const uOff = 0.636;
+      const vOff = -0.574;
+      const hwBright = hwCol.map(v => Math.min(1, v * 1.24));
+      const tunerPalette = [hwBright, hwCol, [0.52, 0.54, 0.58]];
+      const { pos, norm, idx, groups } = getIbanezHardwareParts().tuner;
+
+      const mapTunerV = (i3) => {
+        const lu = pos[i3] + uOff;
+        const lv0 = pos[i3 + 1] + vOff;
+        const lw = pos[i3 + 2];
+        let lv = lv0;
+        let nyScale = 1;
+        if (tuck > 0 && lw < -11.5 && lv0 > sleeveStart) {
+          if (lv0 < sleeveEnd) {
+            lv = sleeveStart + (lv0 - sleeveStart) * sleeveScale;
+            nyScale = invSleeveScale;
+          } else {
+            lv = lv0 - tuck;
+          }
+        }
+        return {
+          p: [lu * sc, lv * sc, lw * sc],
+          n: nyScale === 1 ? [norm[i3], norm[i3 + 1], norm[i3 + 2]] : norm3([norm[i3], norm[i3 + 1] * nyScale, norm[i3 + 2]])
+        };
+      };
 
       mw.withTransform({ o: [t.postX, t.postY, t.postZ], u: alongVec, v: outVec, w: wHead }, () => {
-        // 1. Front główki: podkładka, 6-kątna nakrętka 10 mm, tuleja i klepsydrowy kołek Ø6 mm z otworem
-        mw.pushRevolve(0, 0, [[6.35 * sc, -0.15], [6.35 * sc, 0.65], [5.85 * sc, 0.72], [0, 0.72]], 28, hwBright, 4);
-        mw.pushCylinderZ(0, 0, 0.65, 2.55, 5.55 * sc, 5.55 * sc, 6, hwCol, 4);
-        mw.pushCylinderZ(0, 0, 2.55, 2.90, 5.55 * sc, 4.65 * sc, 6, hwBright, 4);
-        mw.pushRevolve(0, 0, [[3.70 * sc, 2.80], [3.70 * sc, 3.40], [3.40 * sc, 3.55], [0, 3.55]], 24, hwDark, 4);
-        mw.pushRevolve(0, 0, [
-          [2.95 * sc, 3.40], [2.95 * sc, 4.20], [2.38 * sc, 5.20], [2.38 * sc, 6.80],
-          [2.85 * sc, 7.60], [2.85 * sc, 9.60], [2.35 * sc, 10.20], [0, 10.25]
-        ], 24, hwBright, 4);
-        mw.withTransform({ o: [0, 0, 7.8], u: [1, 0, 0], v: [0, 0, -1], w: [0, 1, 0] }, () => {
-          mw.pushCylinderZ(0, 0, -2.92 * sc, 2.92 * sc, 0.85 * sc, 0.85 * sc, 12, [0.015, 0.015, 0.018], 7);
-        });
-
-        // 2. Tył główki: kompaktowa obudowa przekładni U-stadium (okrągły bęben + krótki prosty nos
-        //    tuż przy krawędzi główki) oraz koncentryczny okrągły dekielek z tyłu puszki (wg zdj. ref.)
-        const wWoodBack = -13.10;
-        const wHousingBot = wWoodBack - 7.20 * sc;
-        const rDrum = 6.75 * sc;
-        const vFront = Math.max(7.9 * sc, dEdge - 1.15 * sc);
-        const rFrontC = 1.55 * sc;
-        const uStadium = [];
-        for (let k = 0; k <= 16; k++) {
-          const a = Math.PI + (k / 16) * Math.PI;
-          uStadium.push([rDrum * Math.cos(a), rDrum * Math.sin(a)]);
-        }
-        for (let k = 0; k <= 5; k++) {
-          const a = (k / 5) * Math.PI * 0.5;
-          uStadium.push([(rDrum - rFrontC) + rFrontC * Math.cos(a), (vFront - rFrontC) + rFrontC * Math.sin(a)]);
-        }
-        for (let k = 0; k <= 5; k++) {
-          const a = Math.PI * 0.5 + (k / 5) * Math.PI * 0.5;
-          uStadium.push([(-rDrum + rFrontC) + rFrontC * Math.cos(a), (vFront - rFrontC) + rFrontC * Math.sin(a)]);
-        }
-        mw.pushExtrudedPoly(
-          uStadium, wHousingBot, wWoodBack, 0.82 * sc, hwCol, hwCol, 4, 4, null, null,
-          { roundBack: true, drop: 0.76 * sc, steps: 3 }
-        );
-
-        // Okrągły pierścień bębna + lekko wpuszczony satynowy dekielek na tyle obudowy (-w)
-        mw.withTransform({ o: [0, 0, wHousingBot + 0.05 * sc], u: [1, 0, 0], v: [0, -1, 0], w: [0, 0, -1] }, () => {
-          mw.pushRevolve(0, 0, [
-            [6.32 * sc, 0.0],
-            [6.06 * sc, 0.48 * sc],
-            [5.26 * sc, 0.54 * sc],
-            [5.08 * sc, 0.20 * sc]
-          ], 32, hwBright, 4);
-          mw.pushRevolve(0, 0, [
-            [5.08 * sc, 0.20 * sc],
-            [0.0, 0.20 * sc]
-          ], 32, [0.062, 0.064, 0.074], 6);
-        });
-
-        // 3. Kroplowe ucho montażowe skierowane pod kątem 45° do wnętrza główki i w stronę siodełka (+u, -v)
-        const uLug = 6.30 * sc;
-        const vLug = -6.30 * sc;
-        const lugDist = Math.hypot(uLug, vLug);
-        const rBase = 4.65 * sc;
-        const rTip = 2.45 * sc;
-        const th0 = Math.atan2(vLug, uLug);
-        const alpha = Math.acos(Math.max(-0.95, Math.min(0.95, (rBase - rTip) / lugDist)));
-        const lugPoly = [];
-        for (let k = 0; k <= 10; k++) {
-          const a = (th0 - alpha) + (k / 10) * (2 * alpha);
-          lugPoly.push([uLug + rTip * Math.cos(a), vLug + rTip * Math.sin(a)]);
-        }
-        for (let k = 0; k <= 10; k++) {
-          const a = (th0 + alpha) + (k / 10) * (2 * Math.PI - 2 * alpha);
-          lugPoly.push([rBase * Math.cos(a), rBase * Math.sin(a)]);
-        }
-        const wLugBot = wWoodBack - 1.70 * sc;
-        mw.pushExtrudedPoly(
-          lugPoly, wLugBot, wWoodBack, 0.34 * sc, hwCol, hwCol, 4, 4, null, null,
-          { roundBack: true, drop: 0.28 * sc, steps: 2 }
-        );
-        mw.withTransform({ o: [uLug, vLug, wLugBot], u: [1, 0, 0], v: [0, -1, 0], w: [0, 0, -1] }, () => {
-          mw.pushRevolve(0, 0, [[1.80 * sc, -0.04], [1.80 * sc, 0.16 * sc], [0, 0.16 * sc]], 18, hwDark, 4);
-          mw.pushScrew(0, 0, 0.14 * sc, 1.40 * sc, 0.85 * sc, hwBright, 4, { drive: 'cross' });
-        });
-
-        // 4. Smukły trzpień ślimaka: krótki kołnierz obudowy, jasny pierścień oporowy, cylindryczny wałek i stożkowa szyjka
-        const wShaft = wWoodBack - 3.65 * sc;
-        mw.withTransform({ o: [0, vFront, wShaft], u: [1, 0, 0], v: [0, 0, -1], w: [0, 1, 0] }, () => {
-          mw.pushRevolve(0, 0, [
-            [3.32 * sc, -0.30 * sc],
-            [3.32 * sc, 0.52 * sc],
-            [3.02 * sc, 0.72 * sc],
-            [1.96 * sc, 0.72 * sc]
-          ], 24, hwDark, 4);
-          // Jasny srebrno-biały pierścień podkładki oporowej przy wyjściu z obudowy
-          mw.pushRevolve(0, 0, [
-            [1.96 * sc, 0.72 * sc],
-            [2.86 * sc, 0.76 * sc],
-            [2.86 * sc, 1.32 * sc],
-            [1.96 * sc, 1.36 * sc]
-          ], 24, [0.82, 0.84, 0.88], 6);
-          // Smukły cylindryczny wałek trzpienia
-          mw.pushRevolve(0, 0, [
-            [1.96 * sc, 1.36 * sc],
-            [1.96 * sc, 6.85 * sc]
-          ], 24, hwBright, 4);
-          // Rozszerzająca się stożkowa szyjka + cienki jasny pierścień u nasady główki klucza
-          mw.pushRevolve(0, 0, [
-            [1.96 * sc, 6.85 * sc],
-            [2.38 * sc, 7.65 * sc],
-            [3.02 * sc, 8.52 * sc]
-          ], 24, hwCol, 4);
-          mw.pushRevolve(0, 0, [
-            [3.02 * sc, 8.52 * sc],
-            [3.14 * sc, 8.58 * sc],
-            [3.14 * sc, 8.78 * sc],
-            [2.60 * sc, 8.88 * sc]
-          ], 24, [0.56, 0.58, 0.64], 4);
-        });
-
-        // 5. Główka klucza Ibanez / Gotoh SG381 (17.8 × 10.20 mm): płaskie szerokie lica z zaokrąglonym
-        //    rantem, ukośne dolne policzki ~40°, pełne zaokrąglone górne narożniki i łagodny łuk szczytu
-        const outBtn0 = vFront + 8.74 * sc;
-        const btn2D = ensureCCW(samplePathCmds([
-          ['M', -2.85 * sc, outBtn0],
-          ['L', 2.85 * sc, outBtn0],
-          ['Q', 3.30 * sc, outBtn0, 3.72 * sc, outBtn0 + 0.35 * sc],
-          ['L', 8.25 * sc, outBtn0 + 4.05 * sc],
-          ['C', 8.78 * sc, outBtn0 + 4.48 * sc, 8.92 * sc, outBtn0 + 5.25 * sc, 8.90 * sc, outBtn0 + 6.20 * sc],
-          ['C', 8.88 * sc, outBtn0 + 7.35 * sc, 8.68 * sc, outBtn0 + 8.25 * sc, 8.05 * sc, outBtn0 + 8.95 * sc],
-          ['C', 7.35 * sc, outBtn0 + 9.72 * sc, 4.40 * sc, outBtn0 + 10.20 * sc, 0.0, outBtn0 + 10.20 * sc],
-          ['C', -4.40 * sc, outBtn0 + 10.20 * sc, -7.35 * sc, outBtn0 + 9.72 * sc, -8.05 * sc, outBtn0 + 8.95 * sc],
-          ['C', -8.68 * sc, outBtn0 + 8.25 * sc, -8.88 * sc, outBtn0 + 7.35 * sc, -8.90 * sc, outBtn0 + 6.20 * sc],
-          ['C', -8.92 * sc, outBtn0 + 5.25 * sc, -8.78 * sc, outBtn0 + 4.48 * sc, -8.25 * sc, outBtn0 + 4.05 * sc],
-          ['L', -3.72 * sc, outBtn0 + 0.35 * sc],
-          ['Q', -3.30 * sc, outBtn0, -2.85 * sc, outBtn0],
-          ['Z']
-        ], 7));
-
-        const cU = 0.0;
-        const cV = outBtn0 + 5.30 * sc;
-        const nB = btn2D.length;
-        const nrm2D = btn2D.map((_, i) => {
-          const prev = btn2D[(i - 1 + nB) % nB];
-          const next = btn2D[(i + 1) % nB];
-          const du = next[0] - prev[0];
-          const dv = next[1] - prev[1];
-          const l = Math.hypot(du, dv) || 1;
-          return [dv / l, -du / l];
-        });
-
-        const invU2 = 1 / ((9.00 * sc) * (9.00 * sc));
-        const invV2 = 1 / ((5.50 * sc) * (5.50 * sc));
-        const halfThick = (u, v) => {
-          const dv = v - cV;
-          return Math.max(0.85 * sc, (2.06 - 0.24 * sc * sc * u * u * invU2 - 0.14 * sc * sc * dv * dv * invV2) * sc);
-        };
-        const faceNrm = (u, v, sg) => {
-          const dwDu = -2 * 0.24 * (sc ** 3) * u * invU2;
-          const dwDv = -2 * 0.14 * (sc ** 3) * (v - cV) * invV2;
-          return norm3([-sg * dwDu, -sg * dwDv, sg]);
-        };
-
-        const sEdge = 0.89;
-        const rings = [];
-        for (const s of [0.30, 0.62]) {
-          rings.push(btn2D.map(([pu, pv]) => {
-            const uu = lerp(cU, pu, s);
-            const vv = lerp(cV, pv, s);
-            return { p: [uu, vv, wShaft + halfThick(uu, vv)], n: faceNrm(uu, vv, 1) };
-          }));
-        }
-        const rimStepsB = 6;
-        for (let k = 0; k <= rimStepsB; k++) {
-          const phi = (0.5 - k / rimStepsB) * Math.PI;
-          const cp = Math.cos(phi);
-          const sp = Math.sin(phi);
-          const tRad = lerp(sEdge, 1.0, cp);
-          rings.push(btn2D.map(([pu, pv], i) => {
-            const uu = lerp(cU, pu, tRad);
-            const vv = lerp(cV, pv, tRad);
-            const uIn = lerp(cU, pu, sEdge);
-            const vIn = lerp(cV, pv, sEdge);
-            const hEdge = halfThick(uIn, vIn);
-            const fn = faceNrm(uIn, vIn, sp >= 0 ? 1 : -1);
-            const en = nrm2D[i];
-            const n = k === 0 ? fn : (k === rimStepsB ? fn : norm3([
-              en[0] * cp * 1.15 + fn[0] * Math.abs(sp) * 0.35,
-              en[1] * cp * 1.15 + fn[1] * Math.abs(sp) * 0.35,
-              sp
-            ]));
-            return { p: [uu, vv, wShaft + sp * hEdge], n };
-          }));
-        }
-        for (const s of [0.62, 0.30]) {
-          rings.push(btn2D.map(([pu, pv]) => {
-            const uu = lerp(cU, pu, s);
-            const vv = lerp(cV, pv, s);
-            return { p: [uu, vv, wShaft - halfThick(uu, vv)], n: faceNrm(uu, vv, -1) };
-          }));
-        }
-
-        const polePos = [cU, cV, wShaft + halfThick(cU, cV)];
-        const poleNeg = [cU, cV, wShaft - halfThick(cU, cV)];
-        const nPos = [0, 0, 1];
-        const nNeg = [0, 0, -1];
-        const firstRing = rings[0];
-        const lastRing = rings[rings.length - 1];
-        for (let i = 0; i < nB; i++) {
-          const ni = (i + 1) % nB;
-          mw.pushTri(polePos, firstRing[i].p, firstRing[ni].p, nPos, firstRing[i].n, firstRing[ni].n, [0.5, 0.5], [0, 0], [1, 0], keyCol, keyMat);
-          mw.pushTri(poleNeg, lastRing[ni].p, lastRing[i].p, nNeg, lastRing[ni].n, lastRing[i].n, [0.5, 0.5], [0, 0], [1, 0], keyCol, keyMat);
-        }
-        for (let r = 0; r < rings.length - 1; r++) {
-          const rA = rings[r];
-          const rB = rings[r + 1];
-          for (let i = 0; i < nB; i++) {
-            const ni = (i + 1) % nB;
-            mw.pushTri(rA[i].p, rB[i].p, rB[ni].p, rA[i].n, rB[i].n, rB[ni].n, [0, 0], [0, 1], [1, 1], keyCol, keyMat);
-            mw.pushTri(rA[i].p, rB[ni].p, rA[ni].p, rA[i].n, rB[ni].n, rA[ni].n, [0, 0], [1, 1], [1, 0], keyCol, keyMat);
+        for (const [matTag, start, count] of groups) {
+          const c = tunerPalette[matTag] || hwCol;
+          for (let i = start; i < start + count; i += 3) {
+            const va = mapTunerV(idx[i] * 3);
+            const vb = mapTunerV(idx[i + 1] * 3);
+            const vd = mapTunerV(idx[i + 2] * 3);
+            mw.pushTri(va.p, vb.p, vd.p, va.n, vb.n, vd.n, [0, 0], [1, 0], [0, 1], c, 4);
           }
         }
       });
@@ -1173,31 +998,48 @@ function pushHeadString(mw, model, t, rPost, nStr, retainer) {
   const steps = turns * 14;
   const pitch = Math.min(1.3, r * 2.05);
   if (t.keyStyle === 'rg') {
-    // Zwoje dokładnie wokół osi pochylonego o 12° kołka Gotoh SG381
+    // Proste prowadzenie struny: siodełko -> (pod belką w linii prostej) -> stycznie na kołek Gotoh SG381
     const tilt = (model.headTiltDeg || 12) * DEG;
     const uPost = [Math.cos(tilt), 0, Math.sin(tilt)];
     const vPost = [0, 1, 0];
     const wHead = [-Math.sin(tilt), 0, Math.cos(tilt)];
-    const rgWrapR = rPost * 0.84 + r;
-    const wBase = 5.8;
-    const from = path[path.length - 1];
-    const rel = [from[0] - t.postX, from[1] - t.postY, from[2] - t.postZ];
+    const rgWrapR = 2.45 * (t.keyScale || 1.0) + r;
+    const wBase = 5.6;
+    const pStart = retainer ? [-model.headOffsetMm, y0, z0 - 0.45] : [-4.0, y0, z0 - 0.45];
+    const rel = [pStart[0] - t.postX, pStart[1] - t.postY, pStart[2] - t.postZ];
     const fu = dot3(rel, uPost);
     const fv = dot3(rel, vPost);
     const side = t.dirY > 0 ? -1 : 1;
     const base = Math.atan2(fv, fu);
     const dist = Math.hypot(fu, fv);
     const a0 = base + side * Math.acos(Math.min(1, rgWrapR / Math.max(rgWrapR, dist)));
-    for (let k = 0; k <= steps; k++) {
-      const a = a0 + side * (k / steps) * turns * Math.PI * 2;
-      const wOff = wBase - (k / steps) * pitch * (turns - 1) * 0.65;
-      path.push([
+    const pTan = [
+      t.postX + uPost[0] * rgWrapR * Math.cos(a0) + vPost[0] * rgWrapR * Math.sin(a0) + wHead[0] * wBase,
+      t.postY + uPost[1] * rgWrapR * Math.cos(a0) + vPost[1] * rgWrapR * Math.sin(a0) + wHead[1] * wBase,
+      t.postZ + uPost[2] * rgWrapR * Math.cos(a0) + vPost[2] * rgWrapR * Math.sin(a0) + wHead[2] * wBase
+    ];
+    const rgPath = [[0, y0, z0], pStart];
+    if (retainer) {
+      const dxSpan = pTan[0] - pStart[0];
+      const x1 = retainer.x + 1.4;
+      const x2 = retainer.x - 1.4;
+      const t1 = Math.abs(dxSpan) > 1e-4 ? (x1 - pStart[0]) / dxSpan : 0;
+      const t2 = Math.abs(dxSpan) > 1e-4 ? (x2 - pStart[0]) / dxSpan : 0;
+      rgPath.push([x1, lerp(pStart[1], pTan[1], t1), retainer.z]);
+      rgPath.push([x2, lerp(pStart[1], pTan[1], t2), retainer.z]);
+    }
+    const rgTurns = 2.5;
+    const rgSteps = Math.round(rgTurns * 14);
+    for (let k = 0; k <= rgSteps; k++) {
+      const a = a0 + side * (k / rgSteps) * rgTurns * Math.PI * 2;
+      const wOff = wBase - (k / rgSteps) * pitch * (rgTurns - 1) * 0.65;
+      rgPath.push([
         t.postX + uPost[0] * rgWrapR * Math.cos(a) + vPost[0] * rgWrapR * Math.sin(a) + wHead[0] * wOff,
         t.postY + uPost[1] * rgWrapR * Math.cos(a) + vPost[1] * rgWrapR * Math.sin(a) + wHead[1] * wOff,
         t.postZ + uPost[2] * rgWrapR * Math.cos(a) + vPost[2] * rgWrapR * Math.sin(a) + wHead[2] * wOff
       ]);
     }
-    mw.pushTube(path, r, 7, col, 4);
+    mw.pushTube(rgPath, r, 7, col, 4);
     return;
   }
   // Styczna do kołka od strony osi gryfu (tak nawija się strunę w układzie 6-w-rzędzie)

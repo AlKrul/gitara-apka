@@ -9216,10 +9216,18 @@ function renderFretboardToolbarForActiveTab() {
         </div>`;
     }
   } else if (state.subtab === 'harmonics') {
+    const { left, right } = getActiveMaskArrays();
+    const nStr = getActiveStringCount();
+    const maxDisp = state.maxDisplayedFret || 24;
+    const minVal = (left && left.length) ? Math.min(...left.slice(0, nStr)) : 0;
+    const maxVal = (right && right.length) ? Math.max(...right.slice(0, nStr)) : maxDisp;
     bar.innerHTML = `
-      <div>
-        <strong style="color:var(--text);font-size:14px;">Gryf Flażoletów Naturalnych (Progi ${state.harmonicMinFret}–${state.harmonicMaxFret})</strong>
-        <span style="margin-left:10px;">Wszystkie flażolety naturalne na Twoich strunach. Dotknij rombu lub wiersza poniżej, aby usłyszeć.</span>
+      <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;">
+        <div>
+          <strong style="color:var(--text);font-size:14px;">Gryf Flażoletów Naturalnych</strong>
+          <span style="margin-left:10px;">Dotknij rombu lub wiersza poniżej, aby usłyszeć.</span>
+        </div>
+        ${buildFretRangeStepperHtml('Aktywne progi:', minVal, maxVal, 'Odmaskuj')}
       </div>
       ${zoomCtrl}`;
   } else if (state.subtab === 'arpeggio' || state.subtab === 'sweep') {
@@ -9381,7 +9389,15 @@ function isChordMaskView() {
 
 function isFretMaskEnabledForCurrentView() {
   if (state.mainView !== 'practice') return false;
-  return state.subtab === 'scale' || state.subtab === 'chord' || state.subtab === 'exercise';
+  return state.subtab === 'scale' || state.subtab === 'chord' || state.subtab === 'exercise' || state.subtab === 'harmonics';
+}
+
+function isHarmonicMasked(stringIdx, exactFret) {
+  if (isStringDisabled(stringIdx)) return true;
+  const { left, right } = getActiveMaskArrays();
+  const minF = (left && left[stringIdx] !== undefined) ? left[stringIdx] : 0;
+  const maxF = (right && right[stringIdx] !== undefined) ? right[stringIdx] : state.maxDisplayedFret;
+  return exactFret < Math.max(0, minF - 0.15) || exactFret > maxF + 0.15;
 }
 
 function formatVoicingFretSpan(v) {
@@ -9745,6 +9761,10 @@ function applyFretRangeMask() {
   state.maskRight = new Array(nMask).fill(maxF);
   state.maskedCells.clear();
   drawFretboard();
+  if (state.mainView === 'practice' && state.subtab === 'harmonics') {
+    saveSettings();
+    renderStageAndInspector();
+  }
 }
 
 function resetFretMask() {
@@ -9773,6 +9793,10 @@ function resetFretMask() {
   state.disabledStrings = [];
   state.maskedCells.clear();
   drawFretboard();
+  if (state.mainView === 'practice' && state.subtab === 'harmonics') {
+    saveSettings();
+    renderStageAndInspector();
+  }
 }
 
 function computeIntervalLabel(pc, rootPc, useTensions = false) {
@@ -9857,7 +9881,7 @@ function drawFretboard(skipStudioRefresh = false) {
   const H = Math.round(baseH * zoomFactor);
 
   const nStrings = getActiveStringCount();
-  const maxFret = isHarmonicsTab ? state.harmonicMaxFret : state.maxDisplayedFret;
+  const maxFret = state.maxDisplayedFret;
   const leftNutX = hasMaskRail ? 114 : 62;
   const openFretX = hasMaskRail ? (leftNutX - 24) : (leftNutX * 0.48);
   const rightPad = 22;
@@ -10066,12 +10090,14 @@ function drawFretboard(skipStudioRefresh = false) {
 
   // TRYB 1: FLAŻOLETY NATURALNE (wektorowe romby ◇ w dokładnych węzłach struny – Zrzuty 1–4!)
   if (isHarmonicsTab) {
-    const noteNames = ['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'];
-    for (let s = 0; s < nStrings; s++) {
-      const row = nStrings - 1 - s;
-      const y = topPad + row * stringH;
-      const openNm = noteNames[((state.customStringMidis[s] % 12) + 12) % 12];
-      svg += `<text x="${leftNutX * 0.45}" y="${y + 4}" fill="#9ca3af" font-family="Segoe UI, sans-serif" font-size="11.5" font-weight="700" text-anchor="middle">${openNm}</text>`;
+    if (!hasMaskRail) {
+      const noteNames = ['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'];
+      for (let s = 0; s < nStrings; s++) {
+        const row = nStrings - 1 - s;
+        const y = topPad + row * stringH;
+        const openNm = noteNames[((state.customStringMidis[s] % 12) + 12) % 12];
+        svg += `<text x="${leftNutX * 0.45}" y="${y + 4}" fill="#9ca3af" font-family="Segoe UI, sans-serif" font-size="11.5" font-weight="700" text-anchor="middle">${openNm}</text>`;
+      }
     }
 
     const d = Math.min(12.5, Math.max(8.5, Math.min(fretW * 0.16, stringH * 0.34)));
@@ -10081,14 +10107,15 @@ function drawFretboard(skipStudioRefresh = false) {
       if (h.stringIdx >= nStrings) continue;
       if (state.harmonicDiffEnabled[h.diff]) continue;
       if (!state.harmonicIntervalsEnabled.has(h.interval)) continue;
-      if (h.exactFret < state.harmonicMinFret || h.exactFret > maxFret + 0.15) continue;
+      if (h.exactFret > maxFret + 0.15) continue;
 
       const s = h.stringIdx;
       const row = nStrings - 1 - s;
       const cy = topPad + row * stringH;
       const cx = leftNutX + h.exactFret * fretW;
       const pts = `${cx},${cy - d} ${cx + d},${cy} ${cx},${cy + d} ${cx - d},${cy}`;
-      svg += `<polygon points="${pts}" fill="none" stroke="#3b332c" stroke-width="1.2" opacity="0.7"
+      const masked = isHarmonicMasked(s, h.exactFret);
+      svg += `<polygon points="${pts}" fill="none" stroke="#3b332c" stroke-width="1.2" opacity="${masked ? '0.18' : '0.7'}"
                        style="cursor:${state.lockUnmarkedNotes ? 'default' : 'pointer'}"
                        ${state.lockUnmarkedNotes ? '' : `onmousedown="startFretHoldHarmonic(event, ${h.freq})"`}/>`;
     }
@@ -10098,14 +10125,16 @@ function drawFretboard(skipStudioRefresh = false) {
       if (h.stringIdx >= nStrings) continue;
       if (!state.harmonicDiffEnabled[h.diff]) continue;
       if (!state.harmonicIntervalsEnabled.has(h.interval)) continue;
-      if (h.exactFret < state.harmonicMinFret || h.exactFret > maxFret + 0.15) continue;
+      if (h.exactFret > maxFret + 0.15) continue;
 
       const s = h.stringIdx;
       const row = nStrings - 1 - s;
       const cy = topPad + row * stringH;
       const cx = leftNutX + h.exactFret * fretW;
       const pts = `${cx},${cy - d} ${cx + d},${cy} ${cx},${cy + d} ${cx - d},${cy}`;
-      svg += `<g class="fb-node" onmousedown="startFretHoldHarmonic(event, ${h.freq})">`;
+      const masked = isHarmonicMasked(s, h.exactFret);
+      const lockMasked = masked && state.lockUnmarkedNotes;
+      svg += `<g class="fb-node" opacity="${masked ? '0.18' : '1'}" style="cursor:${lockMasked ? 'default' : 'pointer'}" ${lockMasked ? '' : `onmousedown="startFretHoldHarmonic(event, ${h.freq})"`}>`;
       svg += `<polygon points="${pts}" fill="rgba(25, 45, 32, 0.38)" stroke="${h.color}" stroke-width="2.1"/>`;
       if (state.harmonicLabelType !== 'none') {
         const lbl = (state.harmonicLabelType === 'intervals') ? h.interval : h.noteOnly;
@@ -10113,10 +10142,7 @@ function drawFretboard(skipStudioRefresh = false) {
       }
       svg += `</g>`;
     }
-    svg += `</svg>`;
-    host.innerHTML = svg;
-    return;
-  }
+  } else {
 
   // TRYB 2: SKALA / ROZPOZNAWANIE / SZUKAJ / ARPEGGIO / ĆWICZENIE
   const noteFontSize = Math.max(10.5, Math.min(17.5, +(radius * 0.74).toFixed(1)));
@@ -10901,6 +10927,7 @@ function drawFretboard(skipStudioRefresh = false) {
   if (chordVoicingNodesSvg) {
     svg += chordVoicingNodesSvg;
   }
+  } // koniec TRYB 2 (!isHarmonicsTab) — nakładka maskownicy renderuje się też dla flażoletów!
 
   // =========================================================================
   // MASKOWNICA ZE SCHODKAMI (6 strun w obie strony + uchwyt ponad/pod gryfem!)
@@ -11376,7 +11403,11 @@ document.addEventListener('DOMContentLoaded', () => {
     const wasMaskDragging = !!state.activeMaskDrag;
     state.activeMaskDrag = null;
     state.isDraggingMask = false;
-    if (wasMaskDragging && isChordMaskView()) {
+    if (wasMaskDragging && state.mainView === 'practice' && state.subtab === 'harmonics') {
+      saveSettings();
+      renderFretboardToolbarForActiveTab();
+      renderStageAndInspector();
+    } else if (wasMaskDragging && isChordMaskView()) {
       state.selectedChordVoicingIdx = 0;
       state.detectSelectedVoicingIdx = -1;
       syncActiveSlotPositionFromMask(true);
@@ -13072,36 +13103,25 @@ async function renderStageAndInspector() {
       return;
     }
 
-    // EKRAN C: Centralna Biblioteka ćwiczeń, układów Sweep, Progresji, Studio TAB i Sesji
+    // EKRAN C: Centralna Biblioteka ćwiczeń, układów Sweep, Progresji i Sesji
     syncAllUserLibrariesIntoState();
     const libSweepItems = window.userLibraryStore ? (window.userLibraryStore.getItems('sweeps') || []) : (state.savedSweepCompositions || []);
     const libTabItems = window.userLibraryStore ? (window.userLibraryStore.getItems('tabs') || []) : [];
     const libProgItems = window.userLibraryStore ? (window.userLibraryStore.getItems('progressions') || []) : [];
-    const libStudioItems = window.userLibraryStore ? (window.userLibraryStore.getItems('studio') || []) : [];
-    const libDemoItems = (() => {
-      try {
-        return (window.StudioTab && typeof window.StudioTab.getBuiltinDemoSongs === 'function')
-          ? (window.StudioTab.getBuiltinDemoSongs() || [])
-          : [];
-      } catch (_) {
-        return [];
-      }
-    })();
     const libSessions = Array.isArray(state.initData?.sessions) ? state.initData.sessions : [];
     const libWorkshops = Array.isArray(state.customWorkshopExercises) ? state.customWorkshopExercises : [];
 
-    const activeFolder = ['all', 'sweeps', 'tabs', 'progressions', 'studio', 'sessions'].includes(state.libraryActiveFolder)
+    const activeFolder = ['all', 'sweeps', 'tabs', 'progressions', 'sessions'].includes(state.libraryActiveFolder)
       ? state.libraryActiveFolder
       : 'all';
     const qNorm = String(state.librarySearchQuery || '').trim().toLowerCase();
     const matchesLibSearch = (...parts) => !qNorm || parts.some(p => String(p || '').toLowerCase().includes(qNorm));
 
     const folderTabs = [
-      { id: 'all', label: 'Wszystkie', count: libSweepItems.length + libTabItems.length + libWorkshops.length + libProgItems.length + libStudioItems.length + libDemoItems.length + libSessions.length },
+      { id: 'all', label: 'Wszystkie', count: libSweepItems.length + libTabItems.length + libWorkshops.length + libProgItems.length + libSessions.length },
       { id: 'sweeps', label: 'Sweepy', count: libSweepItems.length },
       { id: 'tabs', label: 'Własne ćwiczenia', count: libTabItems.length + libWorkshops.length },
       { id: 'progressions', label: 'Progresje', count: libProgItems.length },
-      { id: 'studio', label: 'Studio TAB', count: libStudioItems.length + libDemoItems.length },
       { id: 'sessions', label: 'Sesje', count: libSessions.length }
     ];
 
@@ -13135,7 +13155,6 @@ async function renderStageAndInspector() {
                     </div>
                     <div style="display:flex;gap:5px;flex-wrap:wrap;align-items:center;">
                       <button class="action-btn" style="padding:5px 10px;font-size:11.5px;" onclick="openSavedSweepFromLibrary(${idx})">▶ Otwórz w Sweep</button>
-                      <button class="chip-btn" style="padding:4px 9px;font-size:11px;" onclick="sendSavedSweepPresetToStudio(${idx})">→ Studio TAB</button>
                       <button class="chip-btn" style="padding:4px 9px;font-size:11px;" onclick="sendSavedSweepPresetToComposer(${idx})">→ Kompozytor</button>
                       <button class="chip-btn" style="padding:4px 9px;font-size:11px;border-color:rgba(243,146,55,0.45);color:var(--accent);" onclick="openItemInVisualizer3D('sweep_lib:${escapeHtmlText(it.id)}')">Wizualizer 3D</button>
                       <button class="chip-btn" style="padding:4px 8px;font-size:11px;" onclick="exportSavedSweepPreset(${idx})" title="Eksportuj do pliku">${uiIcon('upload')}</button>
@@ -13175,7 +13194,6 @@ async function renderStageAndInspector() {
                   </div>
                   <div style="display:flex;gap:5px;flex-wrap:wrap;align-items:center;">
                     <button class="action-btn" style="padding:5px 10px;font-size:11.5px;" onclick="openSavedTabFromLibrary(${idx})">▶ Ćwicz / Edytuj</button>
-                    <button class="chip-btn" style="padding:4px 9px;font-size:11px;" onclick="sendSavedTabToStudio(${idx})">→ Studio TAB</button>
                     <button class="chip-btn" style="padding:4px 9px;font-size:11px;border-color:rgba(243,146,55,0.45);color:var(--accent);" onclick="openItemInVisualizer3D('tab_lib:${escapeHtmlText(tb.id)}')">Wizualizer 3D</button>
                     <button class="chip-btn" style="padding:4px 8px;font-size:11px;" onclick="exportSavedTabFromLibrary(${idx})" title="Eksportuj do pliku">${uiIcon('upload')}</button>
                     <button class="chip-btn" style="padding:4px 8px;font-size:11px;color:#f87171;" onclick="deleteSavedTabFromLibrary(${idx})" title="Usuń trwale">${uiIcon('trash')}</button>
@@ -13236,49 +13254,6 @@ async function renderStageAndInspector() {
         </div>`;
     })() : '';
 
-    const studioCardHtml = showFolder('studio') ? (() => {
-      const filteredSaved = libStudioItems.filter(it => matchesLibSearch(it.name, it.song?.title, it.folder));
-      const filteredDemos = libDemoItems.filter(d => matchesLibSearch(d.name, d.song?.title, 'Demo'));
-      return `
-        <div style="background:var(--bg-card);border:1px solid var(--border);border-radius:10px;padding:13px 15px;display:flex;flex-direction:column;gap:8px;">
-          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
-            <div style="display:flex;align-items:center;gap:8px;">
-              <strong style="font-size:15px;">${uiIcon('score')} Studio TAB (${filteredSaved.length + filteredDemos.length})</strong>
-              <span style="font-size:11.5px;color:var(--text-muted);">Twoje utwory wielościeżkowe i gotowe Demo</span>
-            </div>
-            <button class="chip-btn" style="padding:4px 10px;font-size:11.5px;border-color:var(--accent);color:var(--accent);" onclick="switchStudioSubtab('library')">+ Otwórz Pulpit Studio TAB</button>
-          </div>
-          <div style="display:flex;flex-direction:column;gap:6px;">
-            ${filteredSaved.map(it => `
-              <div class="list-row" style="padding:9px 12px;background:var(--bg-panel);">
-                <div>
-                  <div style="font-weight:700;font-size:13.5px;">${escapeHtmlText(it.song?.title || it.name || 'Projekt Studio')}</div>
-                  <div style="font-size:11.5px;color:var(--text-muted);">${it.folder ? `Folder: ${escapeHtmlText(it.folder)} · ` : ''}${it.song?.tracks?.length || 1} ścieżek · ${it.song?.tempoBpm || 110} BPM</div>
-                </div>
-                <div style="display:flex;gap:5px;flex-wrap:wrap;align-items:center;">
-                  <button class="action-btn" style="padding:5px 10px;font-size:11.5px;" onclick="openStudioItemFromLibrary('${escapeHtmlText(it.id)}', '')">▶ Otwórz w Studio TAB</button>
-                  <button class="chip-btn" style="padding:4px 9px;font-size:11px;border-color:rgba(243,146,55,0.45);color:var(--accent);" onclick="openItemInVisualizer3D('studio_lib:${escapeHtmlText(it.id)}')">Wizualizer 3D</button>
-                  <button class="chip-btn" style="padding:4px 8px;font-size:11px;" onclick="exportStudioItemFromLibrary('${escapeHtmlText(it.id)}')" title="Eksportuj do pliku">${uiIcon('upload')}</button>
-                  <button class="chip-btn" style="padding:4px 8px;font-size:11px;color:#f87171;" onclick="deleteStudioItemFromLibrary('${escapeHtmlText(it.id)}')" title="Usuń trwale">${uiIcon('trash')}</button>
-                </div>
-              </div>
-            `).join('')}
-            ${filteredDemos.map(d => `
-              <div class="list-row" style="padding:9px 12px;background:var(--bg-panel);">
-                <div>
-                  <div style="font-weight:700;font-size:13.5px;"><span style="color:var(--accent);">[Demo]</span> ${escapeHtmlText(d.name)}</div>
-                  <div style="font-size:11.5px;color:var(--text-muted);">Gotowa melodia · ${d.song?.tracks?.length || 1} ścieżek · ${d.song?.tempoBpm || 110} BPM</div>
-                </div>
-                <div style="display:flex;gap:5px;flex-wrap:wrap;align-items:center;">
-                  <button class="action-btn" style="padding:5px 10px;font-size:11.5px;" onclick="openStudioItemFromLibrary('', '${escapeHtmlText(d.demoKey)}')">▶ Otwórz w Studio TAB</button>
-                  <button class="chip-btn" style="padding:4px 9px;font-size:11px;border-color:rgba(243,146,55,0.45);color:var(--accent);" onclick="openItemInVisualizer3D('demo:${escapeHtmlText(d.demoKey)}')">Wizualizer 3D</button>
-                </div>
-              </div>
-            `).join('')}
-          </div>
-        </div>`;
-    })() : '';
-
     const sessionsCardHtml = showFolder('sessions') ? (() => {
       const filteredSessions = libSessions
         .map((s, idx) => ({ s, idx }))
@@ -13323,7 +13298,7 @@ async function renderStageAndInspector() {
           </div>
           <div style="display:flex;gap:6px;flex-wrap:wrap;">
             <button class="chip-btn" style="padding:6px 11px;font-size:12px;" onclick="importAnyLibraryPackOrFile()" title="Wczytaj pojedynczy plik (.json) lub paczkę (.gitara-pack.json) na stałe">${uiIcon('folder')} Wczytaj plik / paczkę</button>
-            <button class="chip-btn" style="padding:6px 11px;font-size:12px;" onclick="exportAllUserLibraryPack()" title="Eksportuj wszystkie własne Sweepy, Progresje, TAB-y i projekty Studia TAB w jednym pliku">${uiIcon('layers')} Eksportuj paczkę</button>
+            <button class="chip-btn" style="padding:6px 11px;font-size:12px;" onclick="exportAllUserLibraryPack()" title="Eksportuj wszystkie własne Sweepy, Progresje i TAB-y w jednym pliku">${uiIcon('layers')} Eksportuj paczkę</button>
             <button class="chip-btn" style="padding:6px 11px;font-size:12px;" onclick="state.workshopSubView='add_exercise';renderStageAndInspector()">+ Kreator skali</button>
             <button class="action-btn" style="padding:6px 12px;font-size:12px;" onclick="state.newSessionName='';state.newSessionItems=[];state.workshopSubView='new_session';renderStageAndInspector()">+ Nowa sesja</button>
           </div>
@@ -13339,7 +13314,6 @@ async function renderStageAndInspector() {
           ${sweepsCardHtml}
           ${tabsCardHtml}
           ${progsCardHtml}
-          ${studioCardHtml}
           ${sessionsCardHtml}
         </div>
       </div>`;
@@ -13350,8 +13324,7 @@ async function renderStageAndInspector() {
         <button class="chip-btn" style="text-align:left;padding:7px 10px;font-size:12px;" onclick="switchTrainingTab('sweep')">${uiIcon('bolt')} Nowy układ Sweep Picking</button>
         <button class="chip-btn" style="text-align:left;padding:7px 10px;font-size:12px;" onclick="switchTrainingTab('exercise')">${uiIcon('edit')} Nowe Własne ćwiczenie TAB</button>
         <button class="chip-btn" style="text-align:left;padding:7px 10px;font-size:12px;" onclick="switchComposerSubtab('composer')">${uiIcon('music')} Nowa progresja (Kompozytor)</button>
-        <button class="chip-btn" style="text-align:left;padding:7px 10px;font-size:12px;" onclick="switchStudioSubtab('editor')">${uiIcon('score')} Otwórz Edytor Studio TAB</button>
-        <button class="chip-btn" style="text-align:left;padding:7px 10px;font-size:12px;border-color:rgba(243,146,55,0.45);color:var(--accent);" onclick="openItemInVisualizer3D('studio_song')">Wizualizer 3D</button>
+        <button class="chip-btn" style="text-align:left;padding:7px 10px;font-size:12px;border-color:rgba(243,146,55,0.45);color:var(--accent);" onclick="switchMainView('lab_viz')">Wizualizer 3D</button>
       </div>
       <div>
         <div class="section-label">WEJŚCIE AUDIO</div>
@@ -15491,14 +15464,14 @@ async function renderStageAndInspector() {
     // ZAKŁADKA: FLAŻOLETY (Screenshot 2 – romby na gryfie + filtry trudności i interwałów!)
     // =======================================================================
     const customParam = state.customStringMidis.join(',');
-    const data = await fetchJson(`/api/harmonics?tuning=${state.tuningId}&customMidis=${customParam}&stringIdx=${state.harmonicString}&maxFret=${state.harmonicMaxFret}&accMode=${state.accMode}`);
+    const data = await fetchJson(`/api/harmonics?tuning=${state.tuningId}&customMidis=${customParam}&stringIdx=-1&maxFret=${state.maxDisplayedFret}&accMode=${state.accMode}`);
     state.harmonicsData = data.harmonics || [];
 
     let filtered = state.harmonicsData.filter(h =>
       state.harmonicDiffEnabled[h.diff] &&
       state.harmonicIntervalsEnabled.has(h.interval) &&
-      h.exactFret >= state.harmonicMinFret &&
-      h.exactFret <= state.harmonicMaxFret + 0.15
+      h.exactFret <= state.maxDisplayedFret + 0.15 &&
+      !isHarmonicMasked(h.stringIdx, h.exactFret)
     );
     if (state.harmonicSort === 'string') {
       filtered.sort((a, b) => (a.stringIdx - b.stringIdx) || (a.exactFret - b.exactFret));
@@ -15537,23 +15510,6 @@ async function renderStageAndInspector() {
     const allHarmIvs = ['1','2','3','#4','5','b6','b7','7'];
     insp.innerHTML = `
       <div>
-        <div class="section-label">ZAKRES</div>
-        <div class="btn-grid-2">
-          <button class="chip-btn ${state.harmonicString===-1?'active':''}" onclick="state.harmonicString=-1;renderAll()">Cały gryf</button>
-          <button class="chip-btn ${state.harmonicString>=0?'active':''}" onclick="state.harmonicString=0;renderAll()">Na strunę</button>
-        </div>
-      </div>
-      ${state.harmonicString >= 0 ? `
-      <div>
-        <div class="section-label">STRUNA</div>
-        <div class="btn-grid-6">
-          ${state.customStringMidis.map((midi, s) => {
-            const nm = getRootLabels()[((midi % 12) + 12) % 12];
-            return `<button class="chip-btn ${state.harmonicString===s?'active':''}" onclick="state.harmonicString=${s};renderAll()">${nm}</button>`;
-          }).join('')}
-        </div>
-      </div>` : ''}
-      <div>
         <div class="section-label">ETYKIETY NA GRYFIE</div>
         <div class="btn-grid-3">
           <button class="chip-btn ${state.harmonicLabelType==='none'?'active':''}" onclick="state.harmonicLabelType='none';drawFretboard();renderStageAndInspector()">Brak</button>
@@ -15574,13 +15530,12 @@ async function renderStageAndInspector() {
           <button class="chip-btn" onclick="setAllHarmIntervals(false)">Wyczyść</button>
         </div>
       </div>
-      <div>
-        <div class="section-label">ZAKRES PROGÓW</div>
-        <div class="btn-grid-2">
-          <input type="number" value="${state.harmonicMinFret}" min="0" max="12" onchange="state.harmonicMinFret=parseInt(this.value,10);renderAll()">
-          <input type="number" value="${state.harmonicMaxFret}" min="1" max="24" onchange="state.harmonicMaxFret=parseInt(this.value,10);renderAll()">
-        </div>
+      <div style="margin-top:4px;padding-top:12px;border-top:1px solid var(--border);display:flex;flex-direction:column;gap:8px;">
+        <div class="section-label" style="margin:0;">PRAKTYKA</div>
+        <button class="action-btn" style="width:100%;padding:9px 12px;font-size:12.5px;" onclick="switchTrainingTab('harmonics_practice')">${uiIcon('sparkle')} Trening flażoletów →</button>
+        <div style="font-size:11.5px;color:var(--text-muted);line-height:1.4;">Ćwicz flażolety naturalne z mikrofonem i gotowymi zagrywkami.</div>
       </div>`;
+    renderFretboardToolbarForActiveTab();
     drawFretboard();
 
   } else if (state.subtab === 'arpeggio' || state.subtab === 'sweep') {

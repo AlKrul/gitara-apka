@@ -470,7 +470,6 @@ const vizUiState = {
   showScaleBg: false,
   showUpcoming: true,
   autoCenterCam: true,
-  showFingers: false,
   guitarZoom: 1.0,
   viewAngleDeg: VIEW_ANGLE_DEFAULT_DEG,
   backdropId: DEFAULT_BACKDROP_ID,
@@ -853,7 +852,6 @@ export function mount(stageEl, hostApi = null, mountOpts = {}) {
     showScaleBg: Boolean(vizUiState.showScaleBg),
     showUpcoming: Boolean(vizUiState.showUpcoming),
     speedPct: Math.max(10, Math.min(200, Number(vizUiState.speedPct) || 100)),
-    showFingers: Boolean(vizUiState.showFingers),
     viewAngleDeg: clampViewAngle(vizUiState.viewAngleDeg),
     backdropId: resolveBackdropId(vizUiState.backdropId),
     guitarZoom: Number.isFinite(vizUiState.guitarZoom) ? vizUiState.guitarZoom : 1.0,
@@ -874,7 +872,7 @@ export function mount(stageEl, hostApi = null, mountOpts = {}) {
   };
 
   stageEl.innerHTML = `
-    <div id="labVizRoot" style="display:flex;flex-direction:column;height:calc(100vh - 86px);min-height:460px;max-height:calc(100vh - 72px);background:var(--bg-main, #110e0c);border:1px solid var(--border, #332b24);border-radius:12px;overflow:hidden;color:var(--text, #f5f2eb);user-select:none;">
+    <div id="labVizRoot" style="display:flex;flex-direction:column;flex:1 1 0;min-height:460px;width:100%;background:var(--bg-main, #110e0c);border:1px solid var(--border, #332b24);border-radius:12px;overflow:hidden;color:var(--text, #f5f2eb);user-select:none;">
       <div style="display:flex;flex-wrap:wrap;align-items:center;gap:7px;padding:9px 13px;background:var(--bg-panel, #181411);border-bottom:1px solid var(--border, #332b24);flex:0 0 auto;">
         <select id="labVizSourceSelect" style="width:auto;flex:0 0 auto;background:var(--bg-card, #211c18);color:var(--text, #f5f2eb);border:1px solid var(--border, #332b24);border-radius:7px;padding:5px 9px;font-size:12px;font-weight:600;max-width:290px;">
         </select>
@@ -912,7 +910,6 @@ export function mount(stageEl, hostApi = null, mountOpts = {}) {
           <button id="labVizScaleBtn" type="button" style="background:rgba(243,146,55,0.18);color:var(--accent, #f39237);border:1px solid rgba(243,146,55,0.45);border-radius:7px;padding:5px 8px;font-size:11px;font-weight:700;cursor:pointer;">Skala</button>
           <button id="labVizUpcomingBtn" type="button" style="background:rgba(56,189,248,0.18);color:#7dd3fc;border:1px solid rgba(56,189,248,0.45);border-radius:7px;padding:5px 8px;font-size:11px;font-weight:700;cursor:pointer;" title="Pokaż dyskretną zapowiedź najbliższych dźwięków przed uderzeniem">Zapowiedź</button>
           <button id="labVizCamBtn" type="button" style="background:rgba(243,146,55,0.18);color:var(--accent, #f39237);border:1px solid rgba(243,146,55,0.45);border-radius:7px;padding:5px 8px;font-size:11px;font-weight:700;cursor:pointer;">Śledzenie: Auto</button>
-          <button id="labVizFingersBtn" type="button" style="background:var(--bg-card, #211c18);color:var(--text-muted, #9ca3af);border:1px solid var(--border, #332b24);border-radius:7px;padding:5px 8px;font-size:11px;font-weight:700;cursor:pointer;">Palce 1–4</button>
           <label style="display:flex;align-items:center;gap:4px;font-size:11px;color:var(--text-muted, #9ca3af);" title="Przybliżenie gitary (również kółko myszy na płótnie, dwuklik = reset)">
             Zoom
             <input id="labVizZoomSlider" type="range" min="55" max="165" step="5" value="${Math.round(state.guitarZoom * 100)}" style="width:54px;accent-color:var(--accent, #f39237);">
@@ -963,7 +960,6 @@ export function mount(stageEl, hostApi = null, mountOpts = {}) {
   const legendStrip = stageEl.querySelector('#labVizLegendStrip');
   const upcomingBtn = stageEl.querySelector('#labVizUpcomingBtn');
   const camBtn = stageEl.querySelector('#labVizCamBtn');
-  const fingersBtn = stageEl.querySelector('#labVizFingersBtn');
   const zoomSlider = stageEl.querySelector('#labVizZoomSlider');
   const zoomLabel = stageEl.querySelector('#labVizZoomLabel');
   const tiltSlider = stageEl.querySelector('#labVizTiltSlider');
@@ -1078,8 +1074,6 @@ export function mount(stageEl, hostApi = null, mountOpts = {}) {
     camBtn.style.background = state.autoCenterCam ? 'rgba(243,146,55,0.20)' : 'var(--bg-card, #211c18)';
     camBtn.style.color = state.autoCenterCam ? 'var(--accent, #f39237)' : 'var(--text-muted, #9ca3af)';
     camBtn.textContent = state.autoCenterCam ? 'Śledzenie: Auto' : 'Śledzenie: Stałe';
-    fingersBtn.style.background = state.showFingers ? 'rgba(34,197,94,0.18)' : 'var(--bg-card, #211c18)';
-    fingersBtn.style.color = state.showFingers ? '#4ade80' : 'var(--text-muted, #9ca3af)';
     if (zoomSlider) zoomSlider.value = String(Math.round(state.guitarZoom * 100));
     if (zoomLabel) zoomLabel.textContent = `${Math.round(state.guitarZoom * 100)}%`;
     if (tiltSlider) tiltSlider.value = String(Math.round(state.viewAngleDeg));
@@ -1561,8 +1555,8 @@ export function mount(stageEl, hostApi = null, mountOpts = {}) {
     const stringTopY = tabTop + 23;
     const stringSpanY = tabH - 36;
     const strGap = stringSpanY / Math.max(1, nStr - 1);
-    const playheadX = Math.min(w * 0.34, 310);
-    const pxPerBeat = Math.max(82, Math.min(126, w * 0.11));
+    const playheadX = Math.round(w * 0.50);
+    const pxPerBeat = Math.max(82, Math.min(118, w * 0.095));
 
     const events = seq.events;
     const activeEv = state.activeEventIdx >= 0 ? events[state.activeEventIdx] : null;
@@ -1582,7 +1576,9 @@ export function mount(stageEl, hostApi = null, mountOpts = {}) {
       ctx.fillRect(0, 0, w, tabBottom + 20);
 
       ctx.save();
-      ctx.strokeStyle = isProStyle ? 'rgba(245, 197, 107, 0.56)' : 'rgba(243, 146, 55, 0.52)';
+      ctx.fillStyle = isProStyle ? 'rgba(245, 197, 107, 0.08)' : 'rgba(243, 146, 55, 0.08)';
+      ctx.fillRect(playheadX - 18, stringTopY - 8, 36, (nStr - 1) * strGap + 16);
+      ctx.strokeStyle = isProStyle ? 'rgba(245, 197, 107, 0.58)' : 'rgba(243, 146, 55, 0.54)';
       ctx.lineWidth = 1.4;
       ctx.beginPath();
       ctx.moveTo(playheadX, tabTop + 16);
@@ -1590,7 +1586,12 @@ export function mount(stageEl, hostApi = null, mountOpts = {}) {
       ctx.stroke();
       ctx.fillStyle = isProStyle ? '#f5c56b' : '#f39237';
       ctx.fillRect(playheadX - 1.5, Math.max(0, tabTop - 5), 3, 7);
-      ctx.fillRect(playheadX - 1.5, tabBottom - 4, 3, 9);
+      ctx.beginPath();
+      ctx.moveTo(playheadX - 5.5, tabBottom - 4);
+      ctx.lineTo(playheadX + 5.5, tabBottom - 4);
+      ctx.lineTo(playheadX, tabBottom + 3);
+      ctx.closePath();
+      ctx.fill();
       ctx.restore();
 
       const strLabels = openMidis.map((m, idx) => {
@@ -1618,6 +1619,11 @@ export function mount(stageEl, hostApi = null, mountOpts = {}) {
         ctx.textBaseline = 'middle';
         ctx.fillText(strLabels[sIdx] || '', 32, y);
       }
+
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(56, tabTop - 4, Math.max(40, w - 74), tabH + 22);
+      ctx.clip();
 
       let lastDrawnMeas = -1;
       events.forEach((ev, evIdx) => {
@@ -1733,6 +1739,7 @@ export function mount(stageEl, hostApi = null, mountOpts = {}) {
           }
         });
       });
+      ctx.restore();
     }
 
     // ---------------------------------------------------------
@@ -1825,6 +1832,24 @@ export function mount(stageEl, hostApi = null, mountOpts = {}) {
     }
 
     const timeSinceHit = Math.max(0, nowSec - state.hitTimeSec);
+    const nutEndX = getFretboardEndX(model);
+
+    const getFretSpanMm = (fret) => (fret <= 0 ? 22 : Math.max(8, fretToMm(fret) - fretToMm(fret - 1)));
+    const measureSpotMetrics = (xMm, yMm, zMm, strGapMm, fretSpanMm) => {
+      const c = projectWorldPoint(camState, xMm, yMm, zMm);
+      const ux = projectWorldPoint(camState, Math.min(nutEndX + 2, xMm + 1), yMm, zMm);
+      const vy = projectWorldPoint(camState, xMm, yMm + 1, zMm);
+      const pxPerMmX = Math.hypot(ux.x - c.x, ux.y - c.y) || c.pxPerMm || 1;
+      const pxPerMmY = Math.hypot(vy.x - c.x, vy.y - c.y) || c.pxPerMm || 1;
+      return {
+        c,
+        pxPerMmX,
+        pxPerMmY,
+        neckAng: Math.atan2(ux.y - c.y, ux.x - c.x),
+        screenStrGap: strGapMm * pxPerMmY,
+        screenFretW: fretSpanMm * pxPerMmX
+      };
+    };
 
     if (state.showScaleBg) {
       for (let s = 0; s < nStr; s++) {
@@ -1838,22 +1863,22 @@ export function mount(stageEl, hostApi = null, mountOpts = {}) {
 
           const xMm = fretToMm(f - 0.5);
           const yMm = getStringYMm(model, xMm, s, nStr);
-          const zMm = getFretboardSurfaceZ(model, xMm, yMm, nStr) + 0.45;
-          const fp = projectWorldPoint(camState, xMm, yMm, zMm);
+          const zMm = getFretboardSurfaceZ(model, xMm, yMm, nStr) + 0.55;
+          const strGapMm = (Math.max(8, getNeckHalfW(model, xMm, nStr) - 3.6) * 2) / Math.max(1, nStr - 1);
+          const m = measureSpotMetrics(xMm, yMm, zMm, strGapMm, getFretSpanMm(f));
+          const fp = m.c;
           if (fp.behind || fp.x < -30 || fp.x > w + 30 || fp.y < tabBottom - 8 || fp.y > h + 30) continue;
 
-          const strGapMm = (Math.max(8, getNeckHalfW(model, xMm, nStr) - 3.6) * 2) / Math.max(1, nStr - 1);
-          const maxDotR = strGapMm * 0.28 * fp.pxPerMm;
           const noteTxt = midiToNoteNameOnly(midi, accMode);
-          const r = Math.min(maxDotR, Math.max(4.8, 2.15 * fp.pxPerMm));
-          let bg = 'rgba(18, 15, 12, 0.42)';
-          let br = 'rgba(175, 164, 152, 0.22)';
+          const r = Math.min(m.screenStrGap * 0.36, m.screenFretW * 0.34, Math.max(4.5, 2.15 * fp.pxPerMm));
+          let bg = 'rgba(18, 15, 12, 0.44)';
+          let br = 'rgba(175, 164, 152, 0.24)';
           if (pc === roles.rootPc) {
-            bg = 'rgba(243, 146, 55, 0.14)';
-            br = 'rgba(243, 146, 55, 0.44)';
+            bg = 'rgba(243, 146, 55, 0.16)';
+            br = 'rgba(243, 146, 55, 0.48)';
           } else if (roles.triadPcs.has(pc)) {
-            bg = 'rgba(34, 197, 94, 0.11)';
-            br = 'rgba(74, 222, 128, 0.32)';
+            bg = 'rgba(34, 197, 94, 0.12)';
+            br = 'rgba(74, 222, 128, 0.34)';
           }
           ctx.save();
           ctx.beginPath();
@@ -1864,11 +1889,13 @@ export function mount(stageEl, hostApi = null, mountOpts = {}) {
           ctx.strokeStyle = br;
           ctx.stroke();
 
-          ctx.fillStyle = 'rgba(229, 223, 214, 0.54)';
-          ctx.font = `700 ${Math.max(7, Math.round(r * 0.86))}px Inter, system-ui, sans-serif`;
-          ctx.textAlign = 'center';
-          ctx.textBaseline = 'middle';
-          ctx.fillText(noteTxt, fp.x, fp.y + 0.4);
+          if (r >= 5.5) {
+            ctx.fillStyle = 'rgba(229, 223, 214, 0.60)';
+            ctx.font = `700 ${Math.max(7, Math.floor(r * (noteTxt.length >= 2 ? 0.80 : 0.92)))}px Inter, system-ui, sans-serif`;
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText(noteTxt, fp.x, fp.y + 0.4);
+          }
           ctx.restore();
         }
       }
@@ -1883,7 +1910,6 @@ export function mount(stageEl, hostApi = null, mountOpts = {}) {
     const vibPhase = Math.max(0, timeSinceHit - 0.04) * 32;
     const vibWave = Math.sin(vibPhase) * vibBlend;
     const tunerLayout = meshData.tunerLayout || [];
-    const nutEndX = getFretboardEndX(model);
 
     for (let s = 0; s < nStr; s++) {
       const tuner = tunerLayout.find(t => t.stringIdx === s);
@@ -2118,47 +2144,6 @@ export function mount(stageEl, hostApi = null, mountOpts = {}) {
     // 5. WARSTWA 3: SPOKOJNA ZAPOWIEDŹ (PRZERYWANA, BEZ POŚWIATY) ORAZ AKTYWNE NUTY (2 STYLE)
     // ---------------------------------------------------------
     const isProStyle = (state.vizStyle === 'pro');
-    const drawFretboardDisc3D = (cxMm, cyMm, zLift, rMm, opts = {}) => {
-      const segs = 24;
-      const pts = [];
-      const arcFrac = Number.isFinite(opts.arcFrac) ? Math.max(0, Math.min(1, opts.arcFrac)) : 1;
-      const maxK = arcFrac < 1 ? Math.max(2, Math.round(segs * arcFrac)) : segs;
-      for (let k = 0; k <= maxK; k++) {
-        const ang = -Math.PI * 0.5 + (k / segs) * Math.PI * 2;
-        const px = cxMm + Math.cos(ang) * rMm;
-        const py = cyMm + Math.sin(ang) * rMm;
-        const pz = getFretboardSurfaceZ(model, Math.max(0, Math.min(nutEndX, px)), py, nStr) + zLift;
-        const p = projectWorldPoint(camState, px, py, pz);
-        if (!p.behind) pts.push(p);
-      }
-      if (pts.length < 3) return;
-      ctx.save();
-      if (opts.globalAlpha != null) ctx.globalAlpha = opts.globalAlpha;
-      if (opts.shadowColor && opts.shadowBlur) {
-        ctx.shadowColor = opts.shadowColor;
-        ctx.shadowBlur = opts.shadowBlur;
-      } else {
-        ctx.shadowBlur = 0;
-      }
-      ctx.beginPath();
-      pts.forEach((p, idx) => (idx === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y)));
-      if (arcFrac >= 1) ctx.closePath();
-      if (opts.fillStyle) {
-        ctx.fillStyle = opts.fillStyle;
-        ctx.fill();
-      }
-      ctx.shadowBlur = 0;
-      if (opts.strokeStyle) {
-        if (Array.isArray(opts.lineDash)) ctx.setLineDash(opts.lineDash);
-        ctx.strokeStyle = opts.strokeStyle;
-        ctx.lineWidth = opts.lineWidth || 1.6;
-        ctx.lineJoin = 'round';
-        ctx.lineCap = 'round';
-        ctx.stroke();
-        ctx.setLineDash([]);
-      }
-      ctx.restore();
-    };
 
     const computeUpcomingApproach = () => {
       if (!state.isPlaying || !activeEv || !nextEv1) return 0.35;
@@ -2178,8 +2163,8 @@ export function mount(stageEl, hostApi = null, mountOpts = {}) {
         const xMm = isOpen ? -3.8 : fretToMm(nn.fret - 0.48);
         const yMm = getStringYMm(model, Math.max(0, xMm), nn.string, nStr);
         const zMm = isOpen
-          ? getFretboardSurfaceZ(model, 0, yMm, nStr) + 2.4
-          : getFretboardSurfaceZ(model, xMm, yMm, nStr) + 2.55;
+          ? getStringRestZ(model, 0, yMm, nStr) + 1.5
+          : getFretboardSurfaceZ(model, xMm, yMm, nStr) + 1.95;
         return projectWorldPoint(camState, xMm, yMm, zMm);
       };
       if (state.showUpcoming && nextEv1 && Array.isArray(nextEv1.notes) && nextEv1.notes.length > 0) {
@@ -2255,36 +2240,42 @@ export function mount(stageEl, hostApi = null, mountOpts = {}) {
           const xMm = isOpen ? -4.5 : fretToMm(nn.fret - 0.48);
           const yMm = getStringYMm(model, Math.max(0, xMm), nn.string, nStr);
           const zMm = isOpen
-            ? getFretboardSurfaceZ(model, 0, yMm, nStr) + 2.25
-            : getFretboardSurfaceZ(model, xMm, yMm, nStr) + 2.35;
-          const pt = projectWorldPoint(camState, xMm, yMm, zMm);
+            ? getStringRestZ(model, 0, yMm, nStr) + 1.4
+            : getFretboardSurfaceZ(model, xMm, yMm, nStr) + 1.85;
+          const strGapMm = (Math.max(8, getNeckHalfW(model, Math.max(0, xMm), nStr) - 3.6) * 2) / Math.max(1, nStr - 1);
+          const m = measureSpotMetrics(xMm, yMm, zMm, strGapMm, getFretSpanMm(nn.fret));
+          const pt = m.c;
           if (pt.behind) return;
 
-          const strGapMm = (Math.max(8, getNeckHalfW(model, Math.max(0, xMm), nStr) - 3.6) * 2) / Math.max(1, nStr - 1);
           const midi = (openMidis[nn.string] ?? 40) + nn.fret;
-          const labelTxt = isProStyle
-            ? (state.showFingers ? String(1 + Math.max(0, Math.min(3, nn.fret - (nextEv2.anchorFret || 1)))) : String(nn.fret))
-            : (state.showFingers ? String(1 + Math.max(0, Math.min(3, nn.fret - (nextEv2.anchorFret || 1)))) : midiToNoteNameOnly(midi, accMode));
+          const labelTxt = isProStyle ? String(nn.fret) : midiToNoteNameOnly(midi, accMode);
 
           if (isProStyle) {
-            const discRMm = Math.min(strGapMm * 0.39, 3.8);
-            drawFretboardDisc3D(xMm, yMm, isOpen ? 2.1 : 1.55, discRMm, {
-              fillStyle: 'rgba(18, 11, 7, 0.64)',
-              strokeStyle: 'rgba(245, 198, 114, 0.48)',
-              lineWidth: 1.3,
-              lineDash: [4, 3]
-            });
-            const fontPx = Math.max(7.5, Math.round(discRMm * pt.pxPerMm * 0.92));
+            const maxSafeR = Math.min(m.screenStrGap * 0.56, m.screenFretW * 0.44);
+            const rawR = Math.min(strGapMm * 0.40 * pt.pxPerMm, Math.max(8.0, 4.0 * pt.pxPerMm)) * 0.80;
+            const r2 = Math.max(7.0, Math.min(rawR, Math.max(7.0, maxSafeR * 0.85)));
             ctx.save();
-            ctx.fillStyle = 'rgba(255, 246, 224, 0.62)';
-            ctx.font = `700 ${fontPx}px Inter, system-ui, sans-serif`;
+            ctx.shadowBlur = 0;
+            ctx.beginPath();
+            ctx.arc(pt.x, pt.y, r2, 0, Math.PI * 2);
+            ctx.fillStyle = 'rgba(18, 12, 8, 0.82)';
+            ctx.fill();
+            ctx.setLineDash([4, 3]);
+            ctx.lineWidth = 1.5;
+            ctx.strokeStyle = 'rgba(245, 198, 114, 0.56)';
+            ctx.stroke();
+            ctx.setLineDash([]);
+
+            ctx.fillStyle = 'rgba(255, 243, 204, 0.74)';
+            ctx.font = `800 ${Math.max(8, Math.floor(r2 * (labelTxt.length >= 2 ? 0.90 : 1.06)))}px Inter, system-ui, sans-serif`;
             ctx.textAlign = 'center';
             ctx.textBaseline = 'middle';
-            ctx.fillText(labelTxt, pt.x, pt.y + 0.4);
+            ctx.fillText(labelTxt, pt.x, pt.y + 0.5);
             ctx.restore();
           } else {
-            const badgeR = Math.min(strGapMm * 0.40 * pt.pxPerMm, Math.max(8.5, 4.1 * pt.pxPerMm));
-            const r2 = badgeR * 0.80;
+            const maxSafeR = Math.min(m.screenStrGap * 0.56, m.screenFretW * 0.44);
+            const rawR = Math.min(strGapMm * 0.40 * pt.pxPerMm, Math.max(8.0, 4.0 * pt.pxPerMm)) * 0.80;
+            const r2 = Math.max(7.0, Math.min(rawR, Math.max(7.0, maxSafeR * 0.85)));
             ctx.save();
             ctx.shadowBlur = 0;
             ctx.beginPath();
@@ -2292,13 +2283,13 @@ export function mount(stageEl, hostApi = null, mountOpts = {}) {
             ctx.fillStyle = 'rgba(12, 20, 30, 0.84)';
             ctx.fill();
             ctx.setLineDash([4, 3]);
-            ctx.lineWidth = 1.6;
+            ctx.lineWidth = 1.5;
             ctx.strokeStyle = 'rgba(56, 189, 248, 0.56)';
             ctx.stroke();
             ctx.setLineDash([]);
 
             ctx.fillStyle = '#bae6fd';
-            ctx.font = `800 ${Math.max(8, Math.round(r2 * 0.90))}px Inter, system-ui, sans-serif`;
+            ctx.font = `800 ${Math.max(8, Math.floor(r2 * (labelTxt.length >= 2 ? 0.90 : 1.06)))}px Inter, system-ui, sans-serif`;
             ctx.textAlign = 'center';
             ctx.textBaseline = 'middle';
             ctx.fillText(labelTxt, pt.x, pt.y + 0.5);
@@ -2315,44 +2306,51 @@ export function mount(stageEl, hostApi = null, mountOpts = {}) {
           const xMm = isOpen ? -4.5 : fretToMm(nn.fret - 0.48);
           const yMm = getStringYMm(model, Math.max(0, xMm), nn.string, nStr);
           const zMm = isOpen
-            ? getFretboardSurfaceZ(model, 0, yMm, nStr) + 2.3
-            : getFretboardSurfaceZ(model, xMm, yMm, nStr) + 2.4;
-          const pt = projectWorldPoint(camState, xMm, yMm, zMm);
+            ? getStringRestZ(model, 0, yMm, nStr) + 1.45
+            : getFretboardSurfaceZ(model, xMm, yMm, nStr) + 1.85;
+          const strGapMm = (Math.max(8, getNeckHalfW(model, Math.max(0, xMm), nStr) - 3.6) * 2) / Math.max(1, nStr - 1);
+          const m = measureSpotMetrics(xMm, yMm, zMm, strGapMm, getFretSpanMm(nn.fret));
+          const pt = m.c;
           if (pt.behind) return;
 
-          const strGapMm = (Math.max(8, getNeckHalfW(model, Math.max(0, xMm), nStr) - 3.6) * 2) / Math.max(1, nStr - 1);
           const midi = (openMidis[nn.string] ?? 40) + nn.fret;
-          const labelTxt = isProStyle
-            ? (state.showFingers ? String(1 + Math.max(0, Math.min(3, nn.fret - (nextEv1.anchorFret || 1)))) : String(nn.fret))
-            : (state.showFingers ? String(1 + Math.max(0, Math.min(3, nn.fret - (nextEv1.anchorFret || 1)))) : midiToNoteNameOnly(midi, accMode));
+          const labelTxt = isProStyle ? String(nn.fret) : midiToNoteNameOnly(midi, accMode);
 
           if (isProStyle) {
-            const discRMm = Math.min(strGapMm * 0.42, 4.1);
-            drawFretboardDisc3D(xMm, yMm, isOpen ? 2.15 : 1.65, discRMm, {
-              fillStyle: 'rgba(16, 11, 8, 0.78)',
-              strokeStyle: 'rgba(245, 198, 114, 0.76)',
-              lineWidth: 1.55,
-              lineDash: [4, 3]
-            });
-            if (nextApproach > 0.04) {
-              drawFretboardDisc3D(xMm, yMm, isOpen ? 2.20 : 1.70, discRMm + 0.55, {
-                strokeStyle: 'rgba(245, 198, 114, 0.78)',
-                lineWidth: 1.45,
-                lineDash: [3, 3],
-                arcFrac: nextApproach
-              });
-            }
-            const fontPx = Math.max(8, Math.round(discRMm * pt.pxPerMm * 0.94));
+            const maxSafeR = Math.min(m.screenStrGap * 0.56, m.screenFretW * 0.44);
+            const rawR = Math.min(strGapMm * 0.42 * pt.pxPerMm, Math.max(9.0, 4.3 * pt.pxPerMm)) * (0.90 + nextApproach * 0.06);
+            const rNext = Math.max(7.5, Math.min(rawR, Math.max(7.5, maxSafeR * 0.95)));
             ctx.save();
-            ctx.fillStyle = 'rgba(255, 246, 224, 0.86)';
-            ctx.font = `700 ${fontPx}px Inter, system-ui, sans-serif`;
+            ctx.shadowBlur = 0;
+            ctx.beginPath();
+            ctx.arc(pt.x, pt.y, rNext, 0, Math.PI * 2);
+            ctx.fillStyle = 'rgba(18, 12, 8, 0.92)';
+            ctx.fill();
+            ctx.setLineDash([4, 3]);
+            ctx.lineWidth = 2.0;
+            ctx.strokeStyle = '#f5c672';
+            ctx.stroke();
+            ctx.setLineDash([]);
+
+            if (nextApproach > 0.02) {
+              ctx.beginPath();
+              ctx.arc(pt.x, pt.y, rNext + 2.8, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * nextApproach);
+              ctx.strokeStyle = 'rgba(253, 230, 138, 0.88)';
+              ctx.lineWidth = 1.75;
+              ctx.lineCap = 'round';
+              ctx.stroke();
+            }
+
+            ctx.fillStyle = '#fff3cc';
+            ctx.font = `800 ${Math.max(8, Math.floor(rNext * (labelTxt.length >= 2 ? 0.92 : 1.08)))}px Inter, system-ui, sans-serif`;
             ctx.textAlign = 'center';
             ctx.textBaseline = 'middle';
-            ctx.fillText(labelTxt, pt.x, pt.y + 0.4);
+            ctx.fillText(labelTxt, pt.x, pt.y + 0.5);
             ctx.restore();
           } else {
-            const badgeR = Math.min(strGapMm * 0.42 * pt.pxPerMm, Math.max(9.0, 4.3 * pt.pxPerMm));
-            const rNext = badgeR * (0.90 + nextApproach * 0.06);
+            const maxSafeR = Math.min(m.screenStrGap * 0.56, m.screenFretW * 0.44);
+            const rawR = Math.min(strGapMm * 0.42 * pt.pxPerMm, Math.max(9.0, 4.3 * pt.pxPerMm)) * (0.90 + nextApproach * 0.06);
+            const rNext = Math.max(7.5, Math.min(rawR, Math.max(7.5, maxSafeR * 0.95)));
             ctx.save();
             ctx.shadowBlur = 0;
             ctx.beginPath();
@@ -2360,7 +2358,7 @@ export function mount(stageEl, hostApi = null, mountOpts = {}) {
             ctx.fillStyle = 'rgba(12, 20, 30, 0.92)';
             ctx.fill();
             ctx.setLineDash([4, 3]);
-            ctx.lineWidth = 2.2;
+            ctx.lineWidth = 2.0;
             ctx.strokeStyle = '#38bdf8';
             ctx.stroke();
             ctx.setLineDash([]);
@@ -2368,14 +2366,14 @@ export function mount(stageEl, hostApi = null, mountOpts = {}) {
             if (nextApproach > 0.02) {
               ctx.beginPath();
               ctx.arc(pt.x, pt.y, rNext + 2.8, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * nextApproach);
-              ctx.strokeStyle = 'rgba(125, 211, 252, 0.86)';
-              ctx.lineWidth = 1.9;
+              ctx.strokeStyle = 'rgba(125, 211, 252, 0.88)';
+              ctx.lineWidth = 1.75;
               ctx.lineCap = 'round';
               ctx.stroke();
             }
 
             ctx.fillStyle = '#bae6fd';
-            ctx.font = `800 ${Math.max(8.5, Math.round(rNext * 0.94))}px Inter, system-ui, sans-serif`;
+            ctx.font = `800 ${Math.max(8, Math.floor(rNext * (labelTxt.length >= 2 ? 0.92 : 1.08)))}px Inter, system-ui, sans-serif`;
             ctx.textAlign = 'center';
             ctx.textBaseline = 'middle';
             ctx.fillText(labelTxt, pt.x, pt.y + 0.5);
@@ -2398,65 +2396,80 @@ export function mount(stageEl, hostApi = null, mountOpts = {}) {
         const destS = cn.string + bendDelta + vibDelta;
         const destY = getStringYMm(model, Math.max(0, destX), destS, nStr);
         const destZ = isOpen
-          ? getFretboardSurfaceZ(model, 0, destY, nStr) + 2.4
-          : getFretboardSurfaceZ(model, destX, destY, nStr) + 2.55;
-        const pt = projectWorldPoint(camState, destX, destY, destZ);
+          ? getStringRestZ(model, 0, destY, nStr) + 1.5
+          : getFretboardSurfaceZ(model, destX, destY, nStr) + 1.85;
+        const strGapMm = (Math.max(8, getNeckHalfW(model, Math.max(0, destX), nStr) - 3.6) * 2) / Math.max(1, nStr - 1);
+        const m = measureSpotMetrics(destX, destY, destZ, strGapMm, getFretSpanMm(cn.fret));
+        const pt = m.c;
         if (pt.behind) return;
 
-        const strGapMm = (Math.max(8, getNeckHalfW(model, Math.max(0, destX), nStr) - 3.6) * 2) / Math.max(1, nStr - 1);
-        const strGapPx = strGapMm * pt.pxPerMm;
-        const badgeR = Math.min(strGapPx * 0.40, Math.max(9.0, 4.2 * pt.pxPerMm));
-
         if (isProStyle) {
-          const discRMm = Math.min(strGapMm * 0.50, 4.9);
-          const zDisc = isOpen ? 2.15 : 1.65;
-          if (timeSinceHit < 0.34) {
-            const rt = timeSinceHit / 0.34;
-            drawFretboardDisc3D(destX, destY, zDisc + 0.05, discRMm + rt * 3.1, {
-              strokeStyle: '#f5b942',
-              lineWidth: 1.9 * (1 - rt * 0.45),
-              globalAlpha: (1 - rt) * 0.65
-            });
+          const maxSafeR = Math.min(m.screenStrGap * 0.56, m.screenFretW * 0.44);
+          const rawR = Math.min(strGapMm * 0.44 * pt.pxPerMm, Math.max(10.0, 4.7 * pt.pxPerMm));
+          const solidR = Math.max(8.5, Math.min(rawR, Math.max(8.5, maxSafeR)));
+          if (timeSinceHit < 0.26) {
+            const rt = timeSinceHit / 0.26;
+            const rippleR = solidR + rt * Math.max(6, solidR * 0.65);
+            ctx.save();
+            ctx.beginPath();
+            ctx.arc(pt.x, pt.y, rippleR, 0, Math.PI * 2);
+            ctx.strokeStyle = '#f5b942';
+            ctx.globalAlpha = (1 - rt) * 0.55;
+            ctx.lineWidth = 1.8 * (1 - rt * 0.5);
+            ctx.stroke();
+            ctx.restore();
           }
-          if (state.showUpcoming && nextCellMap.has(`${cn.string}:${cn.fret}`) && nextApproach > 0.04) {
-            drawFretboardDisc3D(destX, destY, zDisc + 0.08, discRMm + 0.85, {
-              strokeStyle: 'rgba(245, 198, 114, 0.68)',
-              lineWidth: 1.5,
-              lineDash: [4, 3],
-              arcFrac: nextApproach
-            });
+
+          if (state.showUpcoming && nextCellMap.has(`${cn.string}:${cn.fret}`)) {
+            ctx.save();
+            ctx.beginPath();
+            ctx.arc(pt.x, pt.y, solidR + 3.2, 0, Math.PI * 2);
+            ctx.setLineDash([4, 3]);
+            ctx.strokeStyle = '#f5c672';
+            ctx.lineWidth = 2.0;
+            ctx.lineCap = 'round';
+            ctx.stroke();
+            ctx.setLineDash([]);
+            if (nextApproach > 0.02) {
+              ctx.beginPath();
+              ctx.arc(pt.x, pt.y, solidR + 5.4, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * nextApproach);
+              ctx.strokeStyle = 'rgba(253, 230, 138, 0.82)';
+              ctx.lineWidth = 1.5;
+              ctx.stroke();
+            }
+            ctx.restore();
           }
-          drawFretboardDisc3D(destX, destY, zDisc, discRMm, {
-            fillStyle: isOpen ? 'rgba(235, 178, 66, 0.88)' : '#f2b94b',
-            strokeStyle: '#fff3cc',
-            lineWidth: 1.9,
-            shadowColor: 'rgba(245, 185, 66, 0.65)',
-            shadowBlur: 10
-          });
-          drawFretboardDisc3D(destX, destY, zDisc + 0.03, discRMm * 0.82, {
-            strokeStyle: 'rgba(255, 250, 235, 0.42)',
-            lineWidth: 1.0
-          });
-          const pAhead = projectWorldPoint(camState, Math.min(nutEndX, destX + 6), destY, destZ);
-          const pBehind = projectWorldPoint(camState, Math.max(-6, destX - 6), destY, destZ);
-          const neckAng = (!pAhead.behind && !pBehind.behind)
-            ? Math.atan2(pAhead.y - pBehind.y, pAhead.x - pBehind.x)
-            : 0;
-          const labelTxt = state.showFingers
-            ? String(1 + Math.max(0, Math.min(3, cn.fret - (activeEv.anchorFret || 1))))
-            : String(cn.fret);
-          const fontPx = Math.max(9.5, Math.round(discRMm * pt.pxPerMm * (labelTxt.length >= 2 ? 0.98 : 1.12)));
+
           ctx.save();
-          ctx.translate(pt.x, pt.y);
-          ctx.rotate(neckAng);
+          ctx.shadowColor = 'rgba(0, 0, 0, 0.58)';
+          ctx.shadowBlur = 6;
+          ctx.shadowOffsetY = 1.5;
+          const ballGrad = ctx.createLinearGradient(pt.x, pt.y - solidR, pt.x, pt.y + solidR);
+          ballGrad.addColorStop(0, '#fbd36b');
+          ballGrad.addColorStop(1, '#d4881c');
+          ctx.beginPath();
+          ctx.arc(pt.x, pt.y, solidR, 0, Math.PI * 2);
+          ctx.fillStyle = ballGrad;
+          ctx.fill();
+          ctx.shadowBlur = 0;
+          ctx.shadowOffsetY = 0;
+
+          ctx.lineWidth = isOpen ? 2.2 : 2.0;
+          ctx.strokeStyle = '#fff3cc';
+          ctx.stroke();
+
+          const labelTxt = String(cn.fret);
+          const fontPx = Math.max(8.5, Math.floor(solidR * (labelTxt.length >= 2 ? 0.92 : 1.12)));
           ctx.fillStyle = '#1a1006';
           ctx.font = `900 ${fontPx}px Inter, system-ui, sans-serif`;
           ctx.textAlign = 'center';
           ctx.textBaseline = 'middle';
-          ctx.fillText(labelTxt, 0, 0.4);
+          ctx.fillText(labelTxt, pt.x, pt.y + 0.5);
           ctx.restore();
         } else {
-          const solidR = Math.min(strGapPx * 0.44, Math.max(10.5, 4.7 * pt.pxPerMm));
+          const maxSafeR = Math.min(m.screenStrGap * 0.56, m.screenFretW * 0.44);
+          const rawR = Math.min(strGapMm * 0.44 * pt.pxPerMm, Math.max(10.0, 4.7 * pt.pxPerMm));
+          const solidR = Math.max(8.5, Math.min(rawR, Math.max(8.5, maxSafeR)));
           // Krótki pierścień uderzenia (0.26 s) od ataku
           if (timeSinceHit < 0.26) {
             const rt = timeSinceHit / 0.26;
@@ -2475,18 +2488,18 @@ export function mount(stageEl, hostApi = null, mountOpts = {}) {
           if (state.showUpcoming && nextCellMap.has(`${cn.string}:${cn.fret}`)) {
             ctx.save();
             ctx.beginPath();
-            ctx.arc(pt.x, pt.y, solidR + 3.4, 0, Math.PI * 2);
+            ctx.arc(pt.x, pt.y, solidR + 3.2, 0, Math.PI * 2);
             ctx.setLineDash([4, 3]);
             ctx.strokeStyle = '#38bdf8';
-            ctx.lineWidth = 2.1;
+            ctx.lineWidth = 2.0;
             ctx.lineCap = 'round';
             ctx.stroke();
             ctx.setLineDash([]);
             if (nextApproach > 0.02) {
               ctx.beginPath();
-              ctx.arc(pt.x, pt.y, solidR + 5.6, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * nextApproach);
-              ctx.strokeStyle = 'rgba(125, 211, 252, 0.72)';
-              ctx.lineWidth = 1.4;
+              ctx.arc(pt.x, pt.y, solidR + 5.4, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * nextApproach);
+              ctx.strokeStyle = 'rgba(125, 211, 252, 0.78)';
+              ctx.lineWidth = 1.5;
               ctx.stroke();
             }
             ctx.restore();
@@ -2511,10 +2524,8 @@ export function mount(stageEl, hostApi = null, mountOpts = {}) {
           ctx.strokeStyle = roleSt.stroke || '#fff7ed';
           ctx.stroke();
 
-          const labelTxt = state.showFingers
-            ? String(1 + Math.max(0, Math.min(3, cn.fret - (activeEv.anchorFret || 1))))
-            : midiToNoteNameOnly(midi, accMode);
-          const fontPx = Math.max(9.5, Math.round(solidR * (labelTxt.length >= 2 ? 0.96 : 1.10)));
+          const labelTxt = midiToNoteNameOnly(midi, accMode);
+          const fontPx = Math.max(8, Math.floor(solidR * (labelTxt.length >= 2 ? 0.92 : 1.12)));
           ctx.fillStyle = roleSt.text || '#ffffff';
           ctx.font = `900 ${fontPx}px Inter, system-ui, sans-serif`;
           ctx.textAlign = 'center';
@@ -2652,26 +2663,60 @@ export function mount(stageEl, hostApi = null, mountOpts = {}) {
     vizUiState.backdropId = state.backdropId;
     saveVizUiState();
   };
+  const enableAutoCenterCam = () => {
+    state.autoCenterCam = true;
+    state.panGlide = false;
+    vizUiState.autoCenterCam = true;
+    centerOnActiveEvent();
+    updateToolbarLabels();
+  };
   const onCanvasWheel = (e) => {
     e.preventDefault();
+    if (!e.ctrlKey && Math.abs(e.deltaX) > Math.abs(e.deltaY)) {
+      if (!lastCamState || e.deltaX === 0) return;
+      const rect = canvas.getBoundingClientRect();
+      const cssPerClient = rect.width > 0 ? (canvas.clientWidth || rect.width) / rect.width : 1;
+      const unit = e.deltaMode === 1 ? 16 : (e.deltaMode === 2 ? (canvas.clientWidth || 400) : 1);
+      const dx = -e.deltaX * unit * cssPerClient;
+      if (!state.isPanning && !state.panGlide) {
+        state.targetCenterMm = state.camCenterMm;
+      }
+      state.panGlide = true;
+      if (state.autoCenterCam) {
+        state.autoCenterCam = false;
+        vizUiState.autoCenterCam = false;
+        updateToolbarLabels();
+      }
+      state.targetCenterMm = clampPanMm(
+        state.targetCenterMm + panFromDrag(lastCamState, dx),
+        getGuitarModel(state.modelId).scaleLenMm
+      );
+      return;
+    }
+    if (e.deltaY === 0) return;
     const delta = e.deltaY < 0 ? 0.07 : -0.07;
     state.guitarZoom = Math.max(0.55, Math.min(1.65, Math.round((state.guitarZoom + delta) * 100) / 100));
     vizUiState.guitarZoom = state.guitarZoom;
     updateToolbarLabels();
   };
-  // Przesuwanie wzdłuż gitary: przytrzymany środkowy przycisk myszy + ruch w lewo/prawo.
-  // Ręczne przesunięcie wyłącza automatyczne śledzenie, żeby kamera nie uciekała spod kursora.
+  // Przesuwanie wzdłuż gitary: przytrzymany środkowy przycisk myszy + ruch w lewo/prawo
+  // lub przesunięcie dwoma palcami na touchpadzie. Krótki klik środkowym przyciskiem /
+  // klik dwoma palcami (prawy klik) wraca do automatycznego śledzenia.
   let panDrag = null;
   const onPanDown = (e) => {
     if (e.button !== 1 || panDrag) return;
     e.preventDefault();
-    panDrag = { id: e.pointerId, x: e.clientX };
+    panDrag = { id: e.pointerId, x: e.clientX, startX: e.clientX, moved: false };
     canvas.setPointerCapture(e.pointerId);
     canvas.style.cursor = 'grabbing';
   };
   const onPanMove = (e) => {
     if (!panDrag || e.pointerId !== panDrag.id) return;
     if (!(e.buttons & 4)) return onPanEnd(e); // środkowy puszczony, gdy inny przycisk nadal wciśnięty
+    if (!panDrag.moved) {
+      if (Math.abs(e.clientX - panDrag.startX) < 4) return;
+      panDrag.moved = true;
+    }
     const rect = canvas.getBoundingClientRect();
     const cssPerClient = rect.width > 0 ? (canvas.clientWidth || rect.width) / rect.width : 1; // body.style.zoom
     const dx = (e.clientX - panDrag.x) * cssPerClient;
@@ -2690,10 +2735,19 @@ export function mount(stageEl, hostApi = null, mountOpts = {}) {
   };
   const onPanEnd = (e) => {
     if (!panDrag || e.pointerId !== panDrag.id) return;
+    const wasClick = !panDrag.moved && e.type !== 'pointercancel' && e.type !== 'lostpointercapture';
     panDrag = null;
-    state.panGlide = state.isPanning;
-    state.isPanning = false;
     canvas.style.cursor = '';
+    if (wasClick) {
+      enableAutoCenterCam();
+    } else {
+      state.panGlide = state.isPanning;
+      state.isPanning = false;
+    }
+  };
+  const onCanvasContextMenu = (e) => {
+    e.preventDefault();
+    enableAutoCenterCam();
   };
   const onCanvasMouseDown = (e) => {
     if (e.button === 1) e.preventDefault(); // bez systemowego autoprzewijania
@@ -2728,11 +2782,6 @@ export function mount(stageEl, hostApi = null, mountOpts = {}) {
     state.autoCenterCam = !state.autoCenterCam;
     vizUiState.autoCenterCam = state.autoCenterCam;
     if (state.autoCenterCam) centerOnActiveEvent();
-    updateToolbarLabels();
-  };
-  const onFingersClick = () => {
-    state.showFingers = !state.showFingers;
-    vizUiState.showFingers = state.showFingers;
     updateToolbarLabels();
   };
   const onPrevClick = () => stepEvent(-1);
@@ -2789,6 +2838,7 @@ export function mount(stageEl, hostApi = null, mountOpts = {}) {
   zoomSlider.addEventListener('input', onZoomInput);
   tiltSlider.addEventListener('input', onTiltInput);
   canvas.addEventListener('wheel', onCanvasWheel, { passive: false });
+  canvas.addEventListener('contextmenu', onCanvasContextMenu);
   canvas.addEventListener('dblclick', onCanvasDblClick);
   canvas.addEventListener('mousedown', onCanvasMouseDown);
   canvas.addEventListener('pointerdown', onPanDown);
@@ -2796,7 +2846,6 @@ export function mount(stageEl, hostApi = null, mountOpts = {}) {
   canvas.addEventListener('pointerup', onPanEnd);
   canvas.addEventListener('pointercancel', onPanEnd);
   canvas.addEventListener('lostpointercapture', onPanEnd);
-  fingersBtn.addEventListener('click', onFingersClick);
   if (typeof window !== 'undefined') window.addEventListener('keydown', onKeyDown);
 
   loadSource(state.sourceId).then(() => {
@@ -2831,6 +2880,7 @@ export function mount(stageEl, hostApi = null, mountOpts = {}) {
       zoomSlider.removeEventListener('input', onZoomInput);
       tiltSlider.removeEventListener('input', onTiltInput);
       canvas.removeEventListener('wheel', onCanvasWheel);
+      canvas.removeEventListener('contextmenu', onCanvasContextMenu);
       canvas.removeEventListener('dblclick', onCanvasDblClick);
       canvas.removeEventListener('mousedown', onCanvasMouseDown);
       canvas.removeEventListener('pointerdown', onPanDown);
@@ -2838,7 +2888,6 @@ export function mount(stageEl, hostApi = null, mountOpts = {}) {
       canvas.removeEventListener('pointerup', onPanEnd);
       canvas.removeEventListener('pointercancel', onPanEnd);
       canvas.removeEventListener('lostpointercapture', onPanEnd);
-      fingersBtn.removeEventListener('click', onFingersClick);
       pixelObserver?.disconnect();
       webgl.dispose();
     }

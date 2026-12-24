@@ -54,9 +54,9 @@ export const GUITAR_MODELS = Object.freeze({
     hasLockingNut: false,
     bridgeStyle: 'hardtail',
     colors: {
-      bodyTop: [0.062, 0.064, 0.076],   // głęboki grafitowo-czarny korpus
-      bodyEdge: [0.165, 0.172, 0.195],  // satynowa fazowana krawędź
-      bodySide: [0.036, 0.038, 0.046],  // ciemny bok korpusu
+      bodyTop: [0.018, 0.020, 0.026],   // głęboka czerń fortepianowa / Obsidian Black Pearl
+      bodyEdge: [0.024, 0.026, 0.034],  // ciemna krawędź pod grubym lakierem bezbarwnym
+      bodySide: [0.015, 0.017, 0.022],  // głęboka czerń boków korpusu
       neckBack: [0.860, 0.780, 0.630],  // jasny naturalny klon (zdj. 1-2)
       headFace: [0.028, 0.030, 0.036],  // błyszczący czarny front główki bez logo
       headSide: [0.860, 0.780, 0.630],  // jasny naturalny klon z boku główki (zdj. 1-2)
@@ -105,9 +105,9 @@ export const GUITAR_MODELS = Object.freeze({
     hasLockingNut: true,
     bridgeStyle: 'floyd',
     colors: {
-      bodyTop: [0.035, 0.036, 0.042],   // głęboka fortepianowa czerń korpusu (zdj. 3)
-      bodyEdge: [0.130, 0.134, 0.150],
-      bodySide: [0.022, 0.024, 0.030],
+      bodyTop: [0.018, 0.020, 0.026],   // głęboka czerń fortepianowa / Obsidian Black Pearl
+      bodyEdge: [0.024, 0.026, 0.034],  // ciemna krawędź pod grubym lakierem bezbarwnym
+      bodySide: [0.015, 0.017, 0.022],  // głęboka czerń boków korpusu
       neckBack: [0.800, 0.620, 0.380],  // ciepły miodowy klon gryfu (zdj. 4)
       headFace: [0.024, 0.025, 0.030],  // błyszcząca czerń frontu główki (bez bindingu)
       headSide: [0.800, 0.620, 0.380],  // ciepły miodowy klon krawędzi główki (zdj. 4)

@@ -1,5 +1,5 @@
 /**
- * Scenerie za gitarą: ściana wzmacniaczy, scena koncertowa, studio, klub z neonem i pustynia o zachodzie.
+ * Scenerie za gitarą: studio, klub z neonem i pustynia o zachodzie.
  * Cała geometria i materiały są proceduralne (offline). Jednostka: cm, Y w górę, +Z w stronę widza.
  *
  * Sceneria ma własną, wypoziomowaną kamerę: suwak kąta pochyla gitarę przed stojącą prosto scenografią,
@@ -14,15 +14,13 @@ import { getGuitarModel, getModelContours } from './guitarBlueprints.js';
 import { MeshWriter, VERTEX_STRIDE, roundedRect, samplePathCmds } from './meshWriter.js';
 import { mat4Multiply, mat4Perspective } from './guitarMeshBuilder.js';
 
-export const DEFAULT_BACKDROP_ID = 'stacks';
+export const DEFAULT_BACKDROP_ID = 'plain';
 
 export const SCENE_BACKDROPS = Object.freeze([
-  { id: 'stacks', label: 'Ściana wzmacniaczy' },
-  { id: 'stage', label: 'Scena koncertowa' },
+  { id: 'plain', label: 'Ciemne (bez scenerii)' },
   { id: 'studio', label: 'Studio nagraniowe' },
   { id: 'club', label: 'Klub z cegły i neonem' },
-  { id: 'desert', label: 'Pustynia o zachodzie' },
-  { id: 'plain', label: 'Ciemne (bez scenerii)' }
+  { id: 'desert', label: 'Pustynia o zachodzie' }
 ]);
 
 export function resolveBackdropId(id) {
@@ -39,7 +37,6 @@ const EMISSIVE = 6;
 const LOGO = 7;
 const FOAM = 8;
 const WOOD = 9;
-const CURTAIN = 10;
 const SKY = 11;
 const GLOW = 12;
 const BEAM = 13;
@@ -223,51 +220,6 @@ function pushCombo(sc, cx, z, cloth = CLOTH) {
 // Pozostałe rekwizyty
 // =========================================================
 
-function pushDrum(sc, x, y, z, r, len, axis, shell) {
-  const put = axis === 'z' ? sc.revolveZ : sc.revolveY;
-  put.call(sc, x, y, z, [[r, 0], [r, len]], 40, shell, WOOD);
-  for (const h of [0, len - 2.4]) put.call(sc, x, y, z, [[r, h], [r + 1.1, h + 0.1], [r + 1.1, h + 2.3], [r, h + 2.4]], 40, CHROME, METAL);
-  put.call(sc, x, y, z, [[r + 0.2, len - 0.6], [0, len - 0.5]], 40, axis === 'z' ? [0.12, 0.12, 0.13] : [0.88, 0.87, 0.84], PAINT);
-  for (let k = 0; k < 8; k++) {
-    const a = (k / 8) * Math.PI * 2;
-    const [ca, sa] = [Math.cos(a) * (r + 1.2), Math.sin(a) * (r + 1.2)];
-    const p = axis === 'z' ? (t) => [x + ca, y + sa, z + t] : (t) => [x + ca, y + t, z - sa];
-    sc.solid.pushCylinderAxis(p(1.5), p(len - 1.5), 0.45, 6, CHROME, METAL);
-  }
-}
-
-function pushCymbal(sc, x, y, z, r, tilt, base) {
-  sc.solid.pushCylinderAxis([x, base, z], [x, y, z], 1.0, 8, CHROME, METAL);
-  for (let k = 0; k < 3; k++) {
-    const a = (k / 3) * Math.PI * 2 + 0.4;
-    sc.solid.pushCylinderAxis([x, base + 26, z], [x + 24 * Math.cos(a), base + 0.8, z + 24 * Math.sin(a)], 0.8, 6, CHROME, METAL);
-  }
-  const c = Math.cos(tilt);
-  const s = Math.sin(tilt);
-  sc.solid.withTransform({ o: [x, y, z], u: [1, 0, 0], v: [0, s, -c], w: [0, c, s] }, () => {
-    sc.solid.pushRevolve(0, 0, [[r, -1.6], [r * 0.6, -0.4], [r * 0.2, 0.6], [r * 0.14, 2.6], [0, 3.2]], 40, [0.86, 0.66, 0.28], METAL);
-  });
-}
-
-function pushDrumKit(sc, x, y, z) {
-  const shell = [0.42, 0.05, 0.06];
-  pushDrum(sc, x, y + 29, z - 42, 28, 42, 'z', shell);
-  pushLogo(sc, x, y + 29, z + 0.6, 34);
-  for (const [dx, r] of [[-19, 15], [19, 16.5]]) {
-    sc.solid.withTransform({ o: [x + dx, y + 66, z - 22], u: [1, 0, 0], v: [0, 0.93, -0.36], w: [0, 0.36, 0.93] }, () => {
-      const inner = new SceneWriter();
-      inner.solid = sc.solid;
-      pushDrum(inner, 0, 0, -13, r, 26, 'y', shell);
-    });
-  }
-  pushDrum(sc, x + 56, y + 14, z - 34, 20, 38, 'y', shell);
-  pushDrum(sc, x - 54, y + 40, z - 34, 17.5, 15, 'y', CHROME);
-  pushCymbal(sc, x - 78, y + 84, z - 36, 18, 0.05, y);
-  pushCymbal(sc, x - 46, y + 116, z - 48, 23, 0.32, y);
-  pushCymbal(sc, x + 50, y + 118, z - 48, 24, 0.32, y);
-  pushCymbal(sc, x + 92, y + 98, z - 44, 26, 0.22, y);
-}
-
 function pushBulb(sc, x, y, z, r = 4.2) {
   sc.solid.pushCylinderAxis([x, y + r * 2.2, z], [x, 330, z], 0.35, 6, [0.06, 0.06, 0.06], PAINT);
   sc.revolveY(x, y, z, [[1.6, r * 1.1], [1.7, r * 2.2], [0, r * 2.3]], 14, GOLD, METAL);
@@ -305,57 +257,6 @@ function pushGuitarNeon(sc, cx, cy, z, scale) {
 // =========================================================
 
 const SCENES = {
-  stacks: {
-    build(sc) {
-      sc.floorPlane([0.20, 0.15, 0.11]);
-      sc.quad([-900, 0, -70], [900, 0, -70], [900, 420, -70], [-900, 420, -70], [0.16, 0.05, 0.06], CURTAIN);
-      for (let k = -7; k <= 7; k++) pushFullStack(sc, k * 79, k % 2 ? -3 : 0);
-      sc.halo(-240, 250, 60, 210, [0.10, 0.07, 0.04]);
-      sc.halo(250, 240, 60, 200, [0.05, 0.05, 0.07]);
-    },
-    ambient: [0.20, 0.19, 0.21],
-    lights: [
-      { pos: [-190, 300, 260], col: [3.3, 2.65, 2.0], r: 210 },
-      { pos: [240, 290, 240], col: [2.0, 2.15, 2.7], r: 200 },
-      { pos: [0, 60, 330], col: [0.75, 0.62, 0.5], r: 220 }
-    ],
-    reflect: 0.30,
-    dim: 0.86,
-    tint: [1.0, 0.98, 0.95],
-    fog: [0.02, 0.016, 0.014]
-  },
-  stage: {
-    build(sc) {
-      sc.floorPlane([0.07, 0.07, 0.085]);
-      sc.quad([-900, 0, -260], [900, 0, -260], [900, 460, -260], [-900, 460, -260], [0.06, 0.06, 0.13], CURTAIN);
-      sc.box(-150, 150, 0, 34, -210, -50, 1.2, [0.10, 0.10, 0.11], PAINT);
-      for (const y of [6, 30]) sc.box(-149, 149, y, y + 1.2, -51, -49.4, 0, [0.20, 0.55, 1.0], EMISSIVE);
-      pushDrumKit(sc, 0, 34, -88);
-      for (const x of [-318, -238, 238, 318]) pushFullStack(sc, x, -40);
-      const cols = [[0.30, 0.10, 0.75], [0.10, 0.35, 0.85], [0.75, 0.12, 0.45], [0.85, 0.42, 0.10]];
-      for (let k = 0; k < 9; k++) {
-        const x = -400 + k * 100;
-        const col = cols[k % cols.length];
-        sc.box(x - 9, x + 9, 0, 16, -238, -222, 1.2, [0.10, 0.10, 0.11], PAINT);
-        sc.beam(x, 16, -222, (k - 4) * 34, 420, 5, 58, col.map(v => v * 0.62));
-        sc.halo(x, 18, -220, 34, col.map(v => v * 0.9));
-      }
-      sc.halo(0, 130, -215, 330, [0.10, 0.07, 0.20]);
-      sc.halo(-300, 40, -30, 190, [0.06, 0.03, 0.09]);
-      sc.halo(300, 40, -30, 190, [0.09, 0.04, 0.04]);
-    },
-    ambient: [0.09, 0.09, 0.15],
-    lights: [
-      { pos: [-220, 310, 130], col: [0.9, 0.75, 3.4], r: 200 },
-      { pos: [230, 310, 130], col: [3.3, 0.95, 1.1], r: 200 },
-      { pos: [0, 330, 170], col: [2.3, 2.1, 2.0], r: 190 },
-      { pos: [0, 120, -240], col: [0.5, 0.9, 2.6], r: 120 }
-    ],
-    reflect: 0.55,
-    dim: 0.92,
-    tint: [0.94, 0.95, 1.08],
-    fog: [0.018, 0.014, 0.036]
-  },
   studio: {
     build(sc) {
       sc.floorPlane([0.46, 0.31, 0.19]);
