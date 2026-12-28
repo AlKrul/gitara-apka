@@ -2,10 +2,13 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
 import {
+  VIZ_DESK_GRID,
   VIZ_LIBRARY_FOLDERS,
   buildVisualizerLibraryCatalog,
   filterVisualizerLibraryItems,
-  renderVisualizerLibraryHtml
+  renderVisualizerLibraryHtml,
+  resolveVizDesktopDrop,
+  snapVizDesktopPoint
 } from '../web/js/guitar3d/visualizerLibrary.js';
 import {
   FRETBOARD_END_CORNER_R,
@@ -590,7 +593,23 @@ console.log(`[OK] Visualizer 3D Test 1: Triangulacja i generowanie siatek 3D dla
     ]
   });
 
-  assert.deepEqual(VIZ_LIBRARY_FOLDERS.map(f => f.id), ['studio', 'composer', 'sweeps', 'exercises', 'demos']);
+  assert.deepEqual(VIZ_LIBRARY_FOLDERS.map(f => f.id), ['demos', 'studio', 'composer', 'sweeps', 'exercises']);
+  assert.equal(VIZ_LIBRARY_FOLDERS[0].label, 'Gotowe melodie');
+  const snapPt = snapVizDesktopPoint(260, 190, 4);
+  assert.equal(snapPt.col, 1);
+  assert.equal(snapPt.row, 1);
+  assert.equal(snapPt.x, VIZ_DESK_GRID.padX + VIZ_DESK_GRID.colW);
+  assert.equal(snapPt.y, VIZ_DESK_GRID.padY + VIZ_DESK_GRID.rowH);
+  const dropped = resolveVizDesktopDrop(
+    { 'folder:demos': { x: 18, y: 18 }, 'folder:studio': { x: 246, y: 18 } },
+    'folder:demos',
+    252,
+    24,
+    ['folder:demos', 'folder:studio', 'folder:composer'],
+    { cols: 4 }
+  );
+  assert.deepEqual(dropped['folder:demos'], { x: 246, y: 18 }, 'Przeciągnięty folder powinien wskoczyć w komórkę docelową');
+  assert.deepEqual(dropped['folder:studio'], { x: 18, y: 18 }, 'Zajęty folder powinien zamienić się miejscami bez nakładania');
   assert.equal(catalog.byFolder.studio.length, 3);
   assert.equal(catalog.byFolder.composer.length, 2, 'Deduplikacja progresji po id powinna działać');
   assert.equal(catalog.byFolder.composer[0].subFolder, 'Ballady');
@@ -739,7 +758,7 @@ console.log(`[OK] Visualizer 3D Test 1: Triangulacja i generowanie siatek 3D dla
   assert.ok(demos.some(d => d.name === 'Neon Riff (Em)'), 'Brak dema Neon Riff (Em)');
   assert.ok(demos.some(d => d.name === 'Blues Shuffle (A)'), 'Brak dema Blues Shuffle (A)');
 
-  const { mount, unmount } = await import('../web/js/neckVisualizer3d.js');
+  const { mount, unmount, computeSpotMarkerLayout, computeLeadBallState, buildEventsFromStudioTrack } = await import('../web/js/neckVisualizer3d.js');
 
   const elementsById = new Map();
   const stageEl = makeStubEl('dynamicStagePanel');
@@ -791,10 +810,175 @@ console.log(`[OK] Visualizer 3D Test 1: Triangulacja i generowanie siatek 3D dla
   mount(stageEl, hostApi, { viewMode: 'player' });
   assert.ok(stageEl.innerHTML.includes('id="labVizRoot"'), 'Odtwarzacz powinien się wyrenderować w mount(player)');
   assert.ok(!stageEl.innerHTML.includes('labVizOpenLibBtn'), 'Odtwarzacz nie powinien zawierać labVizOpenLibBtn');
+  assert.ok(stageEl.innerHTML.includes('id="labVizLeadBallBtn"'), 'Odtwarzacz powinien zawierać przycisk labVizLeadBallBtn');
+  assert.ok(stageEl.innerHTML.includes('Kulka leadu'), 'Odtwarzacz powinien zawierać etykietę Kulka leadu');
   const srcSelect = stageEl.querySelector('#labVizSourceSelect');
   assert.ok(srcSelect.innerHTML.includes('<optgroup'), 'Lista źródeł powinna zawierać grupy <optgroup>');
   assert.ok(srcSelect.options.some(o => o.value === 'demo:rock_riff_em'), 'Lista źródeł powinna zawierać demo:rock_riff_em');
 
   unmount();
   console.log('[OK] Visualizer 3D Test 11: Integracja studioView.js + neckVisualizer3d.js (Biblioteka i Odtwarzacz)');
+
+  // 12. Proporcjonalne zmniejszanie pól podświetlanych wraz ze zmianą kąta widoku (0°–75°)
+  {
+    const model = GUITAR_MODELS.superstrat;
+    const angles = [0, 30, 45, 60, 75];
+    const spots = [
+      { fret: 7, string: 2 },
+      { fret: 15, string: 3 }
+    ];
+    for (const spot of spots) {
+      const results = angles.map((angleDeg) => {
+        const camCenterMm = fretToPhysicalMm(spot.fret - 0.5, model.scaleLenMm);
+        const cam = buildCameraMatrices({
+          camCenterMm,
+          angleDeg,
+          zoom: 1.0,
+          width: 1280,
+          height: 720,
+          tabBottom: 130
+        });
+        return {
+          angleDeg,
+          m: computeSpotMarkerLayout(cam, model, { fret: spot.fret, string: spot.string, nStr: 6 })
+        };
+      });
+
+      for (let i = 1; i < results.length; i++) {
+        const prev = results[i - 1].m;
+        const curr = results[i].m;
+        const label = `próg ${spot.fret} struna ${spot.string} (${results[i - 1].angleDeg}° -> ${results[i].angleDeg}°)`;
+        assert.ok(curr.solidR < prev.solidR, `solidR musi maleć: ${label} (${prev.solidR.toFixed(2)} -> ${curr.solidR.toFixed(2)})`);
+        assert.ok(curr.next1R < prev.next1R, `next1R musi maleć: ${label}`);
+        assert.ok(curr.next2R < prev.next2R, `next2R musi maleć: ${label}`);
+        assert.ok(curr.scaleDotR < prev.scaleDotR, `scaleDotR musi maleć: ${label}`);
+        assert.ok(curr.leadBallR < prev.leadBallR, `leadBallR musi maleć: ${label}`);
+      }
+
+      for (const { angleDeg, m } of results.filter(x => x.angleDeg <= 60)) {
+        assert.ok(m.solidR * 2 <= m.perpStrGap + 1e-6, `solidR nie może przekroczyć odstępu między strunami na ${angleDeg}° (próg ${spot.fret})`);
+        assert.ok(m.solidR * 2 <= m.perpFretW + 1e-6, `solidR nie może przekroczyć szerokości progu na ${angleDeg}° (próg ${spot.fret})`);
+      }
+
+      const r0 = results[0].m.solidR;
+      const r75 = results[results.length - 1].m.solidR;
+      assert.ok(r75 < r0 * 0.45, `Na 75° znacznik (${r75.toFixed(2)}) musi być wyraźnie mniejszy niż na 0° (${r0.toFixed(2)})`);
+    }
+    console.log('[OK] Visualizer 3D Test 12: Proporcjonalne skalowanie znaczników dla kątów 0°–75°');
+  }
+
+  // 13. Przezroczysta kulka leadu: stan, płynny ruch, łuk nad strunami i ślad
+  {
+    const model = GUITAR_MODELS.superstrat;
+    const leadEvents = [
+      { timeBeats: 0, durationBeats: 1, notes: [{ string: 2, fret: 5 }] },
+      { timeBeats: 1, durationBeats: 1, notes: [{ string: 3, fret: 7 }] },
+      { timeBeats: 2, durationBeats: 1, notes: [{ string: 4, fret: 9 }] }
+    ];
+
+    const atStart = computeLeadBallState({
+      events: leadEvents,
+      activeEventIdx: 0,
+      prevEventIdx: -1,
+      playheadBeats: 0,
+      totalBeats: 3,
+      isPlaying: true,
+      loopEnabled: false,
+      timeSinceHit: 0.0,
+      model,
+      nStr: 6
+    });
+    assert.ok(atStart, 'Kulka leadu powinna zwrócić stan dla poprawnej sekwencji');
+    assert.equal(atStart.moving, false, 'W chwili startu nuty kulka powinna spoczywać na dźwięku');
+
+    const ev0X = fretToPhysicalMm(5 - 0.48, model.scaleLenMm);
+    const ev1X = fretToPhysicalMm(7 - 0.48, model.scaleLenMm);
+    const ev0Z = getFretboardSurfaceZ(model, ev0X, getStringYMm(model, ev0X, 2, 6), 6) + 2.05;
+    const ev1Z = getFretboardSurfaceZ(model, ev1X, getStringYMm(model, ev1X, 3, 6), 6) + 2.05;
+
+    const midMove = computeLeadBallState({
+      events: leadEvents,
+      activeEventIdx: 0,
+      prevEventIdx: -1,
+      playheadBeats: 0.75,
+      totalBeats: 3,
+      isPlaying: true,
+      loopEnabled: false,
+      timeSinceHit: 0.35,
+      model,
+      nStr: 6
+    });
+    assert.equal(midMove.moving, true, 'W 75% czasu między nutami kulka powinna być w ruchu');
+    assert.ok(midMove.xMm > ev0X && midMove.xMm < ev1X, 'xMm podczas ruchu musi leżeć między nutą 0 a 1');
+    const linearZ = Math.max(ev0Z, ev1Z);
+    assert.ok(midMove.zMm > linearZ + 0.1, `Podczas ruchu kulka powinna unosić się łukiem ponad płaszczyzną (${midMove.zMm.toFixed(2)} vs ${linearZ.toFixed(2)})`);
+    assert.ok(Number.isFinite(midMove.surfaceZMm), 'Kulka 3D powinna zwracać surfaceZMm');
+    assert.ok(midMove.jumpHeightMm > 5, `Kulka 3D powinna wyraźnie skakać w osi Z (${midMove.jumpHeightMm.toFixed(2)} mm)`);
+    assert.ok(Array.isArray(midMove.jumpArcPts) && midMove.jumpArcPts.length >= 3, 'Kulka 3D powinna zwracać trajektorię jumpArcPts');
+
+    const stepGlide = computeLeadBallState({
+      events: leadEvents,
+      activeEventIdx: 1,
+      prevEventIdx: 0,
+      playheadBeats: 1.0,
+      totalBeats: 3,
+      isPlaying: false,
+      loopEnabled: false,
+      timeSinceHit: 0.12,
+      model,
+      nStr: 6
+    });
+    assert.equal(stepGlide.moving, true, 'Przy krokowaniu (!isPlaying) kulka powinna płynnie przechodzić');
+    assert.ok(stepGlide.xMm > ev0X && stepGlide.xMm < ev1X, 'Pozycja w połowie przejścia krokowania powinna leżeć między nutami');
+    assert.ok(stepGlide.trailPts.length >= 2, 'Ślad trailPts powinien zawierać >= 2 punkty dla kolejnej nuty');
+
+    console.log('[OK] Visualizer 3D Test 13: Przezroczysta kulka leadu (stan, ruch łukiem, krokowanie i ślad)');
+  }
+
+  // 14. Wielościeżkowy Wizualizer 3D: rozwijanie repetycji, nowe dema, HUD ścieżek, skrót scrolla i domyślny Paganini
+  {
+    const demosAll = globalThis.window.StudioTab.getBuiltinDemoSongs();
+    const metalDemo = demosAll.find(d => d.demoKey === 'metal_gallop_em');
+    const bachDemo = demosAll.find(d => d.demoKey === 'bach_bourree_em');
+    const paganiniDemo = demosAll.find(d => d.demoKey === 'paganini_caprice24');
+    assert.ok(metalDemo && bachDemo && paganiniDemo, 'Brak nowych utworów demo (metal_gallop_em / bach_bourree_em / paganini_caprice24)');
+
+    const linearBars = metalDemo.song.tracks[0].measures.length; // 8 taktów (T.1-4 x2 => 12 taktów)
+    const seqExpanded = buildEventsFromStudioTrack(metalDemo.song, 0);
+    assert.ok(seqExpanded && seqExpanded.totalBeats > linearBars * 4, `Repetycja T.1-4 powinna rozwinąć totalBeats powyżej ${linearBars * 4} (jest ${seqExpanded?.totalBeats})`);
+
+    const hostWithDemos = {
+      ...hostApi,
+      getStudioDemoSongs: () => demosAll
+    };
+    const vizSrc = fs.readFileSync(new URL('../web/js/neckVisualizer3d.js', import.meta.url), 'utf8');
+    assert.ok(vizSrc.includes("defaultSource = 'demo:paganini_caprice24'"), 'Czysty start powinien domyślnie ładować demo:paganini_caprice24');
+    assert.ok(vizSrc.includes('showLeadBall: true'), 'Kulka 3D powinna być domyślnie włączona');
+    assert.ok(vizSrc.includes('panDrag.mode') && vizSrc.includes('e.clientY - panDrag.y'), 'Środkowy przycisk myszy powinien obsługiwać pionową zmianę kąta');
+
+    mount(stageEl, hostWithDemos, { viewMode: 'player', initialSource: 'demo:metal_gallop_em' });
+    assert.ok(stageEl.innerHTML.includes('id="labVizMixModeBtn"'), 'Odtwarzacz powinien zawierać przycisk labVizMixModeBtn');
+    assert.ok(stageEl.innerHTML.includes('Zespół'), 'Przycisk miksu powinien zawierać etykietę Zespół');
+    const wrapIdx = stageEl.innerHTML.indexOf('id="labVizCanvasWrap"');
+    const hudIdx = stageEl.innerHTML.indexOf('id="labVizCameraHud"');
+    const tracksHudIdx = stageEl.innerHTML.indexOf('id="labVizTracksHud"');
+    assert.ok(wrapIdx >= 0 && hudIdx > wrapIdx, 'Panel kamery #labVizCameraHud powinien znajdować się wewnątrz #labVizCanvasWrap');
+    assert.ok(tracksHudIdx > wrapIdx, 'Panel ścieżek #labVizTracksHud powinien znajdować się wewnątrz #labVizCanvasWrap');
+    const hudSlice = stageEl.innerHTML.slice(hudIdx);
+    for (const ctrlId of ['labVizCamBtn', 'labVizZoomSlider', 'labVizTiltSlider', 'labVizCameraHint']) {
+      assert.ok(hudSlice.includes(`id="${ctrlId}"`), `Kontrolka ${ctrlId} powinna znajdować się w dolnym panelu kamery #labVizCameraHud`);
+    }
+    assert.ok(hudSlice.includes('↕ kąt') && hudSlice.includes('klik Auto'), 'Opis skrótu scrolla powinien zawierać ↕ kąt i klik Auto');
+    await new Promise(r => setTimeout(r, 20));
+    const tracksHudEl = stageEl.querySelector('#labVizTracksHud');
+    assert.ok(tracksHudEl.innerHTML.includes('Podkład gra:'), 'HUD ścieżek powinien informować, że podkład gra');
+    assert.ok(tracksHudEl.innerHTML.includes('Wyłącz resztę'), 'HUD ścieżek powinien zawierać przycisk Wyłącz resztę');
+    assert.ok(tracksHudEl.innerHTML.includes('data-viz-mute-track='), 'HUD ścieżek powinien zawierać pigułki wyciszania per ścieżka');
+    unmount();
+
+    mount(stageEl, hostWithDemos, { viewMode: 'player', initialSource: 'demo:bach_bourree_em' });
+    await new Promise(r => setTimeout(r, 20));
+    unmount();
+    console.log('[OK] Visualizer 3D Test 14: Wielościeżkowy Wizualizer 3D (repetycje, Zespół/Solo, HUD ścieżek, scroll tilt, domyślny Paganini)');
+  }
 }

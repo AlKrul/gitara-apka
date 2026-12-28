@@ -545,6 +545,124 @@ select, input[type="number"] {
   flex-direction: column;
   gap: 10px;
 }
+.cc-card-primary {
+  background: var(--bg-card);
+  border-color: rgba(243, 146, 55, 0.36);
+  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.16);
+}
+.cc-card-secondary {
+  background: var(--bg-panel);
+  border-color: var(--border);
+}
+.cc-card-quiet {
+  background: var(--bg-panel);
+  border-color: var(--border);
+  opacity: 0.94;
+}
+.cc-transport-bar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 8px 10px;
+  background: var(--bg-hover);
+  border: 1px solid var(--border);
+  border-radius: 9px;
+}
+.cc-play-primary {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: var(--accent);
+  color: #14100d;
+  border: 1px solid var(--accent);
+  border-radius: 9px;
+  padding: 7px 16px;
+  font-size: 13px;
+  font-weight: 800;
+  cursor: pointer;
+  transition: 0.13s;
+  white-space: nowrap;
+}
+.cc-play-primary:hover {
+  filter: brightness(1.08);
+}
+.cc-play-primary.is-playing {
+  background: #ef4444;
+  border-color: #ef4444;
+  color: #ffffff;
+}
+.cc-play-secondary {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  background: rgba(74, 222, 128, 0.14);
+  color: #86efac;
+  border: 1px solid rgba(74, 222, 128, 0.48);
+  border-radius: 8px;
+  padding: 6px 12px;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.cc-play-secondary.is-playing {
+  background: #ef4444;
+  border-color: #ef4444;
+  color: #ffffff;
+}
+.cc-quiet-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  background: transparent;
+  color: var(--text-muted);
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  padding: 5px 10px;
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: 0.12s;
+  white-space: nowrap;
+}
+.cc-quiet-btn:hover, .cc-quiet-btn.active {
+  color: var(--text);
+  border-color: var(--accent);
+  background: var(--bg-card);
+}
+.cc-extra-toggle {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 7px 11px;
+  background: var(--bg-hover);
+  border: 1px dashed var(--border);
+  border-radius: 8px;
+  color: var(--text-muted);
+  font-size: 11.5px;
+  font-weight: 700;
+  cursor: pointer;
+  text-align: left;
+  transition: 0.12s;
+}
+.cc-extra-toggle:hover, .cc-extra-toggle.open {
+  border-color: var(--accent);
+  color: var(--text);
+}
+.cc-more-tools-row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+  padding: 7px 10px;
+  background: var(--bg-panel);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
 .cc-prog-strip {
   display: flex;
   align-items: stretch;
@@ -564,6 +682,17 @@ select, input[type="number"] {
   gap: 4px;
   transition: 0.14s;
   flex-shrink: 0;
+}
+.cc-prog-slot[draggable="true"] {
+  cursor: grab;
+}
+.cc-prog-slot.dragging {
+  opacity: 0.45;
+  cursor: grabbing;
+}
+.cc-prog-slot.drag-over {
+  border-color: var(--accent) !important;
+  box-shadow: -3px 0 0 0 var(--accent), 0 0 12px rgba(243, 146, 55, 0.25);
 }
 .cc-prog-slot:hover {
   border-color: var(--accent);
@@ -2271,6 +2400,59 @@ select, input[type="number"] {
   background: rgba(243, 146, 55, 0.20);
   border-color: var(--accent);
 }
+.settings-shell {
+  max-width: 980px;
+  width: 100%;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.settings-grid-2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+@media (max-width: 900px) {
+  .settings-grid-2 {
+    grid-template-columns: 1fr;
+  }
+}
+.settings-group-card {
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 16px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.settings-group-title {
+  font-size: 14px;
+  font-weight: 800;
+  color: var(--text);
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--border);
+}
+.settings-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+}
+.workshop-folder-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 14px;
+  padding: 4px 0;
+}
+.workshop-folder-grid .studio-desk-tile {
+  position: relative;
+  width: 100%;
+  left: auto !important;
+  top: auto !important;
+  cursor: pointer;
+}
 
 /* Przełącznik skalowania interfejsu (Auto / Full HD / 2K) */
 .ui-scale-switcher {
@@ -3913,8 +4095,8 @@ button:focus-visible, select:focus-visible, input:focus-visible {
         <button class="subtab-btn" data-composer-subtab="library" onclick="switchComposerSubtab('library')">Biblioteka</button>
       </div>
       <div id="studioSubtabs" class="subtabs" style="display:none;">
-        <button class="subtab-btn active" data-studio-subtab="library" onclick="switchStudioSubtab('library')">Start / Pulpit</button>
-        <button class="subtab-btn" data-studio-subtab="editor" onclick="switchStudioSubtab('editor')">Edytor TAB</button>
+        <button class="subtab-btn active" data-studio-subtab="editor" onclick="switchStudioSubtab('editor')">Edytor TAB</button>
+        <button class="subtab-btn" data-studio-subtab="library" onclick="switchStudioSubtab('library')">Biblioteka</button>
       </div>
       <div id="visualizerSubtabs" class="subtabs" style="display:none;">
         <button class="subtab-btn active" data-viz-subtab="player" onclick="switchVisualizerSubtab('player')">Wizualizer</button>
@@ -4129,7 +4311,7 @@ function uiIcon(name, opts = {}) {
 const state = {
   mainView: 'practice',
   subtab: 'scale',
-  studioSubtab: 'library',
+  studioSubtab: 'editor',
   visualizerSubtab: 'player',
   labVisualizerAutoPlay: false,
   scaleRecognitionOn: true, // Zgodność wsteczna z tabRecognitionOn.scale
@@ -4381,6 +4563,8 @@ const state = {
   composerCustomRootPc: null,
   composerCustomIntent: 'edit_slot', // 'edit_slot' | 'add_new'
   chordShowSlotEditorPanel: false,
+  chordComposerShowMoreTools: false,
+  chordComposerShowExtraTweaks: false,
   disabledStrings: [],
   detectChordPcs: [],
   detectChordCells: [],
@@ -4406,6 +4590,7 @@ const state = {
   tunerLockedString: -1, // -1 = auto, 0..5 = zablokowana struna
   // Stan Ustawień i Wyglądu (bez grywalizacji / celu dziennego)
   themeMode: 'dark', // 'dark' | 'light' | 'system'
+  settingsTab: 'appearance', // 'appearance' | 'audio' | 'fretboard' | 'theory'
   uiStyle: 'classic', // 'classic' | 'modern' | 'rack' | 'bento' | 'luthier'
   uiLayout: 'sidebar', // 'sidebar' (Boczny pasek) | 'topdeck' (Górny Deck Widescreen)
   uiLayoutPinned: false,
@@ -6783,8 +6968,8 @@ function applyUiLanguage() {
     if (trainingSubtabMap[key]) btn.innerHTML = en ? trainingSubtabMap[key][1] : trainingSubtabMap[key][0];
   });
   const studioSubtabMap = {
-    library: ['Start / Pulpit', 'Home / Desktop'],
-    editor: ['Edytor TAB', 'TAB Editor']
+    editor: ['Edytor TAB', 'TAB Editor'],
+    library: ['Biblioteka', 'Library']
   };
   document.querySelectorAll('#studioSubtabs .subtab-btn').forEach(btn => {
     const key = btn.getAttribute('data-studio-subtab');
@@ -8240,6 +8425,8 @@ function applyPanelCollapseStates() {
   const edgeArrow = document.getElementById('rightEdgeArrow');
   const viewHidesInsp = (state.mainView === 'ear') ||
     (state.mainView === 'lab_visualizer') ||
+    (state.mainView === 'settings') ||
+    (state.mainView === 'workshop' && state.workshopSubView !== 'add_exercise' && state.workshopSubView !== 'new_session') ||
     (state.mainView === 'studio' && state.studioSubtab === 'library') ||
     (state.mainView === 'practice' && state.subtab === 'chord' && state.chordViewMode === 'library') ||
     (state.mainView === 'changes' && state.changesScreen !== 'editor') ||
@@ -9149,12 +9336,11 @@ function renderFretboardToolbarForActiveTab() {
         ? (customInfo && customInfo.topMatch ? `Własny chwyt: ${customInfo.topMatch.symbol}` : 'Własny chwyt — klikaj progi na gryfie')
         : (dispMode === 'lead'
             ? `${targetSym} · składniki Lead w obszarze`
-            : (activeV ? `${activeV.symbol} (${activeV.info || 'chwyt'})` : `${targetSym} (brak chwytu w obszarze)`));
+            : (activeV ? activeV.symbol : `${targetSym} (brak chwytu w obszarze)`));
       const scaleCtx = getComposerActiveScaleContext();
       bar.innerHTML = `
         <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
           <strong style="color:var(--text);font-size:14px;">${uiIcon('guitar')} ${state.chordPreviewItem ? 'Podgląd' : 'Akord'}: <span style="color:var(--accent);">${escapeHtmlText(vTitle)}</span></strong>
-          <button class="chip-btn" style="padding:4px 10px;font-size:11.5px;border-color:var(--accent);color:var(--accent);" onclick="${dispMode==='custom' ? 'playComposerCustomChord()' : 'playComposerActiveChord()'}">${uiIcon('play')} Posłuchaj</button>
           <div style="display:inline-flex;border:1px solid var(--border);border-radius:7px;overflow:hidden;">
             <button class="chip-btn ${dispMode==='voicing'?'active':''}" style="border:none;border-radius:0;padding:4px 9px;font-size:11.5px;"
                     onclick="setComposerDisplayMode('voicing')">Chwyt</button>
@@ -11476,7 +11662,7 @@ function playCurrentScalePreview() {
   if (state.mainView === 'practice' && state.subtab === 'chord') {
     const chMode = state.chordViewMode || 'composer';
     if (chMode === 'composer') {
-      playComposerActiveChord();
+      toggleChordComposerPlayback('section');
       return;
     }
     if (chMode === 'detect') {
@@ -11605,7 +11791,7 @@ function syncNavigationChrome() {
   if (studioBar) studioBar.style.display = isStudio ? 'flex' : 'none';
   if (vizBar) vizBar.style.display = isLabViz ? 'flex' : 'none';
   if (topToneEl) topToneEl.style.display = (isStudio || isLabViz) ? 'none' : '';
-  if (topPrevEl) topPrevEl.style.display = (isStudio || isLabViz) ? 'none' : '';
+  if (topPrevEl) topPrevEl.style.display = (isStudio || isLabViz || isComposer) ? 'none' : '';
 
   document.querySelectorAll('#theorySubtabs .subtab-btn').forEach(b => {
     b.classList.toggle('active', isTheory && b.getAttribute('data-subtab') === state.subtab);
@@ -13103,7 +13289,7 @@ async function renderStageAndInspector() {
       return;
     }
 
-    // EKRAN C: Centralna Biblioteka ćwiczeń, układów Sweep, Progresji i Sesji
+    // EKRAN C: Centralna Biblioteka ćwiczeń, układów Sweep, Progresji i Sesji (Pulpit z folderami)
     syncAllUserLibrariesIntoState();
     const libSweepItems = window.userLibraryStore ? (window.userLibraryStore.getItems('sweeps') || []) : (state.savedSweepCompositions || []);
     const libTabItems = window.userLibraryStore ? (window.userLibraryStore.getItems('tabs') || []) : [];
@@ -13111,28 +13297,80 @@ async function renderStageAndInspector() {
     const libSessions = Array.isArray(state.initData?.sessions) ? state.initData.sessions : [];
     const libWorkshops = Array.isArray(state.customWorkshopExercises) ? state.customWorkshopExercises : [];
 
-    const activeFolder = ['all', 'sweeps', 'tabs', 'progressions', 'sessions'].includes(state.libraryActiveFolder)
+    const activeFolder = ['all', 'tabs', 'sweeps', 'progressions', 'sessions'].includes(state.libraryActiveFolder)
       ? state.libraryActiveFolder
       : 'all';
     const qNorm = String(state.librarySearchQuery || '').trim().toLowerCase();
     const matchesLibSearch = (...parts) => !qNorm || parts.some(p => String(p || '').toLowerCase().includes(qNorm));
 
-    const folderTabs = [
-      { id: 'all', label: 'Wszystkie', count: libSweepItems.length + libTabItems.length + libWorkshops.length + libProgItems.length + libSessions.length },
-      { id: 'sweeps', label: 'Sweepy', count: libSweepItems.length },
-      { id: 'tabs', label: 'Własne ćwiczenia', count: libTabItems.length + libWorkshops.length },
-      { id: 'progressions', label: 'Progresje', count: libProgItems.length },
-      { id: 'sessions', label: 'Sesje', count: libSessions.length }
+    const libFolders = [
+      {
+        id: 'tabs',
+        label: 'Własne ćwiczenia',
+        icon: 'edit',
+        desc: 'Zapisane tabulatury i generatory skali',
+        count: libTabItems.length + libWorkshops.length,
+        preview: [...libTabItems.map(x => x.title || x.name), ...libWorkshops.map(x => x.title)].filter(Boolean).slice(0, 3)
+      },
+      {
+        id: 'sweeps',
+        label: 'Sweepy',
+        icon: 'bolt',
+        desc: 'Zapisane układy z zakładki Sweep Picking',
+        count: libSweepItems.length,
+        preview: libSweepItems.map(x => x.name).filter(Boolean).slice(0, 3)
+      },
+      {
+        id: 'progressions',
+        label: 'Progresje',
+        icon: 'music',
+        desc: 'Zapisane szkice z Kompozytora',
+        count: libProgItems.length,
+        preview: libProgItems.map(x => x.title || x.name).filter(Boolean).slice(0, 3)
+      },
+      {
+        id: 'sessions',
+        label: 'Sesje treningowe',
+        icon: 'target',
+        desc: 'Zestawy ćwiczeń z odliczaniem',
+        count: libSessions.length,
+        preview: libSessions.map(x => x.name).filter(Boolean).slice(0, 3)
+      }
     ];
 
     const showFolder = (f) => (activeFolder === 'all' || activeFolder === f);
+    const showingDesktopRoot = (activeFolder === 'all' && !qNorm);
+
+    const desktopFoldersHtml = `
+      <div class="workshop-folder-grid">
+        ${libFolders.map(f => {
+          const previewHtml = f.preview.length > 0
+            ? f.preview.map(nm => `<span class="studio-desk-mini-item">${escapeHtmlText(nm)}</span>`).join('')
+            : `<span class="studio-desk-mini-item muted">${escapeHtmlText(f.desc)}</span>`;
+          return `
+            <div class="studio-desk-tile is-folder"
+                 onclick="state.libraryActiveFolder='${f.id}';renderStageAndInspector()"
+                 title="${escapeHtmlText(f.desc)} — kliknij, aby otworzyć folder">
+              <div class="studio-desk-folder-tab"></div>
+              <div class="studio-desk-tile-head">
+                <span class="studio-desk-tile-icon">${uiIcon(f.icon)}</span>
+                <strong class="studio-desk-tile-title">${escapeHtmlText(f.label)}</strong>
+                <span class="studio-desk-count">${f.count}</span>
+              </div>
+              <div class="studio-desk-preview-list">${previewHtml}</div>
+              <div class="studio-desk-tile-actions">
+                <button type="button" class="studio-btn sm" onclick="event.stopPropagation();state.libraryActiveFolder='${f.id}';renderStageAndInspector()">Otwórz folder</button>
+              </div>
+            </div>`;
+        }).join('')}
+      </div>`;
 
     const sweepsCardHtml = showFolder('sweeps') ? (() => {
       const filtered = libSweepItems
         .map((it, idx) => ({ it, idx }))
         .filter(({ it }) => matchesLibSearch(it.name, (it.items || []).map(s => s.symbol).join(' ')));
       return `
-        <div style="background:var(--bg-card);border:1px solid var(--border);border-radius:10px;padding:13px 15px;display:flex;flex-direction:column;gap:8px;">
+        <div class="settings-group-card">
           <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
             <div style="display:flex;align-items:center;gap:8px;">
               <strong style="font-size:15px;">${uiIcon('bolt')} Sweepy (${filtered.length})</strong>
@@ -13173,7 +13411,7 @@ async function renderStageAndInspector() {
       const filteredWorkshops = libWorkshops
         .filter(ex => matchesLibSearch(ex.title, ex.category, ex.level));
       return `
-        <div style="background:var(--bg-card);border:1px solid var(--border);border-radius:10px;padding:13px 15px;display:flex;flex-direction:column;gap:8px;">
+        <div class="settings-group-card">
           <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
             <div style="display:flex;align-items:center;gap:8px;">
               <strong style="font-size:15px;">${uiIcon('edit')} Własne ćwiczenia TAB (${filteredSaved.length + filteredWorkshops.length})</strong>
@@ -13218,7 +13456,7 @@ async function renderStageAndInspector() {
     const progsCardHtml = showFolder('progressions') ? (() => {
       const filtered = libProgItems.filter(p => matchesLibSearch(p.title, p.name, p.style));
       return `
-        <div style="background:var(--bg-card);border:1px solid var(--border);border-radius:10px;padding:13px 15px;display:flex;flex-direction:column;gap:8px;">
+        <div class="settings-group-card">
           <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
             <div style="display:flex;align-items:center;gap:8px;">
               <strong style="font-size:15px;">${uiIcon('music')} Progresje akordów (${filtered.length})</strong>
@@ -13259,7 +13497,7 @@ async function renderStageAndInspector() {
         .map((s, idx) => ({ s, idx }))
         .filter(({ s }) => matchesLibSearch(s.name));
       return `
-        <div style="background:var(--bg-card);border:1px solid var(--border);border-radius:10px;padding:13px 15px;display:flex;flex-direction:column;gap:8px;">
+        <div class="settings-group-card">
           <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
             <div style="display:flex;align-items:center;gap:8px;">
               <strong style="font-size:15px;">${uiIcon('target')} Sesje treningowe (${filteredSessions.length})</strong>
@@ -13287,13 +13525,15 @@ async function renderStageAndInspector() {
         </div>`;
     })() : '';
 
+    const activeFolderObj = libFolders.find(f => f.id === activeFolder);
     stage.innerHTML = `
-      <div class="fretboard-card" style="padding:18px 20px;gap:14px;">
+      <div class="settings-shell" style="max-width:1120px;">
         <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;">
           <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
-            <h2 style="font-size:22px;font-weight:800;margin:0;">${uiIcon('folder')} Biblioteka</h2>
+            ${!showingDesktopRoot ? `<button class="chip-btn" style="padding:6px 11px;font-size:12px;" onclick="state.libraryActiveFolder='all';state.librarySearchQuery='';renderStageAndInspector()">↖ Foldery</button>` : ''}
+            <h2 style="font-size:21px;font-weight:800;margin:0;">${uiIcon('folder')} ${activeFolderObj ? escapeHtmlText(activeFolderObj.label) : 'Biblioteka ćwiczeń'}</h2>
             <input type="text" placeholder="Szukaj w folderach..." value="${escapeHtmlText(state.librarySearchQuery || '')}"
-                   style="width:210px;padding:6px 10px;font-size:12.5px;background:var(--bg-card);color:var(--text);border:1px solid var(--border);border-radius:8px;"
+                   style="width:220px;padding:6px 10px;font-size:12.5px;background:var(--bg-card);color:var(--text);border:1px solid var(--border);border-radius:8px;"
                    oninput="state.librarySearchQuery=this.value;renderStageAndInspector()">
           </div>
           <div style="display:flex;gap:6px;flex-wrap:wrap;">
@@ -13304,40 +13544,28 @@ async function renderStageAndInspector() {
           </div>
         </div>
 
-        <div class="subtabs" style="flex-wrap:wrap;">
-          ${folderTabs.map(ft => `
-            <button class="subtab-btn ${activeFolder===ft.id?'active':''}" onclick="state.libraryActiveFolder='${ft.id}';renderStageAndInspector()">${ft.label} (${ft.count})</button>
+        <div class="studio-lib-folders">
+          <div class="studio-lib-folder-pill ${activeFolder==='all'?'active':''}">
+            <button type="button" class="studio-lib-folder-select" onclick="state.libraryActiveFolder='all';renderStageAndInspector()">${uiIcon('grid')} Pulpit folderów</button>
+          </div>
+          ${libFolders.map(f => `
+            <div class="studio-lib-folder-pill ${activeFolder===f.id?'active':''}">
+              <button type="button" class="studio-lib-folder-select" onclick="state.libraryActiveFolder='${f.id}';renderStageAndInspector()">${uiIcon(f.icon)} <span>${escapeHtmlText(f.label)}</span> <small>(${f.count})</small></button>
+            </div>
           `).join('')}
         </div>
 
-        <div style="display:flex;flex-direction:column;gap:12px;">
-          ${sweepsCardHtml}
-          ${tabsCardHtml}
-          ${progsCardHtml}
-          ${sessionsCardHtml}
-        </div>
+        ${showingDesktopRoot ? desktopFoldersHtml : `
+          <div style="display:flex;flex-direction:column;gap:12px;">
+            ${sweepsCardHtml}
+            ${tabsCardHtml}
+            ${progsCardHtml}
+            ${sessionsCardHtml}
+          </div>
+        `}
       </div>`;
 
-    insp.innerHTML = `
-      <div style="font-size:15px;font-weight:800;">Szybkie tworzenie</div>
-      <div style="display:flex;flex-direction:column;gap:6px;">
-        <button class="chip-btn" style="text-align:left;padding:7px 10px;font-size:12px;" onclick="switchTrainingTab('sweep')">${uiIcon('bolt')} Nowy układ Sweep Picking</button>
-        <button class="chip-btn" style="text-align:left;padding:7px 10px;font-size:12px;" onclick="switchTrainingTab('exercise')">${uiIcon('edit')} Nowe Własne ćwiczenie TAB</button>
-        <button class="chip-btn" style="text-align:left;padding:7px 10px;font-size:12px;" onclick="switchComposerSubtab('composer')">${uiIcon('music')} Nowa progresja (Kompozytor)</button>
-        <button class="chip-btn" style="text-align:left;padding:7px 10px;font-size:12px;border-color:rgba(243,146,55,0.45);color:var(--accent);" onclick="switchMainView('lab_viz')">Wizualizer 3D</button>
-      </div>
-      <div>
-        <div class="section-label">WEJŚCIE AUDIO</div>
-        <select onchange="onAudioInputChanged(this.value)">
-          ${state.audioInputDevices.map(d => `<option value="${d.id}" ${d.id===state.selectedAudioInputId?'selected':''}>${d.label}</option>`).join('')}
-        </select>
-      </div>
-      <div>
-        <div class="section-label">ODTWARZANIE (WYJŚCIE AUDIO)</div>
-        <select onchange="onAudioOutputChanged(this.value)">
-          ${state.audioOutputDevices.map(d => `<option value="${d.id}" ${d.id===state.selectedAudioOutputId?'selected':''}>${d.label}</option>`).join('')}
-        </select>
-      </div>`;
+    insp.innerHTML = '';
     return;
   }
 
@@ -13347,100 +13575,54 @@ async function renderStageAndInspector() {
   if (state.mainView === 'settings') {
     const retView = state.settingsReturnView;
     const retLabel = retView ? getViewDisplayName(retView.mainView, retView.subtab) : t('Praktyka', 'Practice');
-    const skillDesc = state.skillLevel === 'beginner'
-      ? t('Szersza tolerancja stroika (±12 ct) i detekcji ćwiczeń (±45 ct)', 'Wider tuner (±12 ct) & pitch tolerance (±45 ct)')
-      : (state.skillLevel === 'intermediate'
-          ? t('Standardowa tolerancja stroika (±7 ct) i detekcji (±30 ct)', 'Standard tuner (±7 ct) & pitch tolerance (±30 ct)')
-          : t('Tryb studyjny: precyzyjny stroik (±4 ct) i ocena intonacji (±15 ct)', 'Studio mode: strict tuner (±4 ct) & pitch tolerance (±15 ct)'));
+    const activeSettingsTab = ['appearance', 'audio', 'fretboard', 'theory'].includes(state.settingsTab)
+      ? state.settingsTab
+      : 'appearance';
     const curTheme = state.themeMode || 'dark';
     const curLayout = (state.uiLayout === 'topdeck') ? 'topdeck' : 'sidebar';
     const curLang = state.uiLang || 'pl';
     const curFretMarkers = state.fretMarkersMode || 'numbers';
     const synthVolPct = Math.round(((state.synthVolume !== undefined) ? state.synthVolume : 0.85) * 100);
     const metroVolPct = Math.round(((state.metronomeVolume !== undefined) ? state.metronomeVolume : 0.75) * 100);
+    const skillDesc = state.skillLevel === 'beginner'
+      ? t('Szersza tolerancja stroika (±12 ct) i detekcji ćwiczeń (±45 ct)', 'Wider tuner (±12 ct) & pitch tolerance (±45 ct)')
+      : (state.skillLevel === 'intermediate'
+          ? t('Standardowa tolerancja stroika (±7 ct) i detekcji (±30 ct)', 'Standard tuner (±7 ct) & pitch tolerance (±30 ct)')
+          : t('Tryb studyjny: precyzyjny stroik (±4 ct) i ocena intonacji (±15 ct)', 'Studio mode: strict tuner (±4 ct) & pitch tolerance (±15 ct)'));
 
-    stage.innerHTML = `
-      <div class="fretboard-card" style="padding:22px;gap:20px;">
-        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;">
-          <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;">
-            <button class="settings-back-btn" onclick="returnFromSettings()" title="${t('Wróć do poprzedniego widoku', 'Return to previous view')}">
-              ← ${t('Wróć', 'Back')}${retView ? `: ${retLabel}` : ''}
-            </button>
-            <div>
-              <h2 style="font-size:22px;font-weight:800;">${t('Ustawienia', 'Settings')}</h2>
-              <div style="font-size:12px;color:var(--text-muted);margin-top:2px;">${t('Wszystkie zmiany zapisują się automatycznie.', 'All changes are saved automatically.')}</div>
-            </div>
-          </div>
-          <button class="chip-btn" style="padding:6px 12px;font-size:12px;" onclick="resetAppSettings()">
-            ↺ ${t('Przywróć domyślne', 'Reset defaults')}
-          </button>
-        </div>
+    const settingsTabs = [
+      { id: 'appearance', label: t('Wygląd i Układ', 'Appearance & Layout') },
+      { id: 'audio', label: t('Audio i Mikrofon', 'Audio & Mic') },
+      { id: 'fretboard', label: t('Gryf i Notacja', 'Fretboard & Notation') },
+      { id: 'theory', label: t('Stroik i Teoria', 'Tuner & Theory') }
+    ];
 
-        <!-- SEKCJA 1: WYGLĄD, UKŁAD I NOTACJA -->
-        <h3 style="font-size:17px;font-weight:800;border-bottom:1px solid var(--border);padding-bottom:8px;">${t('Wygląd, układ i notacja', 'Appearance, Layout & Notation')}</h3>
-        <div style="display:grid;grid-template-columns:1fr 1fr;gap:28px;">
-          <div style="display:flex;flex-direction:column;gap:18px;">
+    let tabBodyHtml = '';
+    if (activeSettingsTab === 'appearance') {
+      const scaleInfo = computeUiScaleProfile();
+      const dprPct = Math.round(scaleInfo.dpr * 100);
+      tabBodyHtml = `
+        <div class="settings-grid-2">
+          <div class="settings-group-card">
+            <div class="settings-group-title">${t('Motyw i Język', 'Theme & Language')}</div>
             <div>
               <div class="section-label">${t('Motyw kolorystyczny', 'Color Theme')}</div>
               <div class="btn-grid-3">
-                <button class="chip-btn ${curTheme==='dark'?'active':''}" style="padding:7px 6px;font-size:12px;" onclick="setThemeMode('dark')">${t('Ciemny', 'Dark')}</button>
-                <button class="chip-btn ${curTheme==='light'?'active':''}" style="padding:7px 6px;font-size:12px;" onclick="setThemeMode('light')">${t('Jasny', 'Light')}</button>
-                <button class="chip-btn ${curTheme==='system'?'active':''}" style="padding:7px 6px;font-size:12px;" onclick="setThemeMode('system')">${t('Systemowy', 'System')}</button>
+                <button class="chip-btn ${curTheme==='dark'?'active':''}" onclick="setThemeMode('dark')">${t('Ciemny', 'Dark')}</button>
+                <button class="chip-btn ${curTheme==='light'?'active':''}" onclick="setThemeMode('light')">${t('Jasny', 'Light')}</button>
+                <button class="chip-btn ${curTheme==='system'?'active':''}" onclick="setThemeMode('system')">${t('Systemowy', 'System')}</button>
               </div>
             </div>
-
             <div>
-              <div class="section-label">${t('Styl wizualny aplikacji (5 motywów)', 'Application Visual Style (5 themes)')}</div>
-              <div class="btn-grid-2">
-                <button class="chip-btn ${(state.uiStyle||'classic')==='classic'?'active':''}" style="padding:8px 6px;font-size:12px;" onclick="setUiStyle('classic')">${t('Klasyczny Studio', 'Classic Studio')}</button>
-                <button class="chip-btn ${state.uiStyle==='modern'?'active':''}" style="padding:8px 6px;font-size:12px;" onclick="setUiStyle('modern')">Neo-Glass Studio</button>
-                <button class="chip-btn ${state.uiStyle==='rack'?'active':''}" style="padding:8px 6px;font-size:12px;" onclick="setUiStyle('rack')">Hardware Amp Rack</button>
-                <button class="chip-btn ${state.uiStyle==='bento'?'active':''}" style="padding:8px 6px;font-size:12px;" onclick="setUiStyle('bento')">${uiIcon('sparkle')} Pro Bento Studio</button>
-                <button class="chip-btn ${state.uiStyle==='luthier'?'active':''}" style="grid-column:1 / -1;padding:9px 10px;font-size:12.5px;font-weight:800;" onclick="setUiStyle('luthier')">${uiIcon('sparkle')} ${t('Minimal Studio (Nowy UI — Beta)', 'Minimal Studio (New UI — Beta)')}</button>
-              </div>
-              <div style="font-size:11px;color:var(--text-muted);margin-top:4px;">${t('Nowy motyw „Minimal Studio” upraszcza kształty (bezramkowe zakładki podkreślane linią, spokojne monochromatyczne pigułki, brak ciężkich cieni i zbędnych obramowań). W każdej chwili wrócisz jednym kliknięciem do „Klasycznego Studio”.', 'Minimal Studio simplifies UI shapes into borderless underline tabs, flat monochrome pills, and clean calm hierarchy. Switch back to Classic Studio anytime.')}</div>
+              <div class="section-label">${t('Styl aplikacji', 'Application Style')}</div>
+              <select onchange="setUiStyle(this.value)">
+                <option value="classic" ${(state.uiStyle||'classic')==='classic'?'selected':''}>${t('Klasyczny Studio', 'Classic Studio')}</option>
+                <option value="modern" ${state.uiStyle==='modern'?'selected':''}>Neo-Glass Studio</option>
+                <option value="rack" ${state.uiStyle==='rack'?'selected':''}>Hardware Amp Rack</option>
+                <option value="bento" ${state.uiStyle==='bento'?'selected':''}>Pro Bento Studio</option>
+                <option value="luthier" ${state.uiStyle==='luthier'?'selected':''}>${t('Minimal Studio (Beta)', 'Minimal Studio (Beta)')}</option>
+              </select>
             </div>
-
-            <div>
-              <div class="section-label">${t('Układ przestrzeni roboczej (Nawigacja)', 'Workspace Layout (Navigation)')}</div>
-              <div class="ear-seg-row">
-                <button class="ear-seg-btn ${curLayout==='sidebar'?'active':''}"
-                        onclick="setUiLayout('sidebar')">${t('Boczny pasek (Klasyczny)', 'Left Sidebar (Classic)')}</button>
-                <button class="ear-seg-btn ${curLayout==='topdeck'?'active':''}"
-                        onclick="setUiLayout('topdeck')">${t('Górny Deck (Widescreen +205px)', 'Top Deck (Widescreen)')}</button>
-              </div>
-            </div>
-
-            <div>
-              <div class="section-label">${t('Znaczniki progów', 'Fret Markers')}</div>
-              <div class="ear-seg-row">
-                <button class="ear-seg-btn ${curFretMarkers==='dots'?'active':''}"
-                        onclick="state.fretMarkersMode='dots';saveSettings();drawFretboard();renderStageAndInspector()">${t('Kropki', 'Dots')}</button>
-                <button class="ear-seg-btn ${curFretMarkers==='numbers'?'active':''}"
-                        onclick="state.fretMarkersMode='numbers';saveSettings();drawFretboard();renderStageAndInspector()">${t('Numery', 'Numbers')}</button>
-              </div>
-            </div>
-
-            <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;">
-              <div>
-                <div style="font-size:13.5px;font-weight:700;">${t('Numeruj wszystkie progi', 'Number all frets')}</div>
-                <div style="font-size:11.5px;color:var(--text-muted);margin-top:2px;">${t('Wyświetl numer pod każdym progiem od 1 do 24', 'Display numbers on every fret from 1 to 24')}</div>
-              </div>
-              <button class="ear-toggle-switch ${state.numberAllFrets?'on':''}"
-                      onclick="state.numberAllFrets=!state.numberAllFrets;saveSettings();drawFretboard();renderStageAndInspector()"></button>
-            </div>
-
-            <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;">
-              <div>
-                <div style="font-size:13.5px;font-weight:700;">${t('Margines podstrunnicy w ćwiczeniach', 'Exercise fretboard margin')}</div>
-                <div style="font-size:11.5px;color:var(--text-muted);margin-top:2px;">${t('Pokaż ±2 dodatkowe progi wokół zakresu ćwiczenia TAB', 'Show ±2 extra frets around the TAB exercise range')}</div>
-              </div>
-              <button class="ear-toggle-switch ${state.fretboardMargin!==false?'on':''}"
-                      onclick="state.fretboardMargin=!(state.fretboardMargin!==false);saveSettings();renderStageAndInspector()"></button>
-            </div>
-          </div>
-
-          <div style="display:flex;flex-direction:column;gap:18px;">
             <div>
               <div class="section-label">${t('Język', 'Language')}</div>
               <select onchange="setUiLanguage(this.value)">
@@ -13448,66 +13630,39 @@ async function renderStageAndInspector() {
                 <option value="en" ${curLang==='en'?'selected':''}>English</option>
               </select>
             </div>
+          </div>
 
+          <div class="settings-group-card">
+            <div class="settings-group-title">${t('Układ i Skalowanie', 'Layout & Scaling')}</div>
             <div>
-              <div class="section-label">${t('Tryb instrumentu (Liczba widocznych strun)', 'Instrument Mode (Visible Strings)')}</div>
+              <div class="section-label">${t('Nawigacja', 'Navigation')}</div>
               <div class="ear-seg-row">
-                <button class="ear-seg-btn ${!state.bass4Mode?'active':''}"
-                        onclick="setBass4Mode(false)">${uiIcon('guitar')} ${t('Gitara (6 strun)', 'Guitar (6 strings)')}</button>
-                <button class="ear-seg-btn ${state.bass4Mode?'active':''}"
-                        onclick="setBass4Mode(true)">${uiIcon('guitar')} ${t('Bas 4-str. (ukryj B i e)', '4-String Bass (hide B & e)')}</button>
-              </div>
-              <div style="font-size:11px;color:var(--text-muted);margin-top:4px;">${t('Zachowuje pełną teorię, ukrywając 2 wysokie struny na gryfie i w TAB oraz przełączając zestawy na E–A–D–G.', 'Keeps full theory while hiding the 2 thin strings on fretboard & TAB and targeting E–A–D–G.')}</div>
-            </div>
-
-            <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;">
-              <div>
-                <div class="section-label" style="margin:0 0 3px;">${t('Notacja', 'Notation')}</div>
-                <div style="font-size:13.5px;font-weight:700;">${t('Pokaż tabulaturę (TAB)', 'Show tablature (TAB)')}</div>
-              </div>
-              <button class="ear-toggle-switch ${state.tabCreationEnabled?'on':''}"
-                      onclick="state.tabCreationEnabled=!state.tabCreationEnabled;if(!state.tabCreationEnabled)state.exerciseShowStaff=true;saveSettings();renderStageAndInspector()"></button>
-            </div>
-
-            <div>
-              <div class="section-label">${t('Domyślny klucz pięciolinii', 'Default staff clef')}</div>
-              <div class="ear-seg-row">
-                <button class="ear-seg-btn ${state.exerciseClef==='treble'?'active':''}"
-                        onclick="state.exerciseClef='treble';saveSettings();renderStageAndInspector()">${t('Wiolinowy', 'Treble')}</button>
-                <button class="ear-seg-btn ${state.exerciseClef==='bass'?'active':''}"
-                        onclick="state.exerciseClef='bass';saveSettings();renderStageAndInspector()">${t('Basowy', 'Bass')}</button>
-                <button class="ear-seg-btn ${state.exerciseClef==='auto'?'active':''}"
-                        onclick="state.exerciseClef='auto';saveSettings();renderStageAndInspector()">Auto</button>
+                <button class="ear-seg-btn ${curLayout==='sidebar'?'active':''}" onclick="setUiLayout('sidebar')">${t('Boczny pasek', 'Left Sidebar')}</button>
+                <button class="ear-seg-btn ${curLayout==='topdeck'?'active':''}" onclick="setUiLayout('topdeck')">${t('Górny Deck', 'Top Deck')}</button>
               </div>
             </div>
-
             <div>
               <div class="section-label">${t('Skalowanie interfejsu (Full HD / 2K)', 'Interface Scaling (Full HD / 2K)')}</div>
               <div class="ear-seg-row">
-                <button id="settingsUiScaleBtn_auto" class="ear-seg-btn ${(state.uiScaleMode||'auto')==='auto'?'active':''}"
-                        onclick="setUiScaleMode('auto')">Auto</button>
-                <button id="settingsUiScaleBtn_fhd" class="ear-seg-btn ${state.uiScaleMode==='fhd'?'active':''}"
-                        onclick="setUiScaleMode('fhd')">Full HD (88%)</button>
-                <button id="settingsUiScaleBtn_100" class="ear-seg-btn ${state.uiScaleMode==='100'?'active':''}"
-                        onclick="setUiScaleMode('100')">100%</button>
-                <button id="settingsUiScaleBtn_2k" class="ear-seg-btn ${state.uiScaleMode==='2k'?'active':''}"
-                        onclick="setUiScaleMode('2k')">2K (114%)</button>
+                <button id="settingsUiScaleBtn_auto" class="ear-seg-btn ${(state.uiScaleMode||'auto')==='auto'?'active':''}" onclick="setUiScaleMode('auto')">Auto</button>
+                <button id="settingsUiScaleBtn_fhd" class="ear-seg-btn ${state.uiScaleMode==='fhd'?'active':''}" onclick="setUiScaleMode('fhd')">Full HD (88%)</button>
+                <button id="settingsUiScaleBtn_100" class="ear-seg-btn ${state.uiScaleMode==='100'?'active':''}" onclick="setUiScaleMode('100')">100%</button>
+                <button id="settingsUiScaleBtn_2k" class="ear-seg-btn ${state.uiScaleMode==='2k'?'active':''}" onclick="setUiScaleMode('2k')">2K (114%)</button>
               </div>
-              <div id="settingsUiScaleInfo" style="font-size:11.5px;color:var(--accent);font-weight:600;margin-top:6px;">
-                ${(() => {
-                  const info = computeUiScaleProfile();
-                  const dprPct = Math.round(info.dpr * 100);
-                  return `${t('Aktywny profil', 'Active profile')}: ${info.profile === '2k' ? '2K' : 'FHD'} (${Math.round(info.zoom * 100)}%) · ${info.vw}×${info.vh} px (DPI: ${dprPct}%)`;
-                })()}
+              <div id="settingsUiScaleInfo" style="font-size:11.5px;color:var(--accent);font-weight:600;margin-top:8px;">
+                ${t('Aktywny profil', 'Active profile')}: ${scaleInfo.profile === '2k' ? '2K' : 'FHD'} (${Math.round(scaleInfo.zoom * 100)}%) · ${scaleInfo.vw}×${scaleInfo.vh} px (DPI: ${dprPct}%)
               </div>
             </div>
           </div>
-        </div>
-
-        <!-- SEKCJA 2: URZĄDZENIA AUDIO, MIKROFON I GŁOŚNOŚĆ -->
-        <h3 style="font-size:17px;font-weight:800;border-bottom:1px solid var(--border);padding-bottom:8px;">${t('Audio, mikrofon i głośność', 'Audio, Microphone & Volume')}</h3>
-        <div style="display:grid;grid-template-columns:1fr 1fr;gap:28px;">
-          <div style="display:flex;flex-direction:column;gap:12px;">
+        </div>`;
+    } else if (activeSettingsTab === 'audio') {
+      const sensOff = dspThresholdToSensOffset(state.dspThresholdOn);
+      const thinOff = dspHighToFineOffset(state.dspHighThresholdOn, sensOff);
+      const thinLbl = thinOff === 0 ? t('Domyślna', 'Default') : (thinOff > 0 ? `+${thinOff} (${t('czulsze', 'more sens.')})` : `${thinOff} (${t('mniej czułe', 'less sens.')})`);
+      tabBodyHtml = `
+        <div class="settings-grid-2">
+          <div class="settings-group-card">
+            <div class="settings-group-title">${t('Urządzenia i Głośność', 'Devices & Volume')}</div>
             <div>
               <div class="section-label">${t('Wejście (mikrofon / interfejs)', 'Input (microphone / interface)')}</div>
               <select id="audioInputSelect" onchange="onAudioInputChanged(this.value)">
@@ -13520,152 +13675,216 @@ async function renderStageAndInspector() {
                 <option value="default">${t('Domyślne urządzenie odtwarzania', 'System default output')}</option>
               </select>
             </div>
-            <button class="chip-btn" style="width:fit-content;padding:6px 14px;" onclick="refreshAudioDevices(true)">${uiIcon('refresh')} ${t('Wykryj urządzenia', 'Refresh devices')}</button>
-            <div style="margin-top:4px;padding:12px;border-radius:10px;background:var(--bg-card);border:1px solid var(--border);display:flex;flex-direction:column;gap:10px;">
-              <div class="section-label" style="margin:0;">${t('Detekcja polifoniczna (PitchPlease WASM)', 'Polyphonic detection (PitchPlease WASM)')}</div>
-              <div class="btn-grid-3">
-                <button class="chip-btn ${(state.dspModel||'fast')==='fast'?'active':''}" onclick="setDspModel('fast')">${t('Wzmacniacz / Fast', 'Amp / Fast')}</button>
-                <button class="chip-btn ${state.dspModel==='voice'?'active':''}" onclick="setDspModel('voice')">${t('Gitara / Głos', 'Guitar / Voice')}</button>
-                <button class="chip-btn ${state.dspModel==='piano'?'active':''}" onclick="setDspModel('piano')">${t('Akustyk / Clean', 'Acoustic / Clean')}</button>
-              </div>
-              <button class="chip-btn ${(state.dspAmpPreEq !== false)?'active':''}" style="width:100%;padding:6px 10px;font-size:11.5px;text-align:left;" onclick="toggleDspAmpPreEq()">
-                ${(state.dspAmpPreEq !== false)
-                  ? t('' + uiIcon('volume') + ' Filtr wzmacniacza/mikrofonu (EQ + wzmocnienie cienkich strun): WŁ', '' + uiIcon('volume') + ' Amp/Mic EQ + thin-string boost: ON')
-                  : t('' + uiIcon('mic-off') + ' Filtr wzmacniacza/mikrofonu (surowy sygnał): WYŁ', '' + uiIcon('mic-off') + ' Amp/Mic EQ (raw input): OFF')}
+            <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+              <button class="chip-btn" style="padding:7px 12px;" onclick="refreshAudioDevices(true)">${uiIcon('refresh')} ${t('Wykryj urządzenia', 'Refresh devices')}</button>
+              <button id="settingsToggleMicBtn" class="action-btn" style="padding:7px 14px;font-size:12.5px;background:${micStream ? 'var(--red)' : 'var(--accent)'};color:${micStream ? '#ffffff' : '#120e0a'};" onclick="toggleLiveAudio()">
+                ${micStream ? `${uiIcon('mic-off')} ${t('Wyłącz mikrofon', 'Turn off mic')}` : `${uiIcon('mic')} ${t('Włącz mikrofon', 'Turn on mic')}`}
               </button>
-              ${(() => {
-                const sensOff = dspThresholdToSensOffset(state.dspThresholdOn);
-                const thinOff = dspHighToFineOffset(state.dspHighThresholdOn, sensOff);
-                const thinLbl = thinOff === 0 ? t('Domyślna', 'Default') : (thinOff > 0 ? `+${thinOff} (${t('czulsze', 'more sens.')})` : `${thinOff} (${t('mniej czułe', 'less sens.')})`);
-                return `
-                  <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">
-                    <div>
-                      <div style="display:flex;justify-content:space-between;align-items:center;font-size:11px;margin-bottom:4px;gap:6px;">
-                        <span style="color:var(--text-muted);">${t('Wrażliwość wykrywania', 'Detection sensitivity')}</span>
-                        <div style="display:inline-flex;align-items:center;gap:4px;">
-                          <strong id="dspThresholdOnLbl" style="color:var(--accent);">${formatDspSensOffset(sensOff)}</strong>
-                          ${(sensOff !== 0 || thinOff !== 0) ? `<button class="chip-btn" style="padding:1px 6px;font-size:10px;" onclick="resetDspSensitivityDefault()" title="${t('Przywróć sprawdzoną wartość domyślną', 'Reset to verified default')}">${t('Domyślna', 'Default')}</button>` : ''}
-                        </div>
-                      </div>
-                      <div style="display:flex;align-items:center;gap:6px;">
-                        <button class="chip-btn" style="padding:2px 8px;font-size:12px;font-weight:800;" ${sensOff <= -5 ? 'disabled' : ''} onclick="setDspSensitivityOffset(${sensOff - 1})" title="${t('Mniejsza czułość (odcina szum)', 'Less sensitive (cuts noise)')}">−</button>
-                        <input id="dspSensitivityOffsetSlider" type="range" min="-5" max="5" step="1" value="${sensOff}" style="width:100%;"
-                               oninput="const off=parseInt(this.value,10)||0;const f=dspHighToFineOffset(state.dspHighThresholdOn,dspThresholdToSensOffset(state.dspThresholdOn));const m=dspSensitivityOffsetToThresholds(off,f);state.dspThresholdOn=m.thresholdOn;state.dspHighThresholdOn=m.highThresholdOn;const lbl=document.getElementById('dspThresholdOnLbl');if(lbl)lbl.textContent=formatDspSensOffset(m.offset);if(livePitchPleaseDetector)livePitchPleaseDetector.updateConfig({thresholdOn:state.dspThresholdOn,highThresholdOn:state.dspHighThresholdOn});"
-                               onchange="setDspSensitivityOffset(parseInt(this.value,10))">
-                        <button class="chip-btn" style="padding:2px 8px;font-size:12px;font-weight:800;" ${sensOff >= 5 ? 'disabled' : ''} onclick="setDspSensitivityOffset(${sensOff + 1})" title="${t('Większa czułość (łapie cichsze nuty)', 'More sensitive (catches softer notes)')}">+</button>
-                      </div>
-                    </div>
-                    <div>
-                      <div style="display:flex;justify-content:space-between;align-items:center;font-size:11px;margin-bottom:4px;gap:6px;">
-                        <span style="color:var(--text-muted);">${t('Cienkie struny (G3–E1)', 'Thin strings (G3–E1)')}</span>
-                        <strong id="dspHighThresholdOnLbl" style="color:var(--accent);">${thinLbl}</strong>
-                      </div>
-                      <div style="display:flex;align-items:center;gap:6px;">
-                        <button class="chip-btn" style="padding:2px 8px;font-size:12px;font-weight:800;" ${thinOff <= -3 ? 'disabled' : ''} onclick="setDspThinSensitivityOffset(${thinOff - 1})" title="${t('Mniejsza czułość cienkich strun', 'Less sensitive on thin strings')}">−</button>
-                        <input id="dspThinSensitivityOffsetSlider" type="range" min="-3" max="3" step="1" value="${thinOff}" style="width:100%;"
-                               oninput="const f=parseInt(this.value,10)||0;const mainOff=dspThresholdToSensOffset(state.dspThresholdOn);const m=dspSensitivityOffsetToThresholds(mainOff,f);state.dspHighThresholdOn=m.highThresholdOn;const lbl=document.getElementById('dspHighThresholdOnLbl');if(lbl)lbl.textContent=(m.fineHighOffset===0?t('Domyślna','Default'):(m.fineHighOffset>0?'+'+m.fineHighOffset+' ('+t('czulsze','more sens.')+')':m.fineHighOffset+' ('+t('mniej czułe','less sens.')+')'));if(livePitchPleaseDetector)livePitchPleaseDetector.updateConfig({highThresholdOn:state.dspHighThresholdOn});"
-                               onchange="setDspThinSensitivityOffset(parseInt(this.value,10))">
-                        <button class="chip-btn" style="padding:2px 8px;font-size:12px;font-weight:800;" ${thinOff >= 3 ? 'disabled' : ''} onclick="setDspThinSensitivityOffset(${thinOff + 1})" title="${t('Większa czułość cienkich strun', 'More sensitive on thin strings')}">+</button>
-                      </div>
-                    </div>
+            </div>
+            <div style="border-top:1px solid var(--border);padding-top:10px;display:flex;flex-direction:column;gap:10px;">
+              <div>
+                <div style="display:flex;justify-content:space-between;font-size:12px;margin-bottom:4px;">
+                  <span class="section-label" style="margin:0;">${t('Głośność syntezatora', 'Synth volume')}</span>
+                  <strong id="synthVolLbl" style="color:var(--accent);">${synthVolPct}%</strong>
+                </div>
+                <input type="range" min="10" max="100" step="5" value="${synthVolPct}" style="width:100%;"
+                       oninput="const p=parseInt(this.value,10)||85;state.synthVolume=p/100;const l=document.getElementById('synthVolLbl');if(l)l.textContent=p+'%';"
+                       onchange="state.synthVolume=parseInt(this.value,10)/100;saveSettings();">
+              </div>
+              <div>
+                <div style="display:flex;justify-content:space-between;font-size:12px;margin-bottom:4px;">
+                  <span class="section-label" style="margin:0;">${t('Głośność metronomu', 'Metronome volume')}</span>
+                  <strong id="metroVolLbl" style="color:var(--accent);">${metroVolPct}%</strong>
+                </div>
+                <input type="range" min="10" max="100" step="5" value="${metroVolPct}" style="width:100%;"
+                       oninput="const p=parseInt(this.value,10)||75;state.metronomeVolume=p/100;const l=document.getElementById('metroVolLbl');if(l)l.textContent=p+'%';"
+                       onchange="state.metronomeVolume=parseInt(this.value,10)/100;saveSettings();">
+              </div>
+            </div>
+          </div>
+
+          <div class="settings-group-card">
+            <div class="settings-group-title">${t('Detekcja dźwięku (PitchPlease WASM)', 'Pitch Detection (PitchPlease WASM)')}</div>
+            <div>
+              <div class="section-label">${t('Model detekcji', 'Detection model')}</div>
+              <div class="btn-grid-3">
+                <button class="chip-btn ${(state.dspModel||'fast')==='fast'?'active':''}" onclick="setDspModel('fast')">${t('Wzmacniacz', 'Amp / Fast')}</button>
+                <button class="chip-btn ${state.dspModel==='voice'?'active':''}" onclick="setDspModel('voice')">${t('Gitara / Głos', 'Guitar / Voice')}</button>
+                <button class="chip-btn ${state.dspModel==='piano'?'active':''}" onclick="setDspModel('piano')">${t('Akustyk', 'Acoustic')}</button>
+              </div>
+            </div>
+            <div class="settings-row">
+              <div>
+                <div style="font-size:13px;font-weight:700;">${t('Filtr EQ wzmacniacza / mikrofonu', 'Amp / mic EQ filter')}</div>
+                <div style="font-size:11.5px;color:var(--text-muted);">${t('Delikatnie wzmacnia cienkie struny i wycina dudnienie', 'Boosts thin strings and cuts low rumble')}</div>
+              </div>
+              <button class="ear-toggle-switch ${(state.dspAmpPreEq !== false)?'on':''}" onclick="toggleDspAmpPreEq()"></button>
+            </div>
+            <div style="display:flex;flex-direction:column;gap:12px;">
+              <div>
+                <div style="display:flex;justify-content:space-between;align-items:center;font-size:11.5px;margin-bottom:4px;gap:6px;">
+                  <span style="color:var(--text-muted);">${t('Wrażliwość wykrywania', 'Detection sensitivity')}</span>
+                  <div style="display:inline-flex;align-items:center;gap:4px;">
+                    <strong id="dspThresholdOnLbl" style="color:var(--accent);">${formatDspSensOffset(sensOff)}</strong>
+                    ${(sensOff !== 0 || thinOff !== 0) ? `<button class="chip-btn" style="padding:1px 6px;font-size:10px;" onclick="resetDspSensitivityDefault()">${t('Domyślna', 'Default')}</button>` : ''}
                   </div>
-                `;
-              })()}
-              <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
-                <button class="chip-btn" style="padding:6px 12px;font-weight:700;" ${state.dspCalibrating ? 'disabled' : ''} onclick="startGuitarMicCalibration()">
-                  ${uiIcon('guitar')} ${state.dspCalibrating ? t('Kalibracja w toku...', 'Calibrating...') : t('Kalibruj z gitary (5s)', 'Calibrate from guitar (5s)')}
-                </button>
-                <span id="dspCalibStatusLabel" style="font-size:11.5px;color:${state.dspCalibrated ? '#4ade80' : 'var(--text-muted)'};">
-                  ${state.dspCalibStatus || (state.dspCalibrated ? t('Skalibrowano pod Twoją gitarę', 'Calibrated for your guitar') : t('Samoadaptacja Zero-Calibration aktywna (opcjonalna kalibracja 5s)', 'Zero-Calibration auto-adapt active (optional 5s calibration)'))}
-                </span>
+                </div>
+                <div style="display:flex;align-items:center;gap:6px;">
+                  <button class="chip-btn" style="padding:2px 8px;font-size:12px;font-weight:800;" ${sensOff <= -5 ? 'disabled' : ''} onclick="setDspSensitivityOffset(${sensOff - 1})">−</button>
+                  <input id="dspSensitivityOffsetSlider" type="range" min="-5" max="5" step="1" value="${sensOff}" style="width:100%;"
+                         oninput="const off=parseInt(this.value,10)||0;const f=dspHighToFineOffset(state.dspHighThresholdOn,dspThresholdToSensOffset(state.dspThresholdOn));const m=dspSensitivityOffsetToThresholds(off,f);state.dspThresholdOn=m.thresholdOn;state.dspHighThresholdOn=m.highThresholdOn;const lbl=document.getElementById('dspThresholdOnLbl');if(lbl)lbl.textContent=formatDspSensOffset(m.offset);if(livePitchPleaseDetector)livePitchPleaseDetector.updateConfig({thresholdOn:state.dspThresholdOn,highThresholdOn:state.dspHighThresholdOn});"
+                         onchange="setDspSensitivityOffset(parseInt(this.value,10))">
+                  <button class="chip-btn" style="padding:2px 8px;font-size:12px;font-weight:800;" ${sensOff >= 5 ? 'disabled' : ''} onclick="setDspSensitivityOffset(${sensOff + 1})">+</button>
+                </div>
               </div>
+              <div>
+                <div style="display:flex;justify-content:space-between;align-items:center;font-size:11.5px;margin-bottom:4px;gap:6px;">
+                  <span style="color:var(--text-muted);">${t('Cienkie struny (G3–E1)', 'Thin strings (G3–E1)')}</span>
+                  <strong id="dspHighThresholdOnLbl" style="color:var(--accent);">${thinLbl}</strong>
+                </div>
+                <div style="display:flex;align-items:center;gap:6px;">
+                  <button class="chip-btn" style="padding:2px 8px;font-size:12px;font-weight:800;" ${thinOff <= -3 ? 'disabled' : ''} onclick="setDspThinSensitivityOffset(${thinOff - 1})">−</button>
+                  <input id="dspThinSensitivityOffsetSlider" type="range" min="-3" max="3" step="1" value="${thinOff}" style="width:100%;"
+                         oninput="const f=parseInt(this.value,10)||0;const mainOff=dspThresholdToSensOffset(state.dspThresholdOn);const m=dspSensitivityOffsetToThresholds(mainOff,f);state.dspHighThresholdOn=m.highThresholdOn;const lbl=document.getElementById('dspHighThresholdOnLbl');if(lbl)lbl.textContent=(m.fineHighOffset===0?t('Domyślna','Default'):(m.fineHighOffset>0?'+'+m.fineHighOffset+' ('+t('czulsze','more sens.')+')':m.fineHighOffset+' ('+t('mniej czułe','less sens.')+')'));if(livePitchPleaseDetector)livePitchPleaseDetector.updateConfig({highThresholdOn:state.dspHighThresholdOn});"
+                         onchange="setDspThinSensitivityOffset(parseInt(this.value,10))">
+                  <button class="chip-btn" style="padding:2px 8px;font-size:12px;font-weight:800;" ${thinOff >= 3 ? 'disabled' : ''} onclick="setDspThinSensitivityOffset(${thinOff + 1})">+</button>
+                </div>
+              </div>
+            </div>
+            <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding-top:4px;border-top:1px solid var(--border);">
+              <button class="chip-btn" style="padding:6px 12px;font-weight:700;" ${state.dspCalibrating ? 'disabled' : ''} onclick="startGuitarMicCalibration()">
+                ${uiIcon('guitar')} ${state.dspCalibrating ? t('Kalibracja w toku...', 'Calibrating...') : t('Kalibruj z gitary (5s)', 'Calibrate from guitar (5s)')}
+              </button>
+              <span id="dspCalibStatusLabel" style="font-size:11.5px;color:${state.dspCalibrated ? '#4ade80' : 'var(--text-muted)'};">
+                ${state.dspCalibStatus || (state.dspCalibrated ? t('Skalibrowano', 'Calibrated') : t('Samoadaptacja aktywna', 'Auto-adapt active'))}
+              </span>
             </div>
           </div>
-          <div style="display:flex;flex-direction:column;gap:12px;">
+        </div>`;
+    } else if (activeSettingsTab === 'fretboard') {
+      tabBodyHtml = `
+        <div class="settings-grid-2">
+          <div class="settings-group-card">
+            <div class="settings-group-title">${t('Instrument i Gryf', 'Instrument & Fretboard')}</div>
             <div>
-              <div style="display:flex;justify-content:space-between;font-size:12px;margin-bottom:4px;">
-                <span class="section-label" style="margin:0;">${t('Głośność syntezatora', 'Synth volume')}</span>
-                <strong id="synthVolLbl" style="color:var(--accent);">${synthVolPct}%</strong>
+              <div class="section-label">${t('Tryb instrumentu', 'Instrument Mode')}</div>
+              <div class="ear-seg-row">
+                <button class="ear-seg-btn ${!state.bass4Mode?'active':''}" onclick="setBass4Mode(false)">${uiIcon('guitar')} ${t('Gitara (6 strun)', 'Guitar (6 str.)')}</button>
+                <button class="ear-seg-btn ${state.bass4Mode?'active':''}" onclick="setBass4Mode(true)">${uiIcon('guitar')} ${t('Bas (4 struny)', 'Bass (4 str.)')}</button>
               </div>
-              <input type="range" min="10" max="100" step="5" value="${synthVolPct}" style="width:100%;"
-                     oninput="const p=parseInt(this.value,10)||85;state.synthVolume=p/100;const l=document.getElementById('synthVolLbl');if(l)l.textContent=p+'%';"
-                     onchange="state.synthVolume=parseInt(this.value,10)/100;saveSettings();">
             </div>
             <div>
-              <div style="display:flex;justify-content:space-between;font-size:12px;margin-bottom:4px;">
-                <span class="section-label" style="margin:0;">${t('Głośność metronomu', 'Metronome volume')}</span>
-                <strong id="metroVolLbl" style="color:var(--accent);">${metroVolPct}%</strong>
-              </div>
-              <input type="range" min="10" max="100" step="5" value="${metroVolPct}" style="width:100%;"
-                     oninput="const p=parseInt(this.value,10)||75;state.metronomeVolume=p/100;const l=document.getElementById('metroVolLbl');if(l)l.textContent=p+'%';"
-                     onchange="state.metronomeVolume=parseInt(this.value,10)/100;saveSettings();">
+              <div class="section-label">${t('Domyślny strój gitary', 'Default tuning')}</div>
+              <select onchange="selectPresetTuning(this.value)">
+                ${state.initData.tunings.map(tt => `<option value="${tt.id}" ${tt.id===state.tuningId?'selected':''}>${tt.name}</option>`).join('')}
+                <option value="custom" ${state.tuningId==='custom'?'selected':''}>${t('Własny strój', 'Custom tuning')}</option>
+              </select>
             </div>
-            <button id="settingsToggleMicBtn" class="action-btn" style="width:100%;padding:10px;font-size:13px;background:${micStream ? 'var(--red)' : 'var(--accent)'};color:${micStream ? '#ffffff' : '#120e0a'};" onclick="toggleLiveAudio()">
-              ${micStream ? t('' + uiIcon('mic-off') + ' Wyłącz mikrofon', '' + uiIcon('mic-off') + ' Turn off microphone') : t('' + uiIcon('mic') + ' Włącz mikrofon', '' + uiIcon('mic') + ' Turn on microphone')}
-            </button>
-          </div>
-        </div>
-
-        <!-- SEKCJA 3: PRAKTYKA, GRYF I PODKŁAD -->
-        <h3 style="font-size:17px;font-weight:800;border-bottom:1px solid var(--border);padding-bottom:8px;">${t('Praktyka, gryf i podkład', 'Practice, Fretboard & Backing')}</h3>
-        <div style="display:grid;grid-template-columns:1fr 1fr;gap:28px;">
-          <div style="display:flex;flex-direction:column;gap:16px;">
             <div>
-              <div class="section-label">${t('Tolerancja stroika i detekcji / Poziom', 'Tuner & detection tolerance / Level')}</div>
-              <div class="btn-grid-3">
-                <button class="chip-btn ${state.skillLevel==='beginner'?'active':''}"
-                        onclick="state.skillLevel='beginner';saveSettings();renderStageAndInspector()">${t('Początkujący', 'Beginner')}</button>
-                <button class="chip-btn ${state.skillLevel==='intermediate'?'active':''}"
-                        onclick="state.skillLevel='intermediate';saveSettings();renderStageAndInspector()">${t('Średni', 'Intermediate')}</button>
-                <button class="chip-btn ${state.skillLevel==='advanced'?'active':''}"
-                        onclick="state.skillLevel='advanced';saveSettings();renderStageAndInspector()">${t('Zaawansowany', 'Advanced')}</button>
-              </div>
-              <div style="font-size:12px;color:var(--text-muted);margin-top:6px;">${skillDesc}</div>
-            </div>
-
-            <div>
-              <div class="section-label">${t('Liczba progów na gryfie', 'Frets on fretboard')}</div>
+              <div class="section-label">${t('Liczba progów', 'Number of frets')}</div>
               <div style="display:grid;grid-template-columns:repeat(5,1fr);gap:6px;">
-                ${[12, 15, 21, 22, 24].map(nf => `
-                  <button class="chip-btn ${state.maxDisplayedFret===nf?'active':''}" onclick="setMaxFrets(${nf})">${nf}</button>
-                `).join('')}
+                ${[12, 15, 21, 22, 24].map(nf => `<button class="chip-btn ${state.maxDisplayedFret===nf?'active':''}" onclick="setMaxFrets(${nf})">${nf}</button>`).join('')}
               </div>
             </div>
-
             <div>
-              <div class="section-label">${t('Kierunek ogrywania w zakładce Arpeggio', 'Default Arpeggio playback direction')}</div>
-              <div class="btn-grid-3">
-                <button class="chip-btn ${(state.arpDirection ?? 1)===1?'active':''}"
-                        onclick="state.arpDirection=1;saveSettings();renderStageAndInspector()">↓ ${t('W dół', 'Down')}</button>
-                <button class="chip-btn ${state.arpDirection===0?'active':''}"
-                        onclick="state.arpDirection=0;saveSettings();renderStageAndInspector()">↕ ${t('Dół-góra', 'Down-Up')}</button>
-                <button class="chip-btn ${state.arpDirection===2?'active':''}"
-                        onclick="state.arpDirection=2;saveSettings();renderStageAndInspector()">↑ ${t('W górę', 'Up')}</button>
+              <div class="section-label">${t('Znaczniki progów', 'Fret markers')}</div>
+              <div class="ear-seg-row">
+                <button class="ear-seg-btn ${curFretMarkers==='dots'?'active':''}" onclick="state.fretMarkersMode='dots';saveSettings();drawFretboard();renderStageAndInspector()">${t('Kropki', 'Dots')}</button>
+                <button class="ear-seg-btn ${curFretMarkers==='numbers'?'active':''}" onclick="state.fretMarkersMode='numbers';saveSettings();drawFretboard();renderStageAndInspector()">${t('Numery', 'Numbers')}</button>
               </div>
             </div>
           </div>
 
-          <div style="display:flex;flex-direction:column;gap:16px;">
-            <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;">
+          <div class="settings-group-card">
+            <div class="settings-group-title">${t('Zachowanie i Notacja', 'Behavior & Notation')}</div>
+            <div class="settings-row">
               <div>
-                <div style="font-size:13.5px;font-weight:700;">${t('Blokuj niezaznaczone dźwięki na gryfie', 'Lock unmarked notes on fretboard')}</div>
-                <div style="font-size:11.5px;color:var(--text-muted);margin-top:2px;">${t('Pozwala klikać wyłącznie w dźwięki należące do wybranej skali lub akordu.', 'Only allow clicking notes inside the active scale or chord.')}</div>
+                <div style="font-size:13px;font-weight:700;">${t('Numeruj wszystkie progi (1–24)', 'Number all frets (1–24)')}</div>
               </div>
-              <button class="ear-toggle-switch ${state.lockUnmarkedNotes?'on':''}"
-                      onclick="setLockUnmarkedNotes(!state.lockUnmarkedNotes)"></button>
+              <button class="ear-toggle-switch ${state.numberAllFrets?'on':''}" onclick="state.numberAllFrets=!state.numberAllFrets;saveSettings();drawFretboard();renderStageAndInspector()"></button>
             </div>
-
-            <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;border-top:1px solid var(--border);padding-top:12px;">
+            <div class="settings-row">
               <div>
-                <div style="font-size:13.5px;font-weight:700;">${t('Ruchome głosy w akompaniamencie (Zmiany)', 'Moving inner voices in backing band')}</div>
-                <div style="font-size:11.5px;color:var(--text-muted);margin-top:2px;">${t('Subtelne prowadzenie i przewroty głosów na dalszych miarach długich akordów.', 'Subtle voice-leading inversions on sustained chords in Changes.')}</div>
+                <div style="font-size:13px;font-weight:700;">${t('Margines podstrunnicy (±2 progi)', 'Fretboard margin (±2 frets)')}</div>
               </div>
-              <button class="ear-toggle-switch ${state.movingVoices?'on':''}"
-                      onclick="state.movingVoices=!state.movingVoices;saveSettings();renderStageAndInspector()"></button>
+              <button class="ear-toggle-switch ${state.fretboardMargin!==false?'on':''}" onclick="state.fretboardMargin=!(state.fretboardMargin!==false);saveSettings();renderStageAndInspector()"></button>
             </div>
+            <div class="settings-row">
+              <div>
+                <div style="font-size:13px;font-weight:700;">${t('Blokuj niezaznaczone dźwięki na gryfie', 'Lock unmarked notes')}</div>
+              </div>
+              <button class="ear-toggle-switch ${state.lockUnmarkedNotes?'on':''}" onclick="setLockUnmarkedNotes(!state.lockUnmarkedNotes)"></button>
+            </div>
+            <div class="settings-row">
+              <div>
+                <div style="font-size:13px;font-weight:700;">${t('Pokaż tabulaturę (TAB)', 'Show tablature (TAB)')}</div>
+              </div>
+              <button class="ear-toggle-switch ${state.tabCreationEnabled?'on':''}" onclick="state.tabCreationEnabled=!state.tabCreationEnabled;if(!state.tabCreationEnabled)state.exerciseShowStaff=true;saveSettings();renderStageAndInspector()"></button>
+            </div>
+            <div style="border-top:1px solid var(--border);padding-top:10px;display:flex;flex-direction:column;gap:12px;">
+              <div>
+                <div class="section-label">${t('Domyślny klucz pięciolinii', 'Default staff clef')}</div>
+                <div class="ear-seg-row">
+                  <button class="ear-seg-btn ${state.exerciseClef==='treble'?'active':''}" onclick="state.exerciseClef='treble';saveSettings();renderStageAndInspector()">${t('Wiolinowy', 'Treble')}</button>
+                  <button class="ear-seg-btn ${state.exerciseClef==='bass'?'active':''}" onclick="state.exerciseClef='bass';saveSettings();renderStageAndInspector()">${t('Basowy', 'Bass')}</button>
+                  <button class="ear-seg-btn ${state.exerciseClef==='auto'?'active':''}" onclick="state.exerciseClef='auto';saveSettings();renderStageAndInspector()">Auto</button>
+                </div>
+              </div>
+              <div>
+                <div class="section-label">${t('Znaki chromatyczne', 'Accidentals')}</div>
+                <div class="btn-grid-2">
+                  <button class="chip-btn ${state.accMode===1?'active':''}" onclick="setAccMode(1);saveSettings()">${t('Bemole (♭)', 'Flats (♭)')}</button>
+                  <button class="chip-btn ${state.accMode===2?'active':''}" onclick="setAccMode(2);saveSettings()">${t('Krzyżyki (♯)', 'Sharps (♯)')}</button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>`;
+    } else {
+      tabBodyHtml = `
+        <div class="settings-grid-2">
+          <div class="settings-group-card">
+            <div class="settings-group-title">${t('Stroik i Precyzja', 'Tuner & Precision')}</div>
+            <div>
+              <div class="section-label">${t('Tolerancja stroika / Poziom', 'Tuner tolerance / Level')}</div>
+              <div class="btn-grid-3">
+                <button class="chip-btn ${state.skillLevel==='beginner'?'active':''}" onclick="state.skillLevel='beginner';saveSettings();renderStageAndInspector()">${t('Początkujący', 'Beginner')}</button>
+                <button class="chip-btn ${state.skillLevel==='intermediate'?'active':''}" onclick="state.skillLevel='intermediate';saveSettings();renderStageAndInspector()">${t('Średni', 'Intermediate')}</button>
+                <button class="chip-btn ${state.skillLevel==='advanced'?'active':''}" onclick="state.skillLevel='advanced';saveSettings();renderStageAndInspector()">${t('Zaawansowany', 'Advanced')}</button>
+              </div>
+              <div style="font-size:11.5px;color:var(--text-muted);margin-top:6px;">${skillDesc}</div>
+            </div>
+            <div>
+              <div class="section-label">${t('Kalibracja stroika A4 (Hz)', 'Tuner reference A4 (Hz)')}</div>
+              <div class="btn-grid-3" style="margin-bottom:8px;">
+                <button class="chip-btn ${Math.abs(state.a4ReferenceHz-432)<0.1?'active':''}" onclick="state.a4ReferenceHz=432;saveSettings();renderStageAndInspector()">432 Hz</button>
+                <button class="chip-btn ${Math.abs(state.a4ReferenceHz-440)<0.1?'active':''}" onclick="state.a4ReferenceHz=440;saveSettings();renderStageAndInspector()">440 Hz</button>
+                <button class="chip-btn ${Math.abs(state.a4ReferenceHz-442)<0.1?'active':''}" onclick="state.a4ReferenceHz=442;saveSettings();renderStageAndInspector()">442 Hz</button>
+              </div>
+              <input type="number" value="${state.a4ReferenceHz}" min="415" max="466" step="0.5"
+                     onchange="state.a4ReferenceHz=Math.max(415,Math.min(466,parseFloat(this.value)||440));saveSettings();renderStageAndInspector()">
+            </div>
+          </div>
 
-            <div style="border-top:1px solid var(--border);padding-top:12px;">
-              <div class="section-label">${t('Preferowana skala dla dominant alterowanych (Szukaj)', 'Preferred altered dominant scale (Search)')}</div>
+          <div class="settings-group-card">
+            <div class="settings-group-title">${t('Teoria i Akompaniament', 'Theory & Backing')}</div>
+            <div>
+              <div class="section-label">${t('Kierunek ogrywania w Arpeggio', 'Default Arpeggio direction')}</div>
+              <div class="btn-grid-3">
+                <button class="chip-btn ${(state.arpDirection ?? 1)===1?'active':''}" onclick="state.arpDirection=1;saveSettings();renderStageAndInspector()">↓ ${t('W dół', 'Down')}</button>
+                <button class="chip-btn ${state.arpDirection===0?'active':''}" onclick="state.arpDirection=0;saveSettings();renderStageAndInspector()">↕ ${t('Dół-góra', 'Down-Up')}</button>
+                <button class="chip-btn ${state.arpDirection===2?'active':''}" onclick="state.arpDirection=2;saveSettings();renderStageAndInspector()">↑ ${t('W górę', 'Up')}</button>
+              </div>
+            </div>
+            <div class="settings-row">
+              <div>
+                <div style="font-size:13px;font-weight:700;">${t('Ruchome głosy w akompaniamencie', 'Moving inner voices in backing')}</div>
+                <div style="font-size:11.5px;color:var(--text-muted);">${t('Subtelne przewroty głosów na długich akordach w Zmianach', 'Subtle voice-leading inversions on sustained chords')}</div>
+              </div>
+              <button class="ear-toggle-switch ${state.movingVoices?'on':''}" onclick="state.movingVoices=!state.movingVoices;saveSettings();renderStageAndInspector()"></button>
+            </div>
+            <div style="border-top:1px solid var(--border);padding-top:10px;">
+              <div class="section-label">${t('Preferowana skala dla dominant alterowanych', 'Preferred altered dominant scale')}</div>
               <div style="display:flex;gap:6px;flex-wrap:wrap;">
                 ${[
                   {id:'auto', name:'Auto'},
@@ -13680,35 +13899,37 @@ async function renderStageAndInspector() {
               </div>
             </div>
           </div>
+        </div>`;
+    }
+
+    stage.innerHTML = `
+      <div class="settings-shell">
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;">
+          <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;">
+            <button class="settings-back-btn" onclick="returnFromSettings()" title="${t('Wróć do poprzedniego widoku', 'Return to previous view')}">
+              ← ${t('Wróć', 'Back')}${retView ? `: ${retLabel}` : ''}
+            </button>
+            <div>
+              <h2 style="font-size:21px;font-weight:800;margin:0;">${t('Ustawienia', 'Settings')}</h2>
+              <div style="font-size:12px;color:var(--text-muted);margin-top:2px;">${t('Wszystkie zmiany zapisują się automatycznie.', 'All changes are saved automatically.')}</div>
+            </div>
+          </div>
+          <button class="chip-btn" style="padding:6px 12px;font-size:12px;" onclick="resetAppSettings()">
+            ↺ ${t('Przywróć domyślne', 'Reset defaults')}
+          </button>
         </div>
+
+        <div class="subtabs" style="width:fit-content;max-width:100%;flex-wrap:wrap;">
+          ${settingsTabs.map(st => `
+            <button class="subtab-btn ${activeSettingsTab===st.id?'active':''}" onclick="state.settingsTab='${st.id}';renderStageAndInspector()">${st.label}</button>
+          `).join('')}
+        </div>
+
+        ${tabBodyHtml}
       </div>`;
 
-    insp.innerHTML = `
-      <div>
-        <div class="section-label">${t('DOMYŚLNY STRÓJ GITARY', 'DEFAULT TUNING')}</div>
-        <select onchange="selectPresetTuning(this.value)">
-          ${state.initData.tunings.map(tt => `<option value="${tt.id}" ${tt.id===state.tuningId?'selected':''}>${tt.name}</option>`).join('')}
-          <option value="custom" ${state.tuningId==='custom'?'selected':''}>${t('Własny strój', 'Custom tuning')}</option>
-        </select>
-      </div>
-      <div>
-        <div class="section-label">${t('ZNAKI CHROMATYCZNE', 'ACCIDENTALS')}</div>
-        <div class="btn-grid-2">
-          <button class="chip-btn ${state.accMode===1?'active':''}" onclick="setAccMode(1);saveSettings()">${t('Bemole (♭)', 'Flats (♭)')}</button>
-          <button class="chip-btn ${state.accMode===2?'active':''}" onclick="setAccMode(2);saveSettings()">${t('Krzyżyki (♯)', 'Sharps (♯)')}</button>
-        </div>
-      </div>
-      <div>
-        <div class="section-label">${t('KALIBRACJA STROIKA A4 (Hz)', 'TUNER REFERENCE A4 (Hz)')}</div>
-        <div class="btn-grid-3" style="margin-bottom:6px;">
-          <button class="chip-btn ${Math.abs(state.a4ReferenceHz-432)<0.1?'active':''}" onclick="state.a4ReferenceHz=432;saveSettings();renderStageAndInspector()">432 Hz</button>
-          <button class="chip-btn ${Math.abs(state.a4ReferenceHz-440)<0.1?'active':''}" onclick="state.a4ReferenceHz=440;saveSettings();renderStageAndInspector()">440 Hz</button>
-          <button class="chip-btn ${Math.abs(state.a4ReferenceHz-442)<0.1?'active':''}" onclick="state.a4ReferenceHz=442;saveSettings();renderStageAndInspector()">442 Hz</button>
-        </div>
-        <input type="number" value="${state.a4ReferenceHz}" min="415" max="466" step="0.5"
-               onchange="state.a4ReferenceHz=Math.max(415,Math.min(466,parseFloat(this.value)||440));saveSettings();renderStageAndInspector()">
-      </div>`;
-    populateAudioSelectElements();
+    insp.innerHTML = '';
+    if (activeSettingsTab === 'audio') populateAudioSelectElements();
     return;
   }
 
@@ -14184,9 +14405,9 @@ async function renderStageAndInspector() {
             </div>
           </div>
         ` : ''}
-        <div class="cc-card">
+        <div class="cc-card cc-card-primary">
           <div class="cc-sections-bar">
-            <span class="section-label" style="margin:0 4px 0 0;">SEKCJE UTWORU:</span>
+            <span class="section-label" style="margin:0 4px 0 0;">SEKCJE:</span>
             ${songSections.map((sec, sIdx) => {
               const isActSec = (sIdx === activeSecIdx);
               const isPlaySec = (state.chordProgPlaying && state.chordProgPlayScope === 'song' && isActSec);
@@ -14216,95 +14437,99 @@ async function renderStageAndInspector() {
                   ` : ''}
                 </div>`;
             }).join('')}
-            <div style="display:inline-flex;gap:4px;flex-wrap:wrap;margin-left:auto;align-items:center;">
-              ${secPresetNames.map(nm => `
-                <button type="button" class="chip-btn" style="padding:2px 7px;font-size:10.5px;" onclick="addSongSection('${nm}', false)" title="Dodaj nową sekcję ${nm} z własną progresją">+ ${nm}</button>
-              `).join('')}
-            </div>
+            <select style="width:auto;margin-left:auto;padding:3px 9px;font-size:11.5px;font-weight:700;background:var(--bg-hover);color:var(--text);border:1px solid var(--border);border-radius:7px;"
+                    onchange="if(this.value){addSongSection(this.value, false);this.value='';}"
+                    title="Dodaj nową sekcję utworu z własną progresją">
+              <option value="">+ Dodaj sekcję ▾</option>
+              ${secPresetNames.map(nm => `<option value="${nm}">+ ${nm}</option>`).join('')}
+            </select>
           </div>
 
-          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
-            <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
-              <span class="section-label" style="margin:0;">PROGRESJA: <b style="color:var(--accent);">${escapeHtmlText(activeSection.name)}</b> (${prog.length} ak. · ${targetInfo.totalBars}${targetInfo.targetBars > 0 ? '/' + targetInfo.targetBars : ''}t)</span>
-              <select style="width:auto;padding:3px 7px;font-size:11px;font-weight:700;"
-                      onchange="setActiveSectionPhrasePreset(this.value)"
-                      title="Wybierz docelową długość frazy lub wariant 3 akordów z podtrzymanym 3. akordem (4 takty)">
-                <option value="4" ${targetInfo.preset==='4'?'selected':''}>Fraza: 4 takty</option>
-                <option value="3_sustain" ${targetInfo.preset==='3_sustain'?'selected':''}>3 akordy (3. ×2 sustain = 4t)</option>
-                <option value="3" ${targetInfo.preset==='3'?'selected':''}>Fraza: 3 takty</option>
-                <option value="6" ${targetInfo.preset==='6'?'selected':''}>Fraza: 6 taktów</option>
-                <option value="8" ${targetInfo.preset==='8'?'selected':''}>Fraza: 8 taktów</option>
-                <option value="free" ${targetInfo.preset==='free'?'selected':''}>Fraza: Dowolna</option>
-              </select>
-              <button type="button" class="chip-btn ${activeSection.isComplete ? 'active' : ''}"
-                      style="padding:3px 9px;font-size:11px;${activeSection.isComplete ? 'background:#22c55e;border-color:#22c55e;color:#052e16;' : (targetInfo.isReached ? 'border-color:#4ade80;color:#4ade80;' : '')}"
-                      onclick="toggleSongSectionComplete()"
-                      title="Oznacz tę progresję jako ukończony fragment piosenki gotowy do rozpisania w Studio TAB">
-                ${activeSection.isComplete ? '✓ Gotowy fragment' : (targetInfo.isReached ? '✓ Zakończ progresję' : 'Oznacz koniec')}
-              </button>
-              <span style="display:inline-flex;align-items:center;gap:5px;padding:3px 9px;font-size:11px;border-radius:7px;background:var(--accent-glow);border:1px solid var(--border);color:var(--accent);">
-                Skala: <b>${escapeHtmlText(scaleDegData.keyLabel)}</b>
-              </span>
-              <div style="display:inline-flex;border:1px solid var(--border);border-radius:7px;overflow:hidden;">
-                <button class="chip-btn ${dispMode==='voicing'?'active':''}" style="border:none;border-radius:0;padding:3px 8px;font-size:11px;"
-                        onclick="setComposerDisplayMode('voicing')" title="Pokaż diagramy chwytów akordowych na gryfie">Chwyt</button>
-                <button class="chip-btn ${dispMode==='lead'?'active':''}" style="border:none;border-radius:0;padding:3px 8px;font-size:11px;"
-                        onclick="setComposerDisplayMode('lead')" title="Jam / układanie melodii: pokazuje składniki bieżącego akordu na tle skali gryfu podczas odsłuchu">Podgląd Lead</button>
-                <button class="chip-btn ${dispMode==='custom'?'active':''}" style="border:none;border-radius:0;padding:3px 8px;font-size:11px;"
-                        onclick="setComposerDisplayMode('custom')" title="Kliknij progi bezpośrednio na gryfie">✎ Własny</button>
-              </div>
-              ${state.chordComposerToast ? `<span style="font-size:11.5px;color:#4ade80;font-weight:700;">${escapeHtmlText(state.chordComposerToast)}</span>` : ''}
-            </div>
-            <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
-              <button class="chip-btn ${state.chordProgPlaying && state.chordProgPlayScope!=='song'?'active':''}" style="padding:4px 10px;font-size:11.5px;border-color:var(--accent);color:${state.chordProgPlaying && state.chordProgPlayScope!=='song'?'#14100d':'var(--accent)'};"
+          <div class="cc-transport-bar">
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+              <button type="button" class="cc-play-primary ${state.chordProgPlaying && state.chordProgPlayScope!=='song'?'is-playing':''}"
                       onclick="toggleChordComposerPlayback('section')">
-                ${state.chordProgPlaying && state.chordProgPlayScope!=='song' ? `${uiIcon('stop')} Stop` : `${uiIcon('play')} Sekcja`}
+                ${state.chordProgPlaying && state.chordProgPlayScope!=='song' ? `${uiIcon('stop')} Stop` : `${uiIcon('play')} Odtwórz sekcję`}
               </button>
               ${songSections.length > 1 ? `
-                <button class="chip-btn ${state.chordProgPlaying && state.chordProgPlayScope==='song'?'active':''}" style="padding:4px 10px;font-size:11.5px;border-color:#4ade80;color:${state.chordProgPlaying && state.chordProgPlayScope==='song'?'#05140b':'#4ade80'};"
+                <button type="button" class="cc-play-secondary ${state.chordProgPlaying && state.chordProgPlayScope==='song'?'is-playing':''}"
                         onclick="toggleChordComposerPlayback('song')" title="Odtwórz wszystkie sekcje utworu po kolei">
-                  ${state.chordProgPlaying && state.chordProgPlayScope==='song' ? `${uiIcon('stop')} Stop utwór` : `${uiIcon('play')} Cały utwór`}
+                  ${state.chordProgPlaying && state.chordProgPlayScope==='song' ? `${uiIcon('stop')} Stop utwór` : `${uiIcon('play')} Cały utwór (${songSections.length})`}
                 </button>` : ''}
-              <button class="chip-btn ${state.chordProgLoop!==false?'active':''}" style="padding:4px 8px;font-size:11px;"
+              <button type="button" class="cc-quiet-btn ${state.chordProgLoop!==false?'active':''}"
                       onclick="state.chordProgLoop=!(state.chordProgLoop!==false);saveSettings();renderStageAndInspector()">
                 ${uiIcon('refresh')} Pętla
               </button>
-              <label style="display:inline-flex;align-items:center;gap:4px;font-size:11px;color:var(--text-muted);">
+              <label style="display:inline-flex;align-items:center;gap:4px;font-size:11.5px;color:var(--text-muted);font-weight:600;">
                 BPM
-                <input type="number" min="40" max="200" value="${state.chordProgBpm || 92}" style="width:52px;padding:3px 5px;font-size:11.5px;"
+                <input type="number" min="40" max="200" value="${state.chordProgBpm || 92}" style="width:54px;padding:4px 6px;font-size:12px;"
                        onchange="state.chordProgBpm=Math.max(40,Math.min(200,parseInt(this.value,10)||92));saveSettings();">
               </label>
-              <button class="chip-btn" style="padding:4px 9px;font-size:11px;border-color:var(--accent);color:var(--accent);"
-                      onclick="sendChordComposerProgressionToStudioTab(false, true)" title="Wyślij aktywną sekcję do Studio TAB z automatycznym podkładem akordowym i osobną ścieżką Lead w tej skali">
-                ${uiIcon('score')} Sekcja + Lead → TAB
+              <span style="font-size:11.5px;color:var(--text-muted);font-weight:600;padding-left:4px;">${prog.length} ak. · ${targetInfo.totalBars}${targetInfo.targetBars > 0 ? '/' + targetInfo.targetBars : ''}t</span>
+              ${activeSection.isComplete ? `<button type="button" class="chip-btn" style="padding:2px 8px;font-size:10.5px;border-color:rgba(74,222,128,0.5);color:#4ade80;background:rgba(74,222,128,0.10);" onclick="toggleSongSectionComplete(false)" title="Sekcja oznaczona jako gotowy fragment — kliknij, aby cofnąć">✓ Gotowy</button>` : ''}
+              ${state.chordComposerToast ? `<span style="font-size:11.5px;color:#4ade80;font-weight:700;">${escapeHtmlText(state.chordComposerToast)}</span>` : ''}
+            </div>
+            <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+              <button type="button" class="chip-btn" style="padding:5px 11px;font-size:11.5px;border-color:var(--accent);color:var(--accent);font-weight:700;"
+                      onclick="sendChordComposerProgressionToStudioTab(false, true)" title="Wyślij aktywną sekcję do Studio TAB z automatycznym podkładem akordowym i osobną ścieżką Lead">
+                ${uiIcon('score')} → Studio TAB
               </button>
               ${songSections.length > 1 ? `
-                <button class="chip-btn" style="padding:4px 9px;font-size:11px;border-color:#4ade80;color:#4ade80;"
+                <button type="button" class="cc-quiet-btn"
                         onclick="sendChordComposerProgressionToStudioTab(true, true)" title="Wyślij wszystkie sekcje całego utworu do Studio TAB (Podkład + ścieżka Lead)">
-                  ${uiIcon('score')} Utwór + Lead → TAB
+                  Cały utwór → TAB
                 </button>` : ''}
-              <button class="chip-btn" style="padding:4px 9px;font-size:11px;"
-                      onclick="sendComposerProgressionToSweepPicking()" title="Wygeneruj dopasowane kształty Sweep Picking dla tej progresji i przejdź do zakładki Sweep">
-                ${uiIcon('bolt')} → Sweep
-              </button>
-              <button class="chip-btn" style="padding:4px 9px;font-size:11px;border-color:rgba(243,146,55,0.45);color:var(--accent);"
+              <button type="button" class="cc-quiet-btn"
                       onclick="openItemInVisualizer3D('composer_prog')" title="Podgląd tej progresji w Wizualizerze 3D">
                 Wizualizer 3D
               </button>
-              <button class="chip-btn" style="padding:4px 9px;font-size:11px;"
+              <button type="button" class="cc-quiet-btn"
                       onclick="saveChordComposerProgressionLocally()" title="Zapisz progresję w lokalnej bibliotece">
                 ${uiIcon('save')} Zapisz
               </button>
-              <button class="chip-btn" style="padding:4px 9px;font-size:11px;"
+              <button type="button" class="cc-quiet-btn ${state.chordComposerShowMoreTools?'active':''}"
+                      onclick="state.chordComposerShowMoreTools=!state.chordComposerShowMoreTools;renderStageAndInspector();"
+                      title="Pokaż dodatkowe narzędzia: długość frazy, eksport do Sweep, wpis tekstowy i bibliotekę">
+                ⋯ Więcej ${state.chordComposerShowMoreTools ? '▴' : '▾'}
+              </button>
+            </div>
+          </div>
+
+          ${state.chordComposerShowMoreTools ? `
+            <div class="cc-more-tools-row">
+              <label style="display:inline-flex;align-items:center;gap:5px;font-size:11px;color:var(--text-muted);">
+                Fraza:
+                <select style="width:auto;padding:3px 7px;font-size:11px;font-weight:700;"
+                        onchange="setActiveSectionPhrasePreset(this.value)"
+                        title="Wybierz docelową długość frazy lub wariant 3 akordów z podtrzymanym 3. akordem (4 takty)">
+                  <option value="4" ${targetInfo.preset==='4'?'selected':''}>4 takty</option>
+                  <option value="3_sustain" ${targetInfo.preset==='3_sustain'?'selected':''}>3 akordy (3. ×2 = 4t)</option>
+                  <option value="3" ${targetInfo.preset==='3'?'selected':''}>3 takty</option>
+                  <option value="6" ${targetInfo.preset==='6'?'selected':''}>6 taktów</option>
+                  <option value="8" ${targetInfo.preset==='8'?'selected':''}>8 taktów</option>
+                  <option value="free" ${targetInfo.preset==='free'?'selected':''}>Dowolna</option>
+                </select>
+              </label>
+              <button type="button" class="cc-quiet-btn ${activeSection.isComplete ? 'active' : ''}"
+                      style="${activeSection.isComplete ? 'border-color:#4ade80;color:#4ade80;' : ''}"
+                      onclick="toggleSongSectionComplete()"
+                      title="Oznacz tę progresję jako ukończony fragment piosenki">
+                ${activeSection.isComplete ? '✓ Gotowy fragment' : (targetInfo.isReached ? '✓ Oznacz jako gotowy' : 'Oznacz koniec')}
+              </button>
+              <button type="button" class="cc-quiet-btn"
+                      onclick="sendComposerProgressionToSweepPicking()" title="Wygeneruj dopasowane kształty Sweep Picking dla tej progresji">
+                ${uiIcon('bolt')} → Sweep
+              </button>
+              <button type="button" class="cc-quiet-btn"
                       onclick="setChordViewMode('library')" title="Otwórz Bibliotekę Progresji (${customProgCount} zapisanych / ${totalProgLibCount} łącznie)">
                 ${uiIcon('folder')} Biblioteka (${customProgCount})
               </button>
-              <button class="chip-btn ${state.chordComposerShowTextInput?'active':''}" style="padding:4px 9px;font-size:11px;"
+              <button type="button" class="cc-quiet-btn ${state.chordComposerShowTextInput?'active':''}"
                       onclick="state.chordComposerShowTextInput=!state.chordComposerShowTextInput;renderStageAndInspector();"
                       title="Wpisz lub wklej progresję tekstowo (np. Am F C G)">⌨ Wpisz tekst</button>
-              ${prog.length > 1 ? `<button class="chip-btn" style="padding:4px 8px;font-size:11px;" onclick="clearChordComposerProgression()" title="Zostaw tylko bieżący akord">${uiIcon('eraser')}</button>` : ''}
+              ${prog.length > 1 ? `<button type="button" class="cc-quiet-btn" onclick="clearChordComposerProgression()" title="Zostaw tylko bieżący akord">${uiIcon('eraser')} Wyczyść</button>` : ''}
             </div>
-          </div>
+          ` : ''}
 
           ${state.chordComposerShowTextInput ? `
             <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
@@ -14336,6 +14561,12 @@ async function renderStageAndInspector() {
               const subTxt = [posBadge, octTag, baseSub].filter(Boolean).join(' · ');
               return `
                 <div class="cc-prog-slot ${isAct?'active':''} ${isPlay?'playing':''}"
+                     draggable="true"
+                     ondragstart="onComposerSlotDragStart(event, ${idx})"
+                     ondragover="onComposerSlotDragOver(event, ${idx})"
+                     ondragleave="onComposerSlotDragLeave(event)"
+                     ondrop="onComposerSlotDrop(event, ${idx})"
+                     ondragend="onComposerSlotDragEnd(event)"
                      onclick="selectComposerSlot(${idx})">
                   <div style="display:flex;justify-content:space-between;align-items:center;gap:4px;">
                     <span style="font-size:10px;font-weight:800;color:var(--accent);background:var(--accent-glow);padding:1px 5px;border-radius:4px;">${escapeHtmlText(roman || String(idx + 1))}</span>
@@ -14361,32 +14592,6 @@ async function renderStageAndInspector() {
             </button>
           </div>
         </div>
-
-        ${activeSection.isComplete ? `
-          <div class="cc-card" style="border-color:rgba(74,222,128,0.55);background:linear-gradient(135deg, rgba(34,197,94,0.12), rgba(20,28,24,0.65));">
-            <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
-              <div>
-                <strong style="font-size:13.5px;color:#4ade80;">✓ Gotowy fragment piosenki: „${escapeHtmlText(activeSection.name)}” (${targetInfo.totalBars} taktów · ${prog.length} akordów)</strong>
-                <div style="font-size:11.5px;color:var(--text-muted);margin-top:2px;">Przenieś go do Studio TAB, aby rozpisać dokładne takty melodii Lead na tle podkładu akordowego, albo dodaj kolejną sekcję (np. Refren).</div>
-              </div>
-              <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
-                <button type="button" class="chip-btn active" style="padding:6px 12px;font-size:11.5px;background:#4ade80;border-color:#4ade80;color:#052e16;font-weight:800;"
-                        onclick="sendChordComposerProgressionToStudioTab(false, true)">
-                  ${uiIcon('score')} Studio TAB: Podkład + ścieżka Lead
-                </button>
-                ${songSections.length > 1 ? `
-                  <button type="button" class="chip-btn" style="padding:6px 11px;font-size:11.5px;border-color:var(--accent);color:var(--accent);"
-                          onclick="sendChordComposerProgressionToStudioTab(true, true)">
-                    ${uiIcon('score')} Cały utwór (${songSections.length} sekcje) → TAB
-                  </button>` : ''}
-                <button type="button" class="chip-btn" style="padding:6px 10px;font-size:11.5px;"
-                        onclick="addSongSection('${activeSection.name === 'Refren' ? 'Bridge' : 'Refren'}', false)">+ Dodaj ${activeSection.name === 'Refren' ? 'Bridge' : 'Refren'}</button>
-                <button type="button" class="chip-btn" style="padding:6px 9px;font-size:11px;"
-                        onclick="toggleSongSectionComplete(false)">✎ Edytuj dalej</button>
-              </div>
-            </div>
-          </div>
-        ` : ''}
 
         ${(() => {
           const subPanel = ['diatonic', 'compare', 'advanced'].includes(state.chordComposerSubPanel)
@@ -14463,7 +14668,7 @@ async function renderStageAndInspector() {
                             onclick="state.chordCompareGroup='${g.id}';renderStageAndInspector();">${escapeHtmlText(g.label)}</button>
                   `).join('')}
                 </div>
-                <span style="font-size:11px;color:var(--text-muted);">Przycisk <b>▶ W kontekście</b> odtworzy: ${prevSlot ? escapeHtmlText(formatChordComposerSymbol(prevSlot.rootPc, prevSlot.chordId, prevSlot.bassPc)) + ' → ' : ''}<b style="color:var(--accent);">[Kandydat]</b>${nextSlot ? ' → ' + escapeHtmlText(formatChordComposerSymbol(nextSlot.rootPc, nextSlot.chordId, nextSlot.bassPc)) : ''}</span>
+                <span style="font-size:11px;color:var(--text-muted);">Kliknij kartę lub <b>▶ Posłuchaj</b>, aby usłyszeć odmianę i zobaczyć chwyt na gryfie · <b>Zastosuj</b> podmienia bieżący slot.</span>
               </div>
 
               <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding:6px 8px;background:var(--bg-hover);border:1px solid var(--border);border-radius:8px;">
@@ -14493,7 +14698,7 @@ async function renderStageAndInspector() {
                     <div style="font-size:10px;color:var(--text-muted);">${escapeHtmlText(it.notes.join(' · '))}${it.voiceLinks > 0 ? ` · ${it.voiceLinks} wsp.` : ''}</div>
                     <div style="display:flex;gap:4px;margin-top:4px;">
                       <button type="button" class="chip-btn" style="flex:1;padding:3px 6px;font-size:10.5px;border-color:var(--accent);color:var(--accent);"
-                              onclick="event.stopPropagation();auditionChordInContext(${activeSlot.rootPc}, '${it.chordId}', ${activeSlot.bassPc ?? 'null'}, 'replace')">▶ W kontekście</button>
+                              onclick="event.stopPropagation();auditionChordInContext(${activeSlot.rootPc}, '${it.chordId}', ${activeSlot.bassPc ?? 'null'}, 'replace')">▶ Posłuchaj</button>
                       <button type="button" class="cc-sugg-add" style="padding:3px 8px;font-size:10.5px;"
                               onclick="event.stopPropagation();replaceComposerSlotChord(${activeIdx}, ${activeSlot.rootPc}, '${it.chordId}', ${activeSlot.bassPc ?? 'null'})">${it.isSameQuality ? 'Aktywny ✓' : 'Zastosuj'}</button>
                     </div>
@@ -14523,7 +14728,7 @@ async function renderStageAndInspector() {
                       <div style="font-size:10.5px;color:var(--text-muted);">${escapeHtmlText(it.feelPl)}</div>
                       <div style="display:flex;gap:4px;margin-top:4px;">
                         <button type="button" class="chip-btn" style="flex:1;padding:3px 6px;font-size:10.5px;border-color:var(--accent);color:var(--accent);"
-                                onclick="event.stopPropagation();auditionChordInContext(${it.rootPc}, '${it.chordId}', ${bArg}, 'append')">▶ W kontekście</button>
+                                onclick="event.stopPropagation();auditionChordInContext(${it.rootPc}, '${it.chordId}', ${bArg}, 'append')">▶ Posłuchaj</button>
                         <button type="button" class="cc-sugg-add" style="padding:3px 7px;font-size:10.5px;"
                                 onclick="event.stopPropagation();addComposerChord(${it.rootPc}, '${it.chordId}', ${bArg})">+ Dodaj</button>
                         <button type="button" class="chip-btn" style="padding:3px 6px;font-size:10.5px;"
@@ -14559,15 +14764,17 @@ async function renderStageAndInspector() {
             </div>`;
           }
 
-          return `<div class="cc-card">
+          return `<div class="cc-card cc-card-secondary">
             ${subTabsHtml}
             ${nextRec.recommendedNext && nextRec.recommendedNext.length > 0 ? `
               <div>
                 <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px;margin-bottom:6px;">
-                  <div style="display:flex;align-items:center;flex-wrap:wrap;gap:5px;">
-                    <span style="font-size:11.5px;font-weight:800;color:#4ade80;">PASUJĄCE NASTĘPNE PO <b style="color:var(--accent);">${escapeHtmlText(activeSlotSymbol)}</b> W SKALI</span>
+                  <div style="display:flex;align-items:center;flex-wrap:wrap;gap:6px;">
+                    <span class="section-label" style="margin:0;color:var(--text);">Pasujące następne po <b style="color:var(--accent);">${escapeHtmlText(activeSlotSymbol)}</b></span>
                     ${nextRec.phraseHintPl ? `<span class="cc-phrase-hint ${dirMode === 'resolve' ? 'resolve' : ''}">${escapeHtmlText(nextRec.phraseHintPl)}</span>` : ''}
-                    <div style="display:inline-flex;align-items:center;gap:3px;margin-left:4px;padding:2px 4px;border:1px solid var(--border);border-radius:7px;background:rgba(255,255,255,0.02);">
+                  </div>
+                  <div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap;">
+                    <div style="display:inline-flex;align-items:center;gap:3px;padding:2px 4px;border:1px solid var(--border);border-radius:7px;background:rgba(255,255,255,0.02);">
                       <span style="font-size:10px;color:var(--text-muted);font-weight:700;padding:0 3px;">Kierunek:</span>
                       <button type="button" class="chip-btn cc-dir-btn ${dirMode==='auto'?'active':''}" style="padding:2px 7px;font-size:10.5px;"
                               onclick="setComposerDirectionMode('auto')" title="Automatyczne prowadzenie względem taktu 1–4">Auto</button>
@@ -14583,24 +14790,6 @@ async function renderStageAndInspector() {
                       <button type="button" class="chip-btn cc-dir-btn ${scaleMode==='practical'?'active-practical':''}" style="padding:2px 7px;font-size:10.5px;"
                               onclick="setComposerScaleFreedom('practical')" title="Praktycznie: czyste power chordy 1–5 na każdym stopniu + muzyczne kolory spoza skali">Praktycznie +kolor</button>
                     </div>
-                  </div>
-                  <div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap;">
-                    <button type="button" class="chip-btn" style="padding:2px 8px;font-size:10.5px;border-color:rgba(243,146,55,0.45);color:#f5b971;"
-                            onclick="addComposerChord(${activeSlot.rootPc}, '${activeSlot.chordId}')"
-                            title="Powtórz bieżący akord ${escapeHtmlText(activeSlotSymbol)} na kolejny takt (np. przedłużenie/pedał)">×2 Przedłuż ${escapeHtmlText(activeSlotSymbol)}</button>
-                    ${nextRec.colorNext && nextRec.colorNext.length > 0 ? `
-                      <span style="font-size:10.5px;color:var(--text-muted);margin-left:2px;">Kolor:</span>
-                      ${nextRec.colorNext.map(col => {
-                        const isColPrev = state.chordPreviewItem && state.chordPreviewItem.rootPc === col.rootPc && state.chordPreviewItem.chordId === col.chordId;
-                        return `
-                          <span class="chip-btn ${isColPrev?'active':''}" style="display:inline-flex;align-items:center;gap:5px;padding:2px 4px 2px 8px;font-size:11px;border-color:rgba(250,204,21,0.45);color:#fde047;"
-                                onclick="previewComposerSuggestion(${col.rootPc}, '${col.chordId}')" title="${escapeHtmlText(col.roman)} · ${escapeHtmlText(col.feelPl)} (kliknij, aby posłuchać)">
-                            <b>${escapeHtmlText(col.symbol)}</b>
-                            <button type="button" class="cc-deg-add-btn" style="min-width:20px;height:20px;font-size:13px;padding:0 4px;border-radius:5px;"
-                                    onclick="event.stopPropagation();addComposerChord(${col.rootPc}, '${col.chordId}')" title="Dodaj ${escapeHtmlText(col.symbol)} do progresji">+</button>
-                          </span>`;
-                      }).join('')}
-                    ` : ''}
                   </div>
                 </div>
                 <div style="font-size:10.5px;color:var(--text-muted);margin-bottom:5px;">Kliknij kartę, żeby posłuchać i zobaczyć na gryfie · <b>+</b> dodaje do progresji</div>
@@ -14631,8 +14820,8 @@ async function renderStageAndInspector() {
 
             <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px;">
               <div>
-                <span class="section-label" style="margin:0;">BUDUJ PROGRESJĘ STOPNIAMI 1–7 (<b style="color:var(--accent);">${escapeHtmlText(scaleDegData.keyLabel)}</b>)</span>
-                <span style="font-size:11.5px;color:var(--text-muted);margin-left:8px;">Kliknij stopień 1–7, żeby posłuchać · <b>+</b> dodaje do progresji · <b>↻</b> zamienia aktywny slot</span>
+                <span class="section-label" style="margin:0;">STOPNIE 1–7 (<b style="color:var(--accent);">${escapeHtmlText(scaleDegData.keyLabel)}</b>)</span>
+                <span style="font-size:11px;color:var(--text-muted);margin-left:8px;">Klik = odsłuch · <b>+</b> dodaj · <b>↻</b> zamień slot</span>
               </div>
               <div style="display:flex;gap:4px;align-items:center;flex-wrap:wrap;">
                 ${styleOptions.map(so => {
@@ -14679,55 +14868,84 @@ async function renderStageAndInspector() {
               }).join('')}
             </div>
 
-            <div>
-              <div style="font-size:11px;font-weight:700;color:#38bdf8;margin-bottom:5px;">PODRASUJ BIEŻĄCY AKORD (${escapeHtmlText(activeSlotSymbol)})</div>
-              <div style="display:flex;flex-wrap:wrap;gap:6px;">
-                ${sugg.enrichments.map(item => {
-                  const isPrev = state.chordPreviewItem && state.chordPreviewItem.rootPc === item.rootPc && state.chordPreviewItem.chordId === item.chordId;
-                  return `
-                    <div class="cc-pill-btn ${isPrev?'previewing':''}"
-                         onclick="previewComposerSuggestion(${item.rootPc}, '${item.chordId}')"
-                         title="${escapeHtmlText(item.feelPl)}">
-                      <strong>${escapeHtmlText(item.symbol)}</strong>
-                      <span style="font-size:10.5px;color:var(--text-muted);">${escapeHtmlText(item.feelPl)}</span>
-                      <button type="button" class="cc-sugg-add" style="padding:1px 6px;font-size:10px;"
-                              onclick="event.stopPropagation();replaceComposerSlotChord(${activeIdx}, ${item.rootPc}, '${item.chordId}')">Zamień</button>
-                    </div>`;
-                }).join('')}
-              </div>
-            </div>
+            <button type="button" class="cc-extra-toggle ${state.chordComposerShowExtraTweaks?'open':''}"
+                    onclick="state.chordComposerShowExtraTweaks=!state.chordComposerShowExtraTweaks;renderStageAndInspector();">
+              <span>✦ Podrasuj akord (${escapeHtmlText(activeSlotSymbol)}), Kolor i Wariant B</span>
+              <span>${state.chordComposerShowExtraTweaks ? 'Zwiń ▴' : 'Rozwiń ▾'}</span>
+            </button>
 
-            ${progTwists && progTwists.length > 0 ? `
-              <div>
-                <div style="font-size:11px;font-weight:800;color:#c4b5fd;margin-bottom:5px;">✦ UROZMAIĆ PROGRESJĘ (LEKKIE UDZIWNIENIE / WARIANT B)</div>
-                <div style="display:flex;flex-wrap:wrap;gap:6px;">
-                  ${progTwists.map(tw => {
-                    const isPrev = state.chordPreviewItem && state.chordPreviewItem.rootPc === tw.rootPc && state.chordPreviewItem.chordId === tw.chordId;
-                    const outLbl = (tw.isOutsideScale && Array.isArray(tw.outsideNotes) && tw.outsideNotes.length > 0)
-                      ? `Poza skalą: ${tw.outsideNotes.join(', ')}`
-                      : '';
-                    return `
-                      <div class="cc-pill-btn ${isPrev?'previewing':''}"
-                           onclick="previewComposerSuggestion(${tw.rootPc}, '${tw.chordId}')"
-                           title="${escapeHtmlText(tw.roman)} · ${escapeHtmlText(tw.feelPl)}${outLbl ? ` (${escapeHtmlText(outLbl)})` : ''}">
-                        <strong>${escapeHtmlText(tw.symbol)}</strong>
-                        <span style="font-size:10px;font-weight:800;color:#c4b5fd;">${escapeHtmlText(tw.roman)}</span>
-                        <span style="font-size:10.5px;color:var(--text-muted);">${escapeHtmlText(tw.labelPl)}${outLbl ? ` · ${escapeHtmlText(outLbl)}` : ''}</span>
-                        <button type="button" class="cc-deg-mini-btn" style="padding:1px 6px;font-size:10px;"
-                                onclick="event.stopPropagation();applyComposerTwist(${tw.rootPc}, '${tw.chordId}', null, 'replace_last')"
-                                title="Podmień końcowy takt tej sekcji na ${escapeHtmlText(tw.symbol)}">↻</button>
-                        <button type="button" class="cc-sugg-add" style="padding:1px 7px;font-size:10px;"
-                                onclick="event.stopPropagation();applyComposerTwist(${tw.rootPc}, '${tw.chordId}', null, 'variant_b')"
-                                title="Utwórz drugą sekcję (Wariant B) z tym zwrotem">+ War. B</button>
-                      </div>`;
-                  }).join('')}
+            ${state.chordComposerShowExtraTweaks ? `
+              <div style="display:flex;flex-direction:column;gap:10px;padding:10px 11px;border:1px solid var(--border);border-radius:9px;background:var(--bg-card);">
+                <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+                  <button type="button" class="chip-btn" style="padding:3px 9px;font-size:11px;border-color:rgba(243,146,55,0.45);color:#f5b971;"
+                          onclick="addComposerChord(${activeSlot.rootPc}, '${activeSlot.chordId}')"
+                          title="Powtórz bieżący akord ${escapeHtmlText(activeSlotSymbol)} na kolejny takt (np. przedłużenie/pedał)">×2 Przedłuż ${escapeHtmlText(activeSlotSymbol)}</button>
+                  ${nextRec.colorNext && nextRec.colorNext.length > 0 ? `
+                    <span style="font-size:10.5px;color:var(--text-muted);margin-left:4px;">Kolor spoza skali:</span>
+                    ${nextRec.colorNext.map(col => {
+                      const isColPrev = state.chordPreviewItem && state.chordPreviewItem.rootPc === col.rootPc && state.chordPreviewItem.chordId === col.chordId;
+                      return `
+                        <span class="chip-btn ${isColPrev?'active':''}" style="display:inline-flex;align-items:center;gap:5px;padding:2px 4px 2px 8px;font-size:11px;border-color:rgba(250,204,21,0.45);color:#fde047;"
+                              onclick="previewComposerSuggestion(${col.rootPc}, '${col.chordId}')" title="${escapeHtmlText(col.roman)} · ${escapeHtmlText(col.feelPl)} (kliknij, aby posłuchać)">
+                          <b>${escapeHtmlText(col.symbol)}</b>
+                          <button type="button" class="cc-deg-add-btn" style="min-width:20px;height:20px;font-size:13px;padding:0 4px;border-radius:5px;"
+                                  onclick="event.stopPropagation();addComposerChord(${col.rootPc}, '${col.chordId}')" title="Dodaj ${escapeHtmlText(col.symbol)} do progresji">+</button>
+                        </span>`;
+                    }).join('')}
+                  ` : ''}
                 </div>
+
+                <div>
+                  <div style="font-size:11px;font-weight:700;color:#38bdf8;margin-bottom:5px;">PODRASUJ BIEŻĄCY AKORD (${escapeHtmlText(activeSlotSymbol)})</div>
+                  <div style="display:flex;flex-wrap:wrap;gap:6px;">
+                    ${sugg.enrichments.map(item => {
+                      const isPrev = state.chordPreviewItem && state.chordPreviewItem.rootPc === item.rootPc && state.chordPreviewItem.chordId === item.chordId;
+                      return `
+                        <div class="cc-pill-btn ${isPrev?'previewing':''}"
+                             onclick="previewComposerSuggestion(${item.rootPc}, '${item.chordId}')"
+                             title="${escapeHtmlText(item.feelPl)}">
+                          <strong>${escapeHtmlText(item.symbol)}</strong>
+                          <span style="font-size:10.5px;color:var(--text-muted);">${escapeHtmlText(item.feelPl)}</span>
+                          <button type="button" class="cc-sugg-add" style="padding:1px 6px;font-size:10px;"
+                                  onclick="event.stopPropagation();replaceComposerSlotChord(${activeIdx}, ${item.rootPc}, '${item.chordId}')">Zamień</button>
+                        </div>`;
+                    }).join('')}
+                  </div>
+                </div>
+
+                ${progTwists && progTwists.length > 0 ? `
+                  <div>
+                    <div style="font-size:11px;font-weight:800;color:#c4b5fd;margin-bottom:5px;">✦ UROZMAIĆ PROGRESJĘ (LEKKIE UDZIWNIENIE / WARIANT B)</div>
+                    <div style="display:flex;flex-wrap:wrap;gap:6px;">
+                      ${progTwists.map(tw => {
+                        const isPrev = state.chordPreviewItem && state.chordPreviewItem.rootPc === tw.rootPc && state.chordPreviewItem.chordId === tw.chordId;
+                        const outLbl = (tw.isOutsideScale && Array.isArray(tw.outsideNotes) && tw.outsideNotes.length > 0)
+                          ? `Poza skalą: ${tw.outsideNotes.join(', ')}`
+                          : '';
+                        return `
+                          <div class="cc-pill-btn ${isPrev?'previewing':''}"
+                               onclick="previewComposerSuggestion(${tw.rootPc}, '${tw.chordId}')"
+                               title="${escapeHtmlText(tw.roman)} · ${escapeHtmlText(tw.feelPl)}${outLbl ? ` (${escapeHtmlText(outLbl)})` : ''}">
+                            <strong>${escapeHtmlText(tw.symbol)}</strong>
+                            <span style="font-size:10px;font-weight:800;color:#c4b5fd;">${escapeHtmlText(tw.roman)}</span>
+                            <span style="font-size:10.5px;color:var(--text-muted);">${escapeHtmlText(tw.labelPl)}${outLbl ? ` · ${escapeHtmlText(outLbl)}` : ''}</span>
+                            <button type="button" class="cc-deg-mini-btn" style="padding:1px 6px;font-size:10px;"
+                                    onclick="event.stopPropagation();applyComposerTwist(${tw.rootPc}, '${tw.chordId}', null, 'replace_last')"
+                                    title="Podmień końcowy takt tej sekcji na ${escapeHtmlText(tw.symbol)}">↻</button>
+                            <button type="button" class="cc-sugg-add" style="padding:1px 7px;font-size:10px;"
+                                    onclick="event.stopPropagation();applyComposerTwist(${tw.rootPc}, '${tw.chordId}', null, 'variant_b')"
+                                    title="Utwórz drugą sekcję (Wariant B) z tym zwrotem">+ War. B</button>
+                          </div>`;
+                      }).join('')}
+                    </div>
+                  </div>
+                ` : ''}
               </div>
             ` : ''}
           </div>`;
         })()}
 
-        <div class="cc-card">
+        <div class="cc-card cc-card-quiet">
           <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
             <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
               <span class="section-label" style="margin:0;">${dispMode === 'lead' ? `LEAD: SKŁADNIKI AKORDU ${escapeHtmlText(targetSymbol)} W OBSZARZE` : `CHWYTY POD RĘKĄ DLA`} ${dispMode === 'lead' ? '' : `<b style="color:var(--accent);">${escapeHtmlText(targetSymbol)}</b> (${targetVoicings.length})`}</span>
@@ -18199,12 +18417,16 @@ async function removeSongSection(idx) {
 
 function ensureChordComposerSeeded() {
   if (!Array.isArray(state.chordProgression) || state.chordProgression.length === 0) {
-    state.chordProgression = [{
-      rootPc: ((Number(state.rootPc) % 12) + 12) % 12,
-      chordId: normalizeChordId(state.chordId || 'major'),
-      bassPc: null,
-      voicingIdx: null
-    }];
+    state.chordProgression = [
+      { rootPc: 9, chordId: 'minor', bassPc: null, voicingIdx: null },
+      { rootPc: 5, chordId: 'major', bassPc: null, voicingIdx: null },
+      { rootPc: 0, chordId: 'major', bassPc: null, voicingIdx: null },
+      { rootPc: 7, chordId: 'major', bassPc: null, voicingIdx: null }
+    ];
+    if (state.chordComposerKeyRootPc === null) {
+      state.chordComposerKeyRootPc = 9;
+      state.chordComposerScaleId = 'natural_minor';
+    }
     state.chordProgActiveIdx = 0;
   }
   if (state.chordProgActiveIdx >= state.chordProgression.length || state.chordProgActiveIdx < 0) {
@@ -18867,8 +19089,10 @@ async function commitComposerCustomChord(mode = 'append') {
       state.chordComposerKeyRootPc = effRoot;
     }
   } else {
-    state.chordProgression.push(newSlot);
-    state.chordProgActiveIdx = state.chordProgression.length - 1;
+    const curIdx = Number.isInteger(state.chordProgActiveIdx) ? state.chordProgActiveIdx : (state.chordProgression.length - 1);
+    const insertIdx = Math.max(0, Math.min(state.chordProgression.length, curIdx + 1));
+    state.chordProgression.splice(insertIdx, 0, newSlot);
+    state.chordProgActiveIdx = insertIdx;
   }
   state.chordPreviewItem = null;
   state.rootPc = effRoot;
@@ -18945,6 +19169,10 @@ function playComposerActiveChord() {
 
 async function selectComposerSlot(idx) {
   ensureChordComposerSeeded();
+  if (state.chordProgPlaying) {
+    stopChordComposerPlayback(false);
+    stopPreviewVoices(0.03);
+  }
   state.chordPreviewItem = null;
   state.chordProgActiveIdx = Math.max(0, Math.min(state.chordProgression.length - 1, idx));
   const sl = state.chordProgression[state.chordProgActiveIdx];
@@ -19000,52 +19228,11 @@ async function previewComposerSuggestion(rootPc, chordId, bassPc = null) {
   playComposerActiveChord();
 }
 
-async function auditionChordInContext(rootPc, chordId, bassPc = null, mode = 'replace') {
+async function auditionChordInContext(rootPc, chordId, bassPc = null, _mode = 'replace') {
   ensureChordComposerSeeded();
   stopContextAuditionTimer();
   stopChordComposerPlayback(false);
-
-  const normRoot = ((Number(rootPc) % 12) + 12) % 12;
-  const normCid = normalizeChordId(chordId || 'major');
-  const normBass = (bassPc !== null && bassPc !== undefined) ? (((Number(bassPc) % 12) + 12) % 12) : null;
-  state.chordPreviewItem = { rootPc: normRoot, chordId: normCid, bassPc: normBass };
-  await renderStageAndInspector();
-
-  const prog = state.chordProgression;
-  const activeIdx = Math.max(0, Math.min(prog.length - 1, state.chordProgActiveIdx || 0));
-  const seq = [];
-  if (mode === 'append') {
-    if (prog[activeIdx]) seq.push({ ...prog[activeIdx], isCand: false });
-    seq.push({ rootPc: normRoot, chordId: normCid, bassPc: normBass, isCand: true });
-  } else {
-    if (activeIdx > 0 && prog[activeIdx - 1]) seq.push({ ...prog[activeIdx - 1], isCand: false });
-    seq.push({ rootPc: normRoot, chordId: normCid, bassPc: normBass, isCand: true });
-    if (activeIdx + 1 < prog.length && prog[activeIdx + 1]) seq.push({ ...prog[activeIdx + 1], isCand: false });
-  }
-
-  const bpm = Math.max(40, Math.min(200, Number(state.chordProgBpm) || 92));
-  const stepMs = Math.max(460, Math.min(1150, Math.round((60000 / bpm) * 1.45)));
-  let stepIdx = 0;
-  let prevVoicing = null;
-
-  const runNext = async () => {
-    if (stepIdx >= seq.length) {
-      composerContextAuditionTimer = null;
-      return;
-    }
-    const item = seq[stepIdx++];
-    const res = await resolveComposerSlotPlayFreqs(item.rootPc, item.chordId, item.bassPc, prevVoicing);
-    prevVoicing = res.voicing;
-    if (res.freqs.length > 0) {
-      strumChordFrequencies(res.freqs, Math.max(0.75, stepMs / 1000));
-    }
-    if (stepIdx < seq.length) {
-      composerContextAuditionTimer = setTimeout(() => { runNext(); }, stepMs);
-    } else {
-      composerContextAuditionTimer = null;
-    }
-  };
-  await runNext();
+  await previewComposerSuggestion(rootPc, chordId, bassPc);
 }
 
 async function setComposerSlotBass(idx, bassPc) {
@@ -19127,8 +19314,10 @@ async function addComposerChord(rootPc, chordId, bassPc = null, voicingIdx = nul
     fretMax: (minF > 0 || maxF < maxDisp || curDis.length > 0) ? maxF : null,
     disabledStrings: curDis.length > 0 ? curDis.slice() : null
   };
-  state.chordProgression.push(newSlot);
-  state.chordProgActiveIdx = state.chordProgression.length - 1;
+  const curIdx = Number.isInteger(state.chordProgActiveIdx) ? state.chordProgActiveIdx : (state.chordProgression.length - 1);
+  const insertIdx = Math.max(0, Math.min(state.chordProgression.length, curIdx + 1));
+  state.chordProgression.splice(insertIdx, 0, newSlot);
+  state.chordProgActiveIdx = insertIdx;
   state.rootPc = newSlot.rootPc;
   state.chordId = newSlot.chordId;
   syncActiveSectionFromState();
@@ -19164,6 +19353,60 @@ async function replaceComposerSlotChord(idx, rootPc, chordId, bassPc = null) {
   saveSettings();
   await renderStageAndInspector();
   playComposerActiveChord();
+}
+
+let composerDragSlotIdx = -1;
+
+function onComposerSlotDragStart(e, idx) {
+  composerDragSlotIdx = idx;
+  try {
+    e.dataTransfer.effectAllowed = 'move';
+    e.dataTransfer.setData('text/plain', String(idx));
+  } catch (_) {}
+  if (e.currentTarget && e.currentTarget.classList) e.currentTarget.classList.add('dragging');
+}
+
+function onComposerSlotDragOver(e, idx) {
+  e.preventDefault();
+  if (composerDragSlotIdx < 0 || composerDragSlotIdx === idx) return;
+  try { e.dataTransfer.dropEffect = 'move'; } catch (_) {}
+  if (e.currentTarget && e.currentTarget.classList) e.currentTarget.classList.add('drag-over');
+}
+
+function onComposerSlotDragLeave(e) {
+  if (e.currentTarget && e.currentTarget.classList) e.currentTarget.classList.remove('drag-over');
+}
+
+function onComposerSlotDrop(e, targetIdx) {
+  e.preventDefault();
+  if (e.currentTarget && e.currentTarget.classList) e.currentTarget.classList.remove('drag-over');
+  let fromIdx = composerDragSlotIdx;
+  if (fromIdx < 0) {
+    try { fromIdx = parseInt(e.dataTransfer.getData('text/plain'), 10); } catch (_) {}
+  }
+  composerDragSlotIdx = -1;
+  if (Number.isInteger(fromIdx) && fromIdx >= 0 && fromIdx !== targetIdx) {
+    reorderComposerSlot(fromIdx, targetIdx);
+  }
+}
+
+function onComposerSlotDragEnd() {
+  composerDragSlotIdx = -1;
+  document.querySelectorAll('.cc-prog-slot.dragging, .cc-prog-slot.drag-over').forEach(el => {
+    el.classList.remove('dragging', 'drag-over');
+  });
+}
+
+function reorderComposerSlot(fromIdx, toIdx) {
+  ensureChordComposerSeeded();
+  const arr = state.chordProgression;
+  if (!Array.isArray(arr) || fromIdx < 0 || fromIdx >= arr.length || toIdx < 0 || toIdx >= arr.length || fromIdx === toIdx) return;
+  const [moved] = arr.splice(fromIdx, 1);
+  arr.splice(toIdx, 0, moved);
+  state.chordProgActiveIdx = toIdx;
+  syncActiveSectionFromState();
+  saveSettings();
+  renderStageAndInspector();
 }
 
 function moveComposerSlot(idx, delta) {
@@ -19302,7 +19545,10 @@ async function applyChordComposerTemplate(tplId) {
   playComposerActiveChord();
 }
 
+let chordComposerPlaySeq = 0;
+
 function stopChordComposerPlayback(doRender = true) {
+  chordComposerPlaySeq++;
   if (chordComposerPlayTimer) {
     clearTimeout(chordComposerPlayTimer);
     chordComposerPlayTimer = null;
@@ -19327,15 +19573,16 @@ async function toggleChordComposerPlayback(scope = 'section') {
   ensureSongSectionsInitialized();
   syncActiveSectionFromState();
   if (state.chordProgression.length === 0) return;
+  const myPlaySeq = ++chordComposerPlaySeq;
   state.chordPreviewItem = null;
   state.chordProgPlaying = true;
   state.chordProgPlayScope = reqScope;
   let secIdx = (reqScope === 'song') ? 0 : Math.max(0, Math.min(state.songSections.length - 1, state.activeSongSectionIdx || 0));
-  let stepIdx = (reqScope === 'song') ? 0 : Math.max(0, Math.min(state.chordProgression.length - 1, state.chordProgActiveIdx || 0));
+  let stepIdx = 0;
 
   const playStep = async () => {
-    if (!state.chordProgPlaying || state.mainView !== 'practice' || state.subtab !== 'chord' || state.chordViewMode !== 'composer') {
-      stopChordComposerPlayback(false);
+    if (!state.chordProgPlaying || myPlaySeq !== chordComposerPlaySeq || state.mainView !== 'practice' || state.subtab !== 'chord' || state.chordViewMode !== 'composer') {
+      if (myPlaySeq === chordComposerPlaySeq) stopChordComposerPlayback(false);
       return;
     }
     const sections = state.songSections || [];
@@ -19390,6 +19637,7 @@ async function toggleChordComposerPlayback(scope = 'section') {
     const capoFret = Math.max(0, Math.min(12, parseInt(state.chordCapoFret || 0, 10) || 0));
     const apiSharpness = resolveApiSharpness(state.chordSharpness);
     const fetchedVoicings = await fetchChordVoicingsCached(sl.rootPc, sl.chordId, apiSharpness, capoFret, getSlotMaskOverride(sl));
+    if (!state.chordProgPlaying || myPlaySeq !== chordComposerPlaySeq) return;
     const voicings = fetchedVoicings.slice();
     const customV = Array.isArray(sl.customFrets)
       ? buildCustomVoicingFromSlot(sl)
@@ -19412,6 +19660,7 @@ async function toggleChordComposerPlayback(scope = 'section') {
     const v = voicings[vIdx];
 
     await renderStageAndInspector();
+    if (!state.chordProgPlaying || myPlaySeq !== chordComposerPlaySeq) return;
 
     const bpm = Math.max(40, Math.min(200, Number(state.chordProgBpm) || 92));
     const slotBars = (sl && sl.bars === 2) ? 2 : 1;

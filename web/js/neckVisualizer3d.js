@@ -34,9 +34,13 @@ import {
 import { createGuitarWebGLRenderer } from './guitar3d/guitarWebGL.js';
 import { DEFAULT_BACKDROP_ID, SCENE_BACKDROPS, resolveBackdropId } from './guitar3d/sceneBackdrops.js';
 import {
+  VIZ_DESK_GRID,
   buildVisualizerLibraryCatalog,
-  renderVisualizerLibraryHtml
+  renderVisualizerLibraryHtml,
+  resolveVizDesktopDrop
 } from './guitar3d/visualizerLibrary.js';
+import { cloneSong, durationToQuarterNotes, expandPlaybackTimeline } from './studio/studioModel.js';
+import { createStudioPlayer } from './studio/studioPlayer.js';
 
 const NOTE_SHARP = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
 const NOTE_FLAT = ['C', 'Db', 'D', 'Eb', 'E', 'F', 'Gb', 'G', 'Ab', 'A', 'Bb', 'B'];
@@ -242,7 +246,7 @@ function buildBuiltinLessons() {
   ];
 }
 
-function buildEventsFromStudioTrack(song, trackIdx = 0) {
+export function buildEventsFromStudioTrack(song, trackIdx = 0) {
   if (!song || !Array.isArray(song.tracks) || song.tracks.length === 0) return null;
   let tr = song.tracks[trackIdx];
   if (!tr || tr.instrumentType === 'drums' || tr.isPercussion || tr.instrumentType === 'keys') {
@@ -256,17 +260,30 @@ function buildEventsFromStudioTrack(song, trackIdx = 0) {
     : DEFAULT_OPEN_MIDIS.slice(0, nStr);
   const capo = Math.max(0, Math.min(12, Number(tr.capo) || 0));
 
-  const events = [];
-  let cursorBeat = 0;
-  let prevNotes = [];
+  const expanded = expandPlaybackTimeline(song);
+  const timeline = expanded.length > 0
+    ? expanded
+    : tr.measures.map((m, idx) => ({
+      measureIdx: idx,
+      startQ: idx * 4,
+      lengthQ: 4
+    }));
 
-  for (let mIdx = 0; mIdx < tr.measures.length; mIdx++) {
+  const events = [];
+  let prevNotes = [];
+  let cursorBeat = 0;
+
+  for (let tIdx = 0; tIdx < timeline.length; tIdx++) {
+    const entry = timeline[tIdx];
+    const mIdx = entry.measureIdx;
     const meas = tr.measures[mIdx];
     const beats = Array.isArray(meas?.beats) ? meas.beats : [];
+    let localCursor = 0;
     for (let bIdx = 0; bIdx < beats.length; bIdx++) {
       const b = beats[bIdx];
-      const isDotted = Boolean(b?.dotted || (Number(b?.dots) || 0) > 0);
-      const durBeats = durationCodeToBeats(b?.duration ?? 0, isDotted, b?.tuplet || null);
+      const durBeats = (b && b.duration !== undefined)
+        ? Math.max(0.125, Math.min(8, durationToQuarterNotes(b)))
+        : durationCodeToBeats(b?.duration ?? 0, Boolean(b?.dotted || (Number(b?.dots) || 0) > 0), b?.tuplet || null);
       const rawNotes = (!b?.isRest && Array.isArray(b?.notes)) ? b.notes : [];
       const mapped = [];
       for (const n of rawNotes) {
@@ -297,7 +314,7 @@ function buildEventsFromStudioTrack(song, trackIdx = 0) {
           string: s,
           fret: f,
           vibrato: Boolean(n.vibrato),
-          bend: Number(n.bend) || 0,
+          bend: Number(n.bend) || (Array.isArray(n.bendPoints) && n.bendPoints.length > 0 ? 1 : 0),
           techFromPrev,
           slurToNext: '',
           slideOut: ''
@@ -307,10 +324,10 @@ function buildEventsFromStudioTrack(song, trackIdx = 0) {
         const fretted = mapped.filter(x => x.fret > 0).map(x => x.fret);
         const anchor = fretted.length > 0 ? Math.min(...fretted) : 1;
         events.push({
-          timeBeats: cursorBeat,
+          timeBeats: (Number.isFinite(entry.startQ) ? entry.startQ : cursorBeat) + localCursor,
           durationBeats: durBeats,
           measureIdx: mIdx,
-          chordLabel: b?.chordSymbol || meas?.marker || '',
+          chordLabel: b?.chordSymbol || meas?.sectionMarker || meas?.marker || '',
           notes: mapped,
           anchorFret: anchor
         });
@@ -318,11 +335,16 @@ function buildEventsFromStudioTrack(song, trackIdx = 0) {
       } else {
         prevNotes = [];
       }
-      cursorBeat += durBeats;
+      localCursor += durBeats;
     }
+    cursorBeat = (Number.isFinite(entry.startQ) ? entry.startQ : cursorBeat) + (Number.isFinite(entry.lengthQ) ? entry.lengthQ : localCursor);
   }
 
   if (events.length === 0) return null;
+  const lastEntry = timeline[timeline.length - 1];
+  const timelineEnd = Number.isFinite(lastEntry?.startQ) && Number.isFinite(lastEntry?.lengthQ)
+    ? lastEntry.startQ + lastEntry.lengthQ
+    : cursorBeat;
   return {
     id: 'studio_song',
     title: `Studio TAB: ${song.title || 'Utwór'} (${tr.name || 'Gitara'})`,
@@ -332,7 +354,7 @@ function buildEventsFromStudioTrack(song, trackIdx = 0) {
     openMidis: openMidis.map(m => m + capo),
     isBass: Boolean(tr.instrumentType === 'bass' || nStr === 4),
     events,
-    totalBeats: Math.max(cursorBeat, events[events.length - 1].timeBeats + events[events.length - 1].durationBeats)
+    totalBeats: Math.max(timelineEnd, events[events.length - 1].timeBeats + events[events.length - 1].durationBeats)
   };
 }
 
@@ -457,6 +479,263 @@ function buildEventsFromRawSteps(rawSteps, opts = {}) {
 
 const VIZ_UI_STORAGE_KEY = 'gitara_viz3d_lib_v1';
 
+/**
+ * Oblicza rzutowane metryki pola na gryfie i proporcjonalne promienie znaczników
+ * z uwzględnieniem skrótu perspektywicznego pod dowolnym kątem widoku (0°–75°).
+ */
+export function computeSpotMarkerLayout(camState, model, {
+  fret = 1,
+  string = 0,
+  nStr = 6,
+  xMm,
+  yMm,
+  zMm,
+  nextApproach = 0
+} = {}) {
+  const isOpen = (fret <= 0);
+  const scaleLenMm = model.scaleLenMm;
+  const effX = Number.isFinite(xMm) ? xMm : (isOpen ? -3.8 : fretToPhysicalMm(fret - 0.48, scaleLenMm));
+  const effY = Number.isFinite(yMm) ? yMm : getStringYMm(model, Math.max(0, effX), string, nStr);
+  const effZ = Number.isFinite(zMm)
+    ? zMm
+    : (isOpen
+      ? getStringRestZ(model, 0, effY, nStr) + 1.5
+      : getFretboardSurfaceZ(model, effX, effY, nStr) + 1.85);
+
+  const nutEndX = getFretboardEndX(model);
+  const strGapMm = (Math.max(8, getNeckHalfW(model, Math.max(0, effX), nStr) - 3.6) * 2) / Math.max(1, nStr - 1);
+  const fretSpanMm = isOpen
+    ? 22
+    : Math.max(8, fretToPhysicalMm(fret, scaleLenMm) - fretToPhysicalMm(fret - 1, scaleLenMm));
+
+  const c = projectWorldPoint(camState, effX, effY, effZ);
+  const ux = projectWorldPoint(camState, Math.min(nutEndX + 2, effX + 1), effY, effZ);
+  const vy = projectWorldPoint(camState, effX, effY + 1, effZ);
+  const dux = ux.x - c.x;
+  const duy = ux.y - c.y;
+  const dvx = vy.x - c.x;
+  const dvy = vy.y - c.y;
+  const pxPerMmX = Math.hypot(dux, duy) || c.pxPerMm || 1;
+  const pxPerMmY = Math.hypot(dvx, dvy) || c.pxPerMm || 1;
+  const areaPerMm2 = Math.abs(dux * dvy - duy * dvx);
+  const perpPxPerMmY = areaPerMm2 > 1e-4 ? (areaPerMm2 / pxPerMmX) : pxPerMmY;
+  const perpPxPerMmX = areaPerMm2 > 1e-4 ? (areaPerMm2 / pxPerMmY) : pxPerMmX;
+  const perpStrGap = strGapMm * perpPxPerMmY;
+  const perpFretW = fretSpanMm * perpPxPerMmX;
+  const angleScale = Math.max(0.22, Math.min(1.0, perpPxPerMmY / Math.max(0.05, c.pxPerMm || 1)));
+
+  const fitR = Math.min(perpStrGap * 0.46, perpFretW * 0.43);
+  const scaledR = Math.min(strGapMm * 0.44, 4.4) * perpPxPerMmY;
+  const solidR = Math.max(3.2, Math.min(scaledR, fitR));
+  const clampedApproach = Math.max(0, Math.min(1, Number(nextApproach) || 0));
+  const next1R = Math.max(2.9, solidR * (0.86 + clampedApproach * 0.06));
+  const next2R = Math.max(2.5, solidR * 0.74);
+  const scaleDotR = Math.max(2.0, Math.min(perpStrGap * 0.30, perpFretW * 0.28, 2.2 * perpPxPerMmY));
+  const leadBallR = Math.max(4.4, Math.min(solidR * 1.34, perpStrGap * 0.62, perpFretW * 0.56));
+
+  return {
+    c,
+    pxPerMmX,
+    pxPerMmY,
+    perpPxPerMmX,
+    perpPxPerMmY,
+    perpStrGap,
+    perpFretW,
+    angleScale,
+    neckAng: Math.atan2(duy, dux),
+    strGapMm,
+    fretSpanMm,
+    solidR,
+    next1R,
+    next2R,
+    scaleDotR,
+    leadBallR
+  };
+}
+
+/**
+ * Oblicza pozycję i krótki ślad półprzezroczystej kulki śledzącej przebieg leadu.
+ */
+export function computeLeadBallState({
+  events,
+  activeEventIdx,
+  prevEventIdx = -1,
+  playheadBeats = 0,
+  totalBeats = 0,
+  isPlaying = false,
+  loopEnabled = false,
+  timeSinceHit = 1,
+  model,
+  nStr = 6,
+  vibWave = 0
+} = {}) {
+  if (!Array.isArray(events) || events.length === 0 || !model) return null;
+  const pickLeadNote = (ev) => {
+    const notes = Array.isArray(ev?.notes) ? ev.notes : [];
+    if (notes.length === 0) return null;
+    let best = notes[0];
+    for (let i = 1; i < notes.length; i++) {
+      const n = notes[i];
+      if (!n) continue;
+      if (!best || n.string > best.string || (n.string === best.string && n.fret > best.fret)) {
+        best = n;
+      }
+    }
+    return best || null;
+  };
+  const noteToWorld3D = (note, applyMod = false) => {
+    const isOpen = (note.fret <= 0);
+    const xMm = isOpen ? -3.8 : fretToPhysicalMm(note.fret - 0.48, model.scaleLenMm);
+    const bendDelta = (applyMod && note.bend > 0)
+      ? Math.min(0.65, note.bend * 0.32) * (note.string < nStr / 2 ? -1 : 1)
+      : 0;
+    const vibDelta = (applyMod && note.vibrato) ? (vibWave * 0.28) : 0;
+    const sFloat = note.string + bendDelta + vibDelta;
+    const yMm = getStringYMm(model, Math.max(0, xMm), sFloat, nStr);
+    const zMm = isOpen
+      ? getStringRestZ(model, 0, yMm, nStr) + 1.6
+      : getFretboardSurfaceZ(model, xMm, yMm, nStr) + 2.05;
+    return { xMm, yMm, zMm, fret: note.fret, string: note.string };
+  };
+
+  let effIdx = (activeEventIdx >= 0 && activeEventIdx < events.length) ? activeEventIdx : 0;
+  let curNote = pickLeadNote(events[effIdx]);
+  if (!curNote) {
+    const fallbackIdx = events.findIndex(ev => Boolean(pickLeadNote(ev)));
+    if (fallbackIdx < 0) return null;
+    effIdx = fallbackIdx;
+    curNote = pickLeadNote(events[effIdx]);
+  }
+  const activeEv = events[effIdx];
+  const curPos = noteToWorld3D(curNote, true);
+
+  let xMm = curPos.xMm;
+  let yMm = curPos.yMm;
+  let zMm = curPos.zMm;
+  let moveT = 0;
+  let targetPos = { xMm: curPos.xMm, yMm: curPos.yMm, zMm: curPos.zMm };
+
+  const interpolateWithArc = (fromPos, toPos, t) => {
+    const distMm = Math.hypot(toPos.xMm - fromPos.xMm, toPos.yMm - fromPos.yMm);
+    const peakMm = Math.max(11, Math.min(36, 10 + distMm * 0.22));
+    const arcLift = 4 * t * (1 - t) * peakMm;
+    xMm = fromPos.xMm + (toPos.xMm - fromPos.xMm) * t;
+    yMm = fromPos.yMm + (toPos.yMm - fromPos.yMm) * t;
+    zMm = fromPos.zMm + (toPos.zMm - fromPos.zMm) * t + arcLift;
+    return { arcLift, peakMm, distMm };
+  };
+
+  let jumpHeightMm = 0;
+  let fromPosOut = { xMm: curPos.xMm, yMm: curPos.yMm, zMm: curPos.zMm };
+  let activePeakMm = 14;
+  let moveDx = 0;
+  let moveDy = 0;
+
+  if (isPlaying) {
+    let nextEv = null;
+    if (effIdx + 1 < events.length) nextEv = events[effIdx + 1];
+    else if (loopEnabled && events.length > 1) nextEv = events[0];
+    const nextNote = nextEv ? pickLeadNote(nextEv) : null;
+    if (nextEv && nextNote) {
+      const nextPos = noteToWorld3D(nextNote, false);
+      const effTotal = Math.max(
+        Number(totalBeats) || 0,
+        (Number(activeEv.timeBeats) || 0) + (Number(activeEv.durationBeats) || 0.25)
+      );
+      const activeT = Number(activeEv.timeBeats) || 0;
+      const nextT = Number(nextEv.timeBeats) || 0;
+      const spanBeats = nextT >= activeT ? (nextT - activeT) : (effTotal - activeT + nextT);
+      const elapsedBeats = playheadBeats >= activeT ? (playheadBeats - activeT) : (effTotal - activeT + playheadBeats);
+      const u = Math.max(0, Math.min(1, elapsedBeats / Math.max(0.05, spanBeats)));
+      const holdFrac = 0.24;
+      if (u > holdFrac) {
+        moveT = smoothstep((u - holdFrac) / (1 - holdFrac));
+        const arc = interpolateWithArc(curPos, nextPos, moveT);
+        jumpHeightMm = arc.arcLift;
+        activePeakMm = arc.peakMm;
+        moveDx = nextPos.xMm - curPos.xMm;
+        moveDy = nextPos.yMm - curPos.yMm;
+      }
+      targetPos = { xMm: nextPos.xMm, yMm: nextPos.yMm, zMm: nextPos.zMm };
+    }
+  } else if (prevEventIdx >= 0 && prevEventIdx !== effIdx && prevEventIdx < events.length && timeSinceHit >= 0 && timeSinceHit < 0.24) {
+    const prevNote = pickLeadNote(events[prevEventIdx]);
+    if (prevNote) {
+      const prevPos = noteToWorld3D(prevNote, false);
+      fromPosOut = { xMm: prevPos.xMm, yMm: prevPos.yMm, zMm: prevPos.zMm };
+      moveT = smoothstep(timeSinceHit / 0.24);
+      const arc = interpolateWithArc(prevPos, curPos, moveT);
+      jumpHeightMm = arc.arcLift;
+      activePeakMm = arc.peakMm;
+      moveDx = curPos.xMm - prevPos.xMm;
+      moveDy = curPos.yMm - prevPos.yMm;
+    }
+  }
+
+  const moving = moveT > 0.02 && moveT < 0.98;
+  const surfaceZMm = getFretboardSurfaceZ(model, Math.max(0, xMm), yMm, nStr);
+  const heightMm = Math.max(0, zMm - surfaceZMm);
+  const hitPulse = (timeSinceHit >= 0 && timeSinceHit < 0.22) ? (1 - timeSinceHit / 0.22) : 0;
+  const squash = (!moving && timeSinceHit >= 0 && timeSinceHit < 0.18)
+    ? Math.exp(-timeSinceHit * 22) * 0.22
+    : (moving ? -Math.sin(Math.PI * moveT) * 0.08 : 0);
+
+  const spinDirX = moveDx >= 0 ? 1 : -1;
+  const spinDirY = moveDy >= 0 ? 1 : -1;
+  const spinYaw = moving ? (moveT * Math.PI * 1.45 * spinDirX) : (effIdx * 0.65);
+  const spinPitch = moving ? (moveT * Math.PI * 0.85 * spinDirY) : (effIdx * 0.35);
+
+  const jumpArcPts = [];
+  if (moving) {
+    const destForArc = (isPlaying ? targetPos : curPos);
+    const arcSamples = 8;
+    for (let k = 0; k <= arcSamples; k++) {
+      const st = (k / arcSamples) * moveT;
+      const ax = fromPosOut.xMm + (destForArc.xMm - fromPosOut.xMm) * st;
+      const ay = fromPosOut.yMm + (destForArc.yMm - fromPosOut.yMm) * st;
+      const az = fromPosOut.zMm + (destForArc.zMm - fromPosOut.zMm) * st + 4 * st * (1 - st) * activePeakMm;
+      jumpArcPts.push({ xMm: ax, yMm: ay, zMm: az });
+    }
+  }
+
+  const trailPts = [];
+  const startTrailIdx = Math.max(0, effIdx - 3);
+  for (let i = startTrailIdx; i <= effIdx; i++) {
+    const tn = pickLeadNote(events[i]);
+    if (!tn) continue;
+    const tp = noteToWorld3D(tn, false);
+    const prev = trailPts[trailPts.length - 1];
+    if (!prev || Math.hypot(tp.xMm - prev.xMm, tp.yMm - prev.yMm) > 0.5) {
+      trailPts.push({ xMm: tp.xMm, yMm: tp.yMm, zMm: tp.zMm });
+    }
+  }
+  const lastTrail = trailPts[trailPts.length - 1];
+  if (!lastTrail || Math.hypot(xMm - lastTrail.xMm, yMm - lastTrail.yMm) > 0.5) {
+    trailPts.push({ xMm, yMm, zMm });
+  }
+
+  return {
+    xMm,
+    yMm,
+    zMm,
+    surfaceZMm,
+    jumpHeightMm,
+    heightMm,
+    squash,
+    spinYaw,
+    spinPitch,
+    fromPos: fromPosOut,
+    jumpArcPts,
+    fret: curNote.fret,
+    string: curNote.string,
+    moving,
+    moveT,
+    hitPulse,
+    targetPos,
+    trailPts
+  };
+}
+
 const vizUiState = {
   activeFolder: '__all__',
   activeSubFolder: '__all__',
@@ -469,6 +748,8 @@ const vizUiState = {
   loopEnabled: true,
   showScaleBg: false,
   showUpcoming: true,
+  showLeadBall: true,
+  studioBackingMode: 'band',
   autoCenterCam: true,
   guitarZoom: 1.0,
   viewAngleDeg: VIEW_ANGLE_DEFAULT_DEG,
@@ -498,6 +779,10 @@ function loadVizUiStateOnce() {
     if (typeof parsed.modelId === 'string' && GUITAR_MODELS[parsed.modelId]) vizUiState.modelId = parsed.modelId;
     if (parsed.vizStyle === 'notes' || parsed.vizStyle === 'pro') vizUiState.vizStyle = parsed.vizStyle;
     if (typeof parsed.backdropId === 'string') vizUiState.backdropId = resolveBackdropId(parsed.backdropId);
+    if (typeof parsed.showLeadBall === 'boolean') vizUiState.showLeadBall = parsed.showLeadBall;
+    if (parsed.studioBackingMode === 'band' || parsed.studioBackingMode === 'solo') {
+      vizUiState.studioBackingMode = parsed.studioBackingMode;
+    }
   } catch (_) {}
 }
 
@@ -512,7 +797,9 @@ function saveVizUiState() {
       lastTitle: vizUiState.lastTitle,
       modelId: vizUiState.modelId,
       vizStyle: vizUiState.vizStyle,
-      backdropId: vizUiState.backdropId
+      backdropId: vizUiState.backdropId,
+      showLeadBall: Boolean(vizUiState.showLeadBall),
+      studioBackingMode: vizUiState.studioBackingMode === 'solo' ? 'solo' : 'band'
     }));
   } catch (_) {}
 }
@@ -773,9 +1060,22 @@ function mountLibraryView(stageEl, hostApi, lessons) {
       finished.tile.classList.remove('is-dragging');
       const finalX = Math.max(8, Math.round(parseFloat(finished.tile.style.left) || finished.origLeft));
       const finalY = Math.max(8, Math.round(parseFloat(finished.tile.style.top) || finished.origTop));
-      vizUiState.desktopPositions[finished.key] = { x: finalX, y: finalY };
+      const cols = Math.max(1, Math.min(6, Math.floor(((finished.canvas.clientWidth || 960) - 18) / VIZ_DESK_GRID.colW)));
+      const allKeys = Array.from(finished.canvas.querySelectorAll('.studio-desk-tile[data-viz-desk-key]'))
+        .map(el => el.getAttribute('data-viz-desk-key'))
+        .filter(Boolean);
+      const reservedCells = (vizUiState.activeFolder && vizUiState.activeFolder !== '__all__') ? ['0:0'] : [];
+      vizUiState.desktopPositions = resolveVizDesktopDrop(
+        vizUiState.desktopPositions,
+        finished.key,
+        finalX,
+        finalY,
+        allKeys,
+        { cols, reservedCells }
+      );
       saveVizUiState();
       suppressNextClick = true;
+      renderLib(false);
       setTimeout(() => { suppressNextClick = false; }, 0);
     }
   };
@@ -827,13 +1127,20 @@ export function mount(stageEl, hostApi = null, mountOpts = {}) {
 
   let defaultSource = mountOpts?.initialSource || vizUiState.lastSourceId || '';
   if (!defaultSource) {
-    const snap = hostApi && typeof hostApi.getStudioSongSnapshot === 'function'
-      ? safeHostRead(() => hostApi.getStudioSongSnapshot(), null)
-      : null;
-    if (snap?.song && buildEventsFromStudioTrack(snap.song, snap.activeTrackIdx || 0)) {
-      defaultSource = 'studio_song';
+    const demoSongs = hostApi && typeof hostApi.getStudioDemoSongs === 'function'
+      ? safeHostRead(() => hostApi.getStudioDemoSongs(), [])
+      : [];
+    if (Array.isArray(demoSongs) && demoSongs.some(d => d && d.demoKey === 'paganini_caprice24')) {
+      defaultSource = 'demo:paganini_caprice24';
     } else {
-      defaultSource = 'lesson_pulloff';
+      const snap = hostApi && typeof hostApi.getStudioSongSnapshot === 'function'
+        ? safeHostRead(() => hostApi.getStudioSongSnapshot(), null)
+        : null;
+      if (snap?.song && buildEventsFromStudioTrack(snap.song, snap.activeTrackIdx || 0)) {
+        defaultSource = 'studio_song';
+      } else {
+        defaultSource = 'lesson_pulloff';
+      }
     }
   }
 
@@ -842,6 +1149,9 @@ export function mount(stageEl, hostApi = null, mountOpts = {}) {
     studioTrackIdx: 0,
     studioTracks: [],
     loadedStudioSong: null,
+    useStudioAudio: false,
+    studioBackingMode: vizUiState.studioBackingMode === 'solo' ? 'solo' : 'band',
+    studioMutedTracks: {},
     modelId: GUITAR_MODELS[vizUiState.modelId] ? vizUiState.modelId : 'superstrat',
     vizStyle: vizUiState.vizStyle === 'notes' ? 'notes' : 'pro',
     manualModelChosen: Boolean(vizUiState.manualModelChosen),
@@ -851,6 +1161,7 @@ export function mount(stageEl, hostApi = null, mountOpts = {}) {
     autoCenterCam: Boolean(vizUiState.autoCenterCam),
     showScaleBg: Boolean(vizUiState.showScaleBg),
     showUpcoming: Boolean(vizUiState.showUpcoming),
+    showLeadBall: Boolean(vizUiState.showLeadBall),
     speedPct: Math.max(10, Math.min(200, Number(vizUiState.speedPct) || 100)),
     viewAngleDeg: clampViewAngle(vizUiState.viewAngleDeg),
     backdropId: resolveBackdropId(vizUiState.backdropId),
@@ -877,6 +1188,7 @@ export function mount(stageEl, hostApi = null, mountOpts = {}) {
         <select id="labVizSourceSelect" style="width:auto;flex:0 0 auto;background:var(--bg-card, #211c18);color:var(--text, #f5f2eb);border:1px solid var(--border, #332b24);border-radius:7px;padding:5px 9px;font-size:12px;font-weight:600;max-width:290px;">
         </select>
         <select id="labVizTrackSelect" style="display:none;width:auto;flex:0 0 auto;background:var(--bg-card, #211c18);color:var(--text, #f5f2eb);border:1px solid var(--border, #332b24);border-radius:7px;padding:5px 8px;font-size:12px;max-width:165px;"></select>
+        <button id="labVizMixModeBtn" type="button" style="display:none;background:rgba(243,146,55,0.18);color:var(--accent, #f39237);border:1px solid rgba(243,146,55,0.48);border-radius:7px;padding:5px 8px;font-size:11.5px;font-weight:700;cursor:pointer;flex:0 0 auto;" title="Zespół: słyszysz wszystkie ścieżki utworu jak na Songsterr (perkusja, bas, druga gitara). Solo: słyszysz tylko ścieżkę widoczną na gryfie 3D.">♫ Zespół</button>
         <button id="labVizRefreshBtn" type="button" title="Odśwież źródła z bibliotek, Studio TAB, Kompozytora i Sweep Picking" style="background:var(--bg-card, #211c18);color:var(--text, #f5f2eb);border:1px solid var(--border, #332b24);border-radius:7px;padding:5px 9px;font-size:11.5px;font-weight:700;cursor:pointer;flex:0 0 auto;">↻ Odśwież</button>
         <select id="labVizModelSelect" title="Model gitary 3D" style="width:auto;flex:0 0 auto;background:var(--bg-card, #211c18);color:var(--accent, #f39237);border:1px solid rgba(243,146,55,0.36);border-radius:7px;padding:5px 8px;font-size:12px;font-weight:700;">
           ${Object.values(GUITAR_MODELS).map(m => `<option value="${m.id}">${m.label}</option>`).join('')}
@@ -909,17 +1221,7 @@ export function mount(stageEl, hostApi = null, mountOpts = {}) {
           </label>
           <button id="labVizScaleBtn" type="button" style="background:rgba(243,146,55,0.18);color:var(--accent, #f39237);border:1px solid rgba(243,146,55,0.45);border-radius:7px;padding:5px 8px;font-size:11px;font-weight:700;cursor:pointer;">Skala</button>
           <button id="labVizUpcomingBtn" type="button" style="background:rgba(56,189,248,0.18);color:#7dd3fc;border:1px solid rgba(56,189,248,0.45);border-radius:7px;padding:5px 8px;font-size:11px;font-weight:700;cursor:pointer;" title="Pokaż dyskretną zapowiedź najbliższych dźwięków przed uderzeniem">Zapowiedź</button>
-          <button id="labVizCamBtn" type="button" style="background:rgba(243,146,55,0.18);color:var(--accent, #f39237);border:1px solid rgba(243,146,55,0.45);border-radius:7px;padding:5px 8px;font-size:11px;font-weight:700;cursor:pointer;">Śledzenie: Auto</button>
-          <label style="display:flex;align-items:center;gap:4px;font-size:11px;color:var(--text-muted, #9ca3af);" title="Przybliżenie gitary (również kółko myszy na płótnie, dwuklik = reset)">
-            Zoom
-            <input id="labVizZoomSlider" type="range" min="55" max="165" step="5" value="${Math.round(state.guitarZoom * 100)}" style="width:54px;accent-color:var(--accent, #f39237);">
-            <span id="labVizZoomLabel" style="font-variant-numeric:tabular-nums;min-width:34px;font-weight:700;color:var(--accent, #f39237);">100%</span>
-          </label>
-          <label style="display:flex;align-items:center;gap:4px;font-size:11px;color:var(--text-muted, #9ca3af);" title="Kąt pochylenia gitary: 0° = widok na wprost, 75° = widok z ręki grającego. Przesuwanie wzdłuż gryfu: przytrzymaj środkowy przycisk myszy i przeciągnij w lewo lub w prawo (dwuklik = reset widoku)">
-            Kąt
-            <input id="labVizTiltSlider" type="range" min="${VIEW_ANGLE_MIN_DEG}" max="${VIEW_ANGLE_MAX_DEG}" step="1" value="${Math.round(state.viewAngleDeg)}" style="width:76px;accent-color:var(--accent, #f39237);">
-            <span id="labVizTiltLabel" style="font-variant-numeric:tabular-nums;min-width:26px;font-weight:700;color:var(--accent, #f39237);">${Math.round(state.viewAngleDeg)}°</span>
-          </label>
+          <button id="labVizLeadBallBtn" type="button" style="background:var(--bg-card, #211c18);color:var(--text-muted, #9ca3af);border:1px solid var(--border, #332b24);border-radius:7px;padding:5px 8px;font-size:11px;font-weight:700;cursor:pointer;" title="Półprzezroczysta kulka z obrysem pokazująca po kolei przebieg leadu bez zasłaniania gryfu">Kulka leadu</button>
         </div>
       </div>
 
@@ -938,12 +1240,29 @@ export function mount(stageEl, hostApi = null, mountOpts = {}) {
       <div id="labVizCanvasWrap" style="position:relative;flex:1 1 0;min-height:0;width:100%;overflow:hidden;background:radial-gradient(ellipse at 52% 54%, #201a14 0%, #120f0c 60%, #090706 100%);">
         <canvas id="labVizWebGL" style="position:absolute;inset:0;display:block;width:100%;height:100%;pointer-events:none;"></canvas>
         <canvas id="labVizCanvas" style="position:absolute;inset:0;display:block;width:100%;height:100%;"></canvas>
+        <div id="labVizCameraHud" style="position:absolute;left:12px;bottom:12px;z-index:4;display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:6px 10px;background:rgba(20,16,13,0.82);backdrop-filter:blur(8px);border:1px solid var(--border, #332b24);border-radius:10px;box-shadow:0 6px 18px rgba(0,0,0,0.42);">
+          <button id="labVizCamBtn" type="button" style="background:rgba(243,146,55,0.18);color:var(--accent, #f39237);border:1px solid rgba(243,146,55,0.45);border-radius:7px;padding:5px 8px;font-size:11px;font-weight:700;cursor:pointer;">Śledzenie: Auto</button>
+          <label style="display:flex;align-items:center;gap:4px;font-size:11px;color:var(--text-muted, #9ca3af);" title="Przybliżenie gitary (również kółko myszy na płótnie, dwuklik = reset)">
+            Zoom
+            <input id="labVizZoomSlider" type="range" min="55" max="165" step="5" value="${Math.round(state.guitarZoom * 100)}" style="width:54px;accent-color:var(--accent, #f39237);">
+            <span id="labVizZoomLabel" style="font-variant-numeric:tabular-nums;min-width:34px;font-weight:700;color:var(--accent, #f39237);">100%</span>
+          </label>
+          <label style="display:flex;align-items:center;gap:4px;font-size:11px;color:var(--text-muted, #9ca3af);" title="Kąt pochylenia gitary: 0° = widok na wprost, 75° = widok z ręki grającego. Scroll wciśnięty: góra/dół zmienia kąt, lewo/prawo przesuwa gryf, klik przełącza na Auto (dwuklik = reset widoku)">
+            Kąt
+            <input id="labVizTiltSlider" type="range" min="${VIEW_ANGLE_MIN_DEG}" max="${VIEW_ANGLE_MAX_DEG}" step="1" value="${Math.round(state.viewAngleDeg)}" style="width:76px;accent-color:var(--accent, #f39237);">
+            <span id="labVizTiltLabel" style="font-variant-numeric:tabular-nums;min-width:26px;font-weight:700;color:var(--accent, #f39237);">${Math.round(state.viewAngleDeg)}°</span>
+          </label>
+          <span id="labVizCameraHint" style="font-size:10.5px;color:var(--text-muted, #9ca3af);padding-left:7px;border-left:1px solid rgba(255,255,255,0.12);white-space:nowrap;" title="Przytrzymaj wciśnięty scroll: góra/dół zmienia kąt kamery, lewo/prawo przesuwa gryf. Krótkie wciśnięcie scrolla przełącza śledzenie ze Stałego na Auto. Dwuklik resetuje widok.">Scroll: ↕ kąt · ↔ gryf · klik Auto</span>
+        </div>
+        <div id="labVizTracksHud" style="display:none;position:absolute;right:12px;bottom:12px;z-index:4;align-items:center;gap:6px;flex-wrap:wrap;justify-content:flex-end;max-width:52%;padding:6px 10px;background:rgba(20,16,13,0.82);backdrop-filter:blur(8px);border:1px solid var(--border, #332b24);border-radius:10px;box-shadow:0 6px 18px rgba(0,0,0,0.42);"></div>
       </div>
     </div>
   `;
 
   const sourceSelect = stageEl.querySelector('#labVizSourceSelect');
   const trackSelect = stageEl.querySelector('#labVizTrackSelect');
+  const mixModeBtn = stageEl.querySelector('#labVizMixModeBtn');
+  const tracksHud = stageEl.querySelector('#labVizTracksHud');
   const refreshBtn = stageEl.querySelector('#labVizRefreshBtn');
   const modelSelect = stageEl.querySelector('#labVizModelSelect');
   const backdropSelect = stageEl.querySelector('#labVizBackdropSelect');
@@ -959,6 +1278,7 @@ export function mount(stageEl, hostApi = null, mountOpts = {}) {
   const styleBtns = stageEl.querySelectorAll('.lab-viz-style-btn');
   const legendStrip = stageEl.querySelector('#labVizLegendStrip');
   const upcomingBtn = stageEl.querySelector('#labVizUpcomingBtn');
+  const leadBallBtn = stageEl.querySelector('#labVizLeadBallBtn');
   const camBtn = stageEl.querySelector('#labVizCamBtn');
   const zoomSlider = stageEl.querySelector('#labVizZoomSlider');
   const zoomLabel = stageEl.querySelector('#labVizZoomLabel');
@@ -971,6 +1291,104 @@ export function mount(stageEl, hostApi = null, mountOpts = {}) {
   const canvas = stageEl.querySelector('#labVizCanvas');
   const ctx = canvas.getContext('2d');
   const webgl = createGuitarWebGLRenderer(glCanvas);
+  const backingPlayer = createStudioPlayer({
+    host: hostApi,
+    soundFontSynth: typeof window !== 'undefined' ? (window.StudioTab?.getSoundFontSynth?.() || null) : null,
+    soundFontEnabled: typeof window !== 'undefined' ? Boolean(window.StudioTab?.isSoundFontEnabled?.()) : false,
+    minSpeedPercent: 10,
+    maxSpeedPercent: 200
+  });
+  backingPlayer.setMetronome(false);
+  backingPlayer.setCountIn(false);
+  backingPlayer.setLoop({ enabled: state.loopEnabled, start: 0, end: 999 });
+  backingPlayer.setSpeedPercent(state.speedPct);
+
+  function getSongMeasureTotal(song) {
+    if (!song || !Array.isArray(song.tracks) || song.tracks.length === 0) return 1;
+    let mx = 1;
+    for (const tr of song.tracks) {
+      if (tr && Array.isArray(tr.measures) && tr.measures.length > mx) mx = tr.measures.length;
+    }
+    return mx;
+  }
+
+  function getBackingTrackEntries() {
+    const song = state.loadedStudioSong;
+    if (!song || !Array.isArray(song.tracks) || song.tracks.length <= 1) return [];
+    const entries = [];
+    for (let idx = 0; idx < song.tracks.length; idx++) {
+      const tr = song.tracks[idx];
+      if (!tr || idx === state.studioTrackIdx) continue;
+      const muted = (state.studioBackingMode === 'solo') || Boolean(state.studioMutedTracks[idx]);
+      entries.push({ idx, name: String(tr.name || `Ścieżka ${idx + 1}`), muted });
+    }
+    return entries;
+  }
+
+  function renderTracksHud() {
+    if (!tracksHud) return;
+    const others = getBackingTrackEntries();
+    if (others.length === 0) {
+      tracksHud.style.display = 'none';
+      tracksHud.innerHTML = '';
+      return;
+    }
+    const activeCount = others.filter(e => !e.muted).length;
+    const allMuted = activeCount === 0;
+    const dotCol = allMuted ? '#9ca3af' : '#4ade80';
+    const statusTxt = allMuted
+      ? 'Solo (reszta wył.)'
+      : `Podkład gra: ${activeCount}/${others.length}`;
+    const toggleLabel = allMuted ? 'Włącz resztę' : 'Wyłącz resztę';
+    const pillsHtml = others.map(e => {
+      const bg = e.muted ? 'rgba(255,255,255,0.03)' : 'rgba(243,146,55,0.16)';
+      const border = e.muted ? 'rgba(255,255,255,0.12)' : 'rgba(243,146,55,0.48)';
+      const color = e.muted ? '#7c736b' : '#f5f2eb';
+      const mark = e.muted ? '○' : '●';
+      const markCol = e.muted ? '#6b7280' : '#4ade80';
+      const dec = e.muted ? 'line-through' : 'none';
+      return `<button type="button" data-viz-mute-track="${e.idx}" title="${e.muted ? 'Włącz ścieżkę w tle' : 'Wycisz tę ścieżkę'}" style="background:${bg};border:1px solid ${border};color:${color};border-radius:6px;padding:3px 8px;font-size:11px;font-weight:600;cursor:pointer;text-decoration:${dec};white-space:nowrap;"><span style="color:${markCol};margin-right:4px;">${mark}</span>${escOpt(e.name)}</button>`;
+    }).join('');
+
+    tracksHud.style.display = 'flex';
+    tracksHud.innerHTML = `
+      <span style="display:inline-flex;align-items:center;gap:5px;font-size:11px;font-weight:700;color:${allMuted ? '#c2b7a8' : '#d9f99d'};white-space:nowrap;padding-right:4px;">
+        <span style="width:7px;height:7px;border-radius:50%;background:${dotCol};display:inline-block;"></span>${statusTxt}
+      </span>
+      <button type="button" data-viz-tracks-toggle="all" style="background:${allMuted ? 'rgba(74,222,128,0.16)' : 'rgba(255,255,255,0.06)'};border:1px solid ${allMuted ? 'rgba(74,222,128,0.45)' : 'var(--border, #332b24)'};color:${allMuted ? '#86efac' : '#f5f2eb'};border-radius:6px;padding:3px 8px;font-size:11px;font-weight:700;cursor:pointer;white-space:nowrap;">${toggleLabel}</button>
+      ${pillsHtml}
+    `;
+  }
+
+  function syncBackingMixSong({ preservePlayback = false, seekQ = null } = {}) {
+    if (!state.loadedStudioSong) {
+      state.useStudioAudio = false;
+      return;
+    }
+    const mixSong = cloneSong(state.loadedStudioSong);
+    if (Array.isArray(mixSong.tracks)) {
+      mixSong.tracks.forEach((tr, idx) => {
+        if (!tr) return;
+        tr.solo = false;
+        if (idx === state.studioTrackIdx) {
+          tr.muted = false;
+        } else {
+          tr.muted = (state.studioBackingMode === 'solo') || Boolean(state.studioMutedTracks[idx]);
+        }
+      });
+    }
+    const maxM = getSongMeasureTotal(mixSong);
+    backingPlayer.setSoundFontEnabled(
+      typeof window !== 'undefined' ? Boolean(window.StudioTab?.isSoundFontEnabled?.()) : false
+    );
+    backingPlayer.setLoop({ enabled: state.loopEnabled, start: 0, end: Math.max(0, maxM - 1) });
+    backingPlayer.setSpeedPercent(state.speedPct);
+    backingPlayer.loadSong(mixSong, state.studioTrackIdx, { preservePlayback });
+    if (seekQ !== null && Number.isFinite(seekQ)) {
+      backingPlayer.seekToQ(seekQ);
+    }
+    state.useStudioAudio = true;
+  }
 
   function escOpt(str) {
     return String(str || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -1062,14 +1480,21 @@ export function mount(stageEl, hostApi = null, mountOpts = {}) {
       canvasWrap.style.background = 'radial-gradient(ellipse at 52% 54%, #201a14 0%, #120f0c 60%, #090706 100%)';
     }
     if (legendStrip) {
-      legendStrip.innerHTML = state.vizStyle === 'pro'
+      const leadLegend = state.showLeadBall ? '<span><b style="color:#bae6fd;">◎</b> Przebieg leadu</span>' : '';
+      legendStrip.innerHTML = (state.vizStyle === 'pro'
         ? '<span><b style="color:#f5c56b;">●</b> Aktywny próg</span><span><b style="color:#eab308;">◌</b> Przyszły (przerywany)</span><span><b style="color:#fffbeb;">—</b> Drgająca struna</span>'
-        : '<span><b style="color:#f39237;">●</b> Pryma</span><span><b style="color:#22c55e;">●</b> Tercja</span><span><b style="color:#38bdf8;">●</b> Kwinta</span><span><b style="color:#eab308;">●</b> Skala</span><span><b style="color:#38bdf8;">◌</b> Następny (#2)</span>';
+        : '<span><b style="color:#f39237;">●</b> Pryma</span><span><b style="color:#22c55e;">●</b> Tercja</span><span><b style="color:#38bdf8;">●</b> Kwinta</span><span><b style="color:#eab308;">●</b> Skala</span><span><b style="color:#38bdf8;">◌</b> Następny (#2)</span>')
+        + leadLegend;
     }
     if (upcomingBtn) {
       upcomingBtn.style.background = state.showUpcoming ? 'rgba(56,189,248,0.18)' : 'var(--bg-card, #211c18)';
       upcomingBtn.style.color = state.showUpcoming ? '#7dd3fc' : 'var(--text-muted, #9ca3af)';
       upcomingBtn.style.borderColor = state.showUpcoming ? 'rgba(56,189,248,0.45)' : 'var(--border, #332b24)';
+    }
+    if (leadBallBtn) {
+      leadBallBtn.style.background = state.showLeadBall ? 'rgba(125,211,252,0.20)' : 'var(--bg-card, #211c18)';
+      leadBallBtn.style.color = state.showLeadBall ? '#bae6fd' : 'var(--text-muted, #9ca3af)';
+      leadBallBtn.style.borderColor = state.showLeadBall ? 'rgba(125,211,252,0.55)' : 'var(--border, #332b24)';
     }
     camBtn.style.background = state.autoCenterCam ? 'rgba(243,146,55,0.20)' : 'var(--bg-card, #211c18)';
     camBtn.style.color = state.autoCenterCam ? 'var(--accent, #f39237)' : 'var(--text-muted, #9ca3af)';
@@ -1079,6 +1504,18 @@ export function mount(stageEl, hostApi = null, mountOpts = {}) {
     if (tiltSlider) tiltSlider.value = String(Math.round(state.viewAngleDeg));
     if (tiltLabel) tiltLabel.textContent = `${Math.round(state.viewAngleDeg)}°`;
     if (backdropSelect) backdropSelect.value = state.backdropId;
+    if (mixModeBtn) {
+      const others = getBackingTrackEntries();
+      const showMix = others.length > 0;
+      mixModeBtn.style.display = showMix ? '' : 'none';
+      const activeOtherCount = others.filter(e => !e.muted).length;
+      const isBand = showMix && activeOtherCount > 0;
+      mixModeBtn.textContent = isBand ? `♫ Zespół (${activeOtherCount}/${others.length})` : '♪ Solo';
+      mixModeBtn.style.background = isBand ? 'rgba(243,146,55,0.20)' : 'rgba(56,189,248,0.18)';
+      mixModeBtn.style.color = isBand ? 'var(--accent, #f39237)' : '#7dd3fc';
+      mixModeBtn.style.borderColor = isBand ? 'rgba(243,146,55,0.48)' : 'rgba(56,189,248,0.45)';
+    }
+    renderTracksHud();
     modelSelect.value = state.modelId;
     if (seq) titleText.textContent = seq.title;
   }
@@ -1152,6 +1589,9 @@ export function mount(stageEl, hostApi = null, mountOpts = {}) {
     const playable = song.tracks
       .map((t, idx) => ({ t, idx }))
       .filter(x => x.t && x.t.instrumentType !== 'drums' && !x.t.isPercussion && x.t.instrumentType !== 'keys');
+    if (state.loadedStudioSong !== song) {
+      state.studioMutedTracks = {};
+    }
     state.loadedStudioSong = song;
     state.studioTracks = playable;
     if (playable.length === 0) return false;
@@ -1165,7 +1605,12 @@ export function mount(stageEl, hostApi = null, mountOpts = {}) {
     const parsed = buildEventsFromStudioTrack(song, preferred);
     if (!parsed) return false;
     applySequence(parsed);
-    readoutText.textContent = `Wczytano ${parsed.events.length} zdarzeń (${labelPrefix})`;
+    syncBackingMixSong({ preservePlayback: false, seekQ: 0 });
+    renderTracksHud();
+    const mixSuffix = (song.tracks.length > 1 && state.studioBackingMode !== 'solo')
+      ? ` · Zespół (${song.tracks.length} ś.)`
+      : '';
+    readoutText.textContent = `Wczytano ${parsed.events.length} zdarzeń (${labelPrefix}${mixSuffix})`;
     return true;
   }
 
@@ -1173,8 +1618,13 @@ export function mount(stageEl, hostApi = null, mountOpts = {}) {
     rebuildSourceOptions(srcId);
     srcId = state.sourceId;
     state.isPlaying = false;
+    backingPlayer.stop();
+    state.useStudioAudio = false;
     trackSelect.style.display = 'none';
+    if (mixModeBtn) mixModeBtn.style.display = 'none';
+    if (tracksHud) { tracksHud.style.display = 'none'; tracksHud.innerHTML = ''; }
     state.loadedStudioSong = null;
+    state.studioMutedTracks = {};
 
     if (srcId === 'studio_song') {
       const snap = hostApi && typeof hostApi.getStudioSongSnapshot === 'function'
@@ -1357,13 +1807,25 @@ export function mount(stageEl, hostApi = null, mountOpts = {}) {
     readoutText.textContent = 'Gotowe — naciśnij Start, Krok lub Spację';
   }
 
-  function triggerEventAudio(ev) {
+  function updateEventReadout(ev) {
     if (!ev || !Array.isArray(ev.notes)) return;
     const seq = getActiveSequenceForModel() || state.sequence;
     const openMidis = seq?.openMidis || DEFAULT_OPEN_MIDIS;
     const accMode = hostApi?.getState?.()?.accMode || 0;
+    const labels = ev.notes.map((n) => {
+      const midi = (openMidis[n.string] ?? 40) + n.fret;
+      return `${midiToNoteLabel(midi, accMode)} (s.${(openMidis.length - n.string)} pr.${n.fret})`;
+    });
+    const mLabel = Number.isFinite(ev.measureIdx) ? `T.${ev.measureIdx + 1} · ` : '';
+    const prefix = ev.chordLabel ? `[${ev.chordLabel}] ` : '';
+    readoutText.textContent = mLabel + prefix + labels.join(' + ');
+  }
+
+  function triggerEventAudio(ev) {
+    if (!ev || !Array.isArray(ev.notes)) return;
+    const seq = getActiveSequenceForModel() || state.sequence;
+    const openMidis = seq?.openMidis || DEFAULT_OPEN_MIDIS;
     const a4 = hostApi?.getState?.()?.a4ReferenceHz || 440;
-    const labels = [];
 
     ev.notes.forEach((n, idx) => {
       const baseMidi = openMidis[n.string] ?? 40;
@@ -1380,17 +1842,17 @@ export function mount(stageEl, hostApi = null, mountOpts = {}) {
           }
         }, idx * 14);
       }
-      labels.push(`${midiToNoteLabel(midi, accMode)} (s.${(openMidis.length - n.string)} pr.${n.fret})`);
     });
 
-    const mLabel = Number.isFinite(ev.measureIdx) ? `T.${ev.measureIdx + 1} · ` : '';
-    const prefix = ev.chordLabel ? `[${ev.chordLabel}] ` : '';
-    readoutText.textContent = mLabel + prefix + labels.join(' + ');
+    updateEventReadout(ev);
   }
 
   function stepEvent(delta) {
     const seq = getActiveSequenceForModel();
     if (!seq || seq.events.length === 0) return;
+    if (state.useStudioAudio && state.isPlaying) {
+      backingPlayer.pause();
+    }
     state.isPlaying = false;
     let nextIdx = state.activeEventIdx + delta;
     if (nextIdx < 0) nextIdx = seq.events.length - 1;
@@ -1400,12 +1862,40 @@ export function mount(stageEl, hostApi = null, mountOpts = {}) {
     state.triggeredEventIdx = nextIdx;
     state.playheadBeats = seq.events[nextIdx].timeBeats + 0.005;
     state.hitTimeSec = performance.now() / 1000;
+    if (state.useStudioAudio) {
+      backingPlayer.seekToQ(state.playheadBeats);
+    }
     triggerEventAudio(seq.events[nextIdx]);
     updateToolbarLabels();
   }
 
   function togglePlay() {
     if (!state.sequence || state.sequence.events.length === 0) return;
+    if (state.useStudioAudio) {
+      if (state.isPlaying) {
+        backingPlayer.pause();
+        state.isPlaying = false;
+      } else {
+        if (state.playheadBeats >= state.sequence.totalBeats - 0.05) {
+          state.playheadBeats = 0;
+          state.triggeredEventIdx = -1;
+        }
+        backingPlayer.setSpeedPercent(state.speedPct);
+        backingPlayer.setLoop({
+          enabled: state.loopEnabled,
+          start: 0,
+          end: Math.max(0, getSongMeasureTotal(state.loadedStudioSong) - 1)
+        });
+        backingPlayer.play();
+        if (state.playheadBeats > 0.05) {
+          backingPlayer.seekToQ(state.playheadBeats);
+        }
+        state.isPlaying = true;
+        state.lastFrameMs = performance.now();
+      }
+      updateToolbarLabels();
+      return;
+    }
     state.isPlaying = !state.isPlaying;
     if (state.isPlaying) {
       state.lastFrameMs = performance.now();
@@ -1423,7 +1913,9 @@ export function mount(stageEl, hostApi = null, mountOpts = {}) {
     state.activeEventIdx = 0;
     state.prevEventIdx = -1;
     state.triggeredEventIdx = -1;
-    if (hostApi && typeof hostApi.stopAllPreviewVoices === 'function') {
+    if (state.useStudioAudio) {
+      backingPlayer.stop();
+    } else if (hostApi && typeof hostApi.stopAllPreviewVoices === 'function') {
       hostApi.stopAllPreviewVoices();
     }
     readoutText.textContent = 'Zatrzymano';
@@ -1834,23 +2326,6 @@ export function mount(stageEl, hostApi = null, mountOpts = {}) {
     const timeSinceHit = Math.max(0, nowSec - state.hitTimeSec);
     const nutEndX = getFretboardEndX(model);
 
-    const getFretSpanMm = (fret) => (fret <= 0 ? 22 : Math.max(8, fretToMm(fret) - fretToMm(fret - 1)));
-    const measureSpotMetrics = (xMm, yMm, zMm, strGapMm, fretSpanMm) => {
-      const c = projectWorldPoint(camState, xMm, yMm, zMm);
-      const ux = projectWorldPoint(camState, Math.min(nutEndX + 2, xMm + 1), yMm, zMm);
-      const vy = projectWorldPoint(camState, xMm, yMm + 1, zMm);
-      const pxPerMmX = Math.hypot(ux.x - c.x, ux.y - c.y) || c.pxPerMm || 1;
-      const pxPerMmY = Math.hypot(vy.x - c.x, vy.y - c.y) || c.pxPerMm || 1;
-      return {
-        c,
-        pxPerMmX,
-        pxPerMmY,
-        neckAng: Math.atan2(ux.y - c.y, ux.x - c.x),
-        screenStrGap: strGapMm * pxPerMmY,
-        screenFretW: fretSpanMm * pxPerMmX
-      };
-    };
-
     if (state.showScaleBg) {
       for (let s = 0; s < nStr; s++) {
         for (let f = 1; f <= 24; f++) {
@@ -1864,13 +2339,12 @@ export function mount(stageEl, hostApi = null, mountOpts = {}) {
           const xMm = fretToMm(f - 0.5);
           const yMm = getStringYMm(model, xMm, s, nStr);
           const zMm = getFretboardSurfaceZ(model, xMm, yMm, nStr) + 0.55;
-          const strGapMm = (Math.max(8, getNeckHalfW(model, xMm, nStr) - 3.6) * 2) / Math.max(1, nStr - 1);
-          const m = measureSpotMetrics(xMm, yMm, zMm, strGapMm, getFretSpanMm(f));
+          const m = computeSpotMarkerLayout(camState, model, { fret: f, string: s, nStr, xMm, yMm, zMm });
           const fp = m.c;
           if (fp.behind || fp.x < -30 || fp.x > w + 30 || fp.y < tabBottom - 8 || fp.y > h + 30) continue;
 
           const noteTxt = midiToNoteNameOnly(midi, accMode);
-          const r = Math.min(m.screenStrGap * 0.36, m.screenFretW * 0.34, Math.max(4.5, 2.15 * fp.pxPerMm));
+          const r = m.scaleDotR;
           let bg = 'rgba(18, 15, 12, 0.44)';
           let br = 'rgba(175, 164, 152, 0.24)';
           if (pc === roles.rootPc) {
@@ -1885,7 +2359,7 @@ export function mount(stageEl, hostApi = null, mountOpts = {}) {
           ctx.arc(fp.x, fp.y, r, 0, Math.PI * 2);
           ctx.fillStyle = bg;
           ctx.fill();
-          ctx.lineWidth = 1.0;
+          ctx.lineWidth = Math.max(0.75, Math.min(1.0, r * 0.25));
           ctx.strokeStyle = br;
           ctx.stroke();
 
@@ -2090,7 +2564,8 @@ export function mount(stageEl, hostApi = null, mountOpts = {}) {
         if (!pPress.behind && !pWireA.behind && !pWireB.behind) {
           ctx.save();
           if (isProStyle) {
-            const flareR = Math.max(8, Math.min(14, baseThick * 4.2));
+            const pressLayout = computeSpotMarkerLayout(camState, model, { fret: activeFret, string: s, nStr, xMm: xPress, yMm: yPress, zMm: zWire });
+            const flareR = Math.max(4.5, Math.min(14, baseThick * 4.2)) * (0.45 + 0.55 * pressLayout.angleScale);
             const flareGrad = ctx.createRadialGradient(pPress.x, pPress.y, 0.5, pPress.x, pPress.y, flareR);
             flareGrad.addColorStop(0, 'rgba(255, 254, 244, 0.95)');
             flareGrad.addColorStop(0.35, 'rgba(245, 195, 90, 0.55)');
@@ -2242,59 +2717,37 @@ export function mount(stageEl, hostApi = null, mountOpts = {}) {
           const zMm = isOpen
             ? getStringRestZ(model, 0, yMm, nStr) + 1.4
             : getFretboardSurfaceZ(model, xMm, yMm, nStr) + 1.85;
-          const strGapMm = (Math.max(8, getNeckHalfW(model, Math.max(0, xMm), nStr) - 3.6) * 2) / Math.max(1, nStr - 1);
-          const m = measureSpotMetrics(xMm, yMm, zMm, strGapMm, getFretSpanMm(nn.fret));
+          const m = computeSpotMarkerLayout(camState, model, { fret: nn.fret, string: nn.string, nStr, xMm, yMm, zMm, nextApproach });
           const pt = m.c;
           if (pt.behind) return;
 
           const midi = (openMidis[nn.string] ?? 40) + nn.fret;
           const labelTxt = isProStyle ? String(nn.fret) : midiToNoteNameOnly(midi, accMode);
+          const r2 = m.next2R;
+          const dash2 = r2 >= 6.5 ? [4, 3] : [2.4, 2];
+          const strokeW2 = Math.max(0.9, Math.min(1.5, r2 * 0.20));
 
-          if (isProStyle) {
-            const maxSafeR = Math.min(m.screenStrGap * 0.56, m.screenFretW * 0.44);
-            const rawR = Math.min(strGapMm * 0.40 * pt.pxPerMm, Math.max(8.0, 4.0 * pt.pxPerMm)) * 0.80;
-            const r2 = Math.max(7.0, Math.min(rawR, Math.max(7.0, maxSafeR * 0.85)));
-            ctx.save();
-            ctx.shadowBlur = 0;
-            ctx.beginPath();
-            ctx.arc(pt.x, pt.y, r2, 0, Math.PI * 2);
-            ctx.fillStyle = 'rgba(18, 12, 8, 0.82)';
-            ctx.fill();
-            ctx.setLineDash([4, 3]);
-            ctx.lineWidth = 1.5;
-            ctx.strokeStyle = 'rgba(245, 198, 114, 0.56)';
-            ctx.stroke();
-            ctx.setLineDash([]);
+          ctx.save();
+          ctx.shadowBlur = 0;
+          ctx.beginPath();
+          ctx.arc(pt.x, pt.y, r2, 0, Math.PI * 2);
+          ctx.fillStyle = isProStyle ? 'rgba(18, 12, 8, 0.82)' : 'rgba(12, 20, 30, 0.84)';
+          ctx.fill();
+          if (r2 >= 6.5) ctx.setLineDash([4, 3]);
+          else ctx.setLineDash(dash2);
+          ctx.lineWidth = strokeW2;
+          ctx.strokeStyle = isProStyle ? 'rgba(245, 198, 114, 0.56)' : 'rgba(56, 189, 248, 0.56)';
+          ctx.stroke();
+          ctx.setLineDash([]);
 
-            ctx.fillStyle = 'rgba(255, 243, 204, 0.74)';
-            ctx.font = `800 ${Math.max(8, Math.floor(r2 * (labelTxt.length >= 2 ? 0.90 : 1.06)))}px Inter, system-ui, sans-serif`;
+          if (r2 >= 4.2) {
+            ctx.fillStyle = isProStyle ? 'rgba(255, 243, 204, 0.74)' : '#bae6fd';
+            ctx.font = `800 ${Math.max(6, Math.floor(r2 * (labelTxt.length >= 2 ? 0.88 : 1.06)))}px Inter, system-ui, sans-serif`;
             ctx.textAlign = 'center';
             ctx.textBaseline = 'middle';
-            ctx.fillText(labelTxt, pt.x, pt.y + 0.5);
-            ctx.restore();
-          } else {
-            const maxSafeR = Math.min(m.screenStrGap * 0.56, m.screenFretW * 0.44);
-            const rawR = Math.min(strGapMm * 0.40 * pt.pxPerMm, Math.max(8.0, 4.0 * pt.pxPerMm)) * 0.80;
-            const r2 = Math.max(7.0, Math.min(rawR, Math.max(7.0, maxSafeR * 0.85)));
-            ctx.save();
-            ctx.shadowBlur = 0;
-            ctx.beginPath();
-            ctx.arc(pt.x, pt.y, r2, 0, Math.PI * 2);
-            ctx.fillStyle = 'rgba(12, 20, 30, 0.84)';
-            ctx.fill();
-            ctx.setLineDash([4, 3]);
-            ctx.lineWidth = 1.5;
-            ctx.strokeStyle = 'rgba(56, 189, 248, 0.56)';
-            ctx.stroke();
-            ctx.setLineDash([]);
-
-            ctx.fillStyle = '#bae6fd';
-            ctx.font = `800 ${Math.max(8, Math.floor(r2 * (labelTxt.length >= 2 ? 0.90 : 1.06)))}px Inter, system-ui, sans-serif`;
-            ctx.textAlign = 'center';
-            ctx.textBaseline = 'middle';
-            ctx.fillText(labelTxt, pt.x, pt.y + 0.5);
-            ctx.restore();
+            ctx.fillText(labelTxt, pt.x, pt.y + 0.4);
           }
+          ctx.restore();
         });
       }
 
@@ -2308,77 +2761,46 @@ export function mount(stageEl, hostApi = null, mountOpts = {}) {
           const zMm = isOpen
             ? getStringRestZ(model, 0, yMm, nStr) + 1.45
             : getFretboardSurfaceZ(model, xMm, yMm, nStr) + 1.85;
-          const strGapMm = (Math.max(8, getNeckHalfW(model, Math.max(0, xMm), nStr) - 3.6) * 2) / Math.max(1, nStr - 1);
-          const m = measureSpotMetrics(xMm, yMm, zMm, strGapMm, getFretSpanMm(nn.fret));
+          const m = computeSpotMarkerLayout(camState, model, { fret: nn.fret, string: nn.string, nStr, xMm, yMm, zMm, nextApproach });
           const pt = m.c;
           if (pt.behind) return;
 
           const midi = (openMidis[nn.string] ?? 40) + nn.fret;
           const labelTxt = isProStyle ? String(nn.fret) : midiToNoteNameOnly(midi, accMode);
+          const rNext = m.next1R;
+          const strokeWNext = Math.max(1.0, Math.min(2.0, rNext * 0.22));
+          const approachGap = Math.max(1.5, rNext * 0.28);
 
-          if (isProStyle) {
-            const maxSafeR = Math.min(m.screenStrGap * 0.56, m.screenFretW * 0.44);
-            const rawR = Math.min(strGapMm * 0.42 * pt.pxPerMm, Math.max(9.0, 4.3 * pt.pxPerMm)) * (0.90 + nextApproach * 0.06);
-            const rNext = Math.max(7.5, Math.min(rawR, Math.max(7.5, maxSafeR * 0.95)));
-            ctx.save();
-            ctx.shadowBlur = 0;
+          ctx.save();
+          ctx.shadowBlur = 0;
+          ctx.beginPath();
+          ctx.arc(pt.x, pt.y, rNext, 0, Math.PI * 2);
+          ctx.fillStyle = isProStyle ? 'rgba(18, 12, 8, 0.92)' : 'rgba(12, 20, 30, 0.92)';
+          ctx.fill();
+          if (rNext >= 6.5) ctx.setLineDash([4, 3]);
+          else ctx.setLineDash([2.4, 2]);
+          ctx.lineWidth = strokeWNext;
+          ctx.strokeStyle = isProStyle ? '#f5c672' : '#38bdf8';
+          ctx.stroke();
+          ctx.setLineDash([]);
+
+          if (nextApproach > 0.02) {
             ctx.beginPath();
-            ctx.arc(pt.x, pt.y, rNext, 0, Math.PI * 2);
-            ctx.fillStyle = 'rgba(18, 12, 8, 0.92)';
-            ctx.fill();
-            ctx.setLineDash([4, 3]);
-            ctx.lineWidth = 2.0;
-            ctx.strokeStyle = '#f5c672';
+            ctx.arc(pt.x, pt.y, rNext + approachGap, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * nextApproach);
+            ctx.strokeStyle = isProStyle ? 'rgba(253, 230, 138, 0.88)' : 'rgba(125, 211, 252, 0.88)';
+            ctx.lineWidth = Math.max(0.9, Math.min(1.75, rNext * 0.19));
+            ctx.lineCap = 'round';
             ctx.stroke();
-            ctx.setLineDash([]);
-
-            if (nextApproach > 0.02) {
-              ctx.beginPath();
-              ctx.arc(pt.x, pt.y, rNext + 2.8, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * nextApproach);
-              ctx.strokeStyle = 'rgba(253, 230, 138, 0.88)';
-              ctx.lineWidth = 1.75;
-              ctx.lineCap = 'round';
-              ctx.stroke();
-            }
-
-            ctx.fillStyle = '#fff3cc';
-            ctx.font = `800 ${Math.max(8, Math.floor(rNext * (labelTxt.length >= 2 ? 0.92 : 1.08)))}px Inter, system-ui, sans-serif`;
-            ctx.textAlign = 'center';
-            ctx.textBaseline = 'middle';
-            ctx.fillText(labelTxt, pt.x, pt.y + 0.5);
-            ctx.restore();
-          } else {
-            const maxSafeR = Math.min(m.screenStrGap * 0.56, m.screenFretW * 0.44);
-            const rawR = Math.min(strGapMm * 0.42 * pt.pxPerMm, Math.max(9.0, 4.3 * pt.pxPerMm)) * (0.90 + nextApproach * 0.06);
-            const rNext = Math.max(7.5, Math.min(rawR, Math.max(7.5, maxSafeR * 0.95)));
-            ctx.save();
-            ctx.shadowBlur = 0;
-            ctx.beginPath();
-            ctx.arc(pt.x, pt.y, rNext, 0, Math.PI * 2);
-            ctx.fillStyle = 'rgba(12, 20, 30, 0.92)';
-            ctx.fill();
-            ctx.setLineDash([4, 3]);
-            ctx.lineWidth = 2.0;
-            ctx.strokeStyle = '#38bdf8';
-            ctx.stroke();
-            ctx.setLineDash([]);
-
-            if (nextApproach > 0.02) {
-              ctx.beginPath();
-              ctx.arc(pt.x, pt.y, rNext + 2.8, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * nextApproach);
-              ctx.strokeStyle = 'rgba(125, 211, 252, 0.88)';
-              ctx.lineWidth = 1.75;
-              ctx.lineCap = 'round';
-              ctx.stroke();
-            }
-
-            ctx.fillStyle = '#bae6fd';
-            ctx.font = `800 ${Math.max(8, Math.floor(rNext * (labelTxt.length >= 2 ? 0.92 : 1.08)))}px Inter, system-ui, sans-serif`;
-            ctx.textAlign = 'center';
-            ctx.textBaseline = 'middle';
-            ctx.fillText(labelTxt, pt.x, pt.y + 0.5);
-            ctx.restore();
           }
+
+          if (rNext >= 4.2) {
+            ctx.fillStyle = isProStyle ? '#fff3cc' : '#bae6fd';
+            ctx.font = `800 ${Math.max(6, Math.floor(rNext * (labelTxt.length >= 2 ? 0.88 : 1.08)))}px Inter, system-ui, sans-serif`;
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText(labelTxt, pt.x, pt.y + 0.4);
+          }
+          ctx.restore();
         });
       }
     }
@@ -2398,142 +2820,276 @@ export function mount(stageEl, hostApi = null, mountOpts = {}) {
         const destZ = isOpen
           ? getStringRestZ(model, 0, destY, nStr) + 1.5
           : getFretboardSurfaceZ(model, destX, destY, nStr) + 1.85;
-        const strGapMm = (Math.max(8, getNeckHalfW(model, Math.max(0, destX), nStr) - 3.6) * 2) / Math.max(1, nStr - 1);
-        const m = measureSpotMetrics(destX, destY, destZ, strGapMm, getFretSpanMm(cn.fret));
+        const m = computeSpotMarkerLayout(camState, model, { fret: cn.fret, string: cn.string, nStr, xMm: destX, yMm: destY, zMm: destZ, nextApproach });
         const pt = m.c;
         if (pt.behind) return;
 
-        if (isProStyle) {
-          const maxSafeR = Math.min(m.screenStrGap * 0.56, m.screenFretW * 0.44);
-          const rawR = Math.min(strGapMm * 0.44 * pt.pxPerMm, Math.max(10.0, 4.7 * pt.pxPerMm));
-          const solidR = Math.max(8.5, Math.min(rawR, Math.max(8.5, maxSafeR)));
-          if (timeSinceHit < 0.26) {
-            const rt = timeSinceHit / 0.26;
-            const rippleR = solidR + rt * Math.max(6, solidR * 0.65);
-            ctx.save();
-            ctx.beginPath();
-            ctx.arc(pt.x, pt.y, rippleR, 0, Math.PI * 2);
-            ctx.strokeStyle = '#f5b942';
-            ctx.globalAlpha = (1 - rt) * 0.55;
-            ctx.lineWidth = 1.8 * (1 - rt * 0.5);
-            ctx.stroke();
-            ctx.restore();
-          }
+        const solidR = m.solidR;
+        const strokeW = Math.max(1.0, Math.min(isOpen ? 2.2 : 2.0, solidR * 0.22));
+        const sharedGap = Math.max(1.5, solidR * 0.28);
+        const approachGap = Math.max(2.8, solidR * 0.48);
 
-          if (state.showUpcoming && nextCellMap.has(`${cn.string}:${cn.fret}`)) {
-            ctx.save();
-            ctx.beginPath();
-            ctx.arc(pt.x, pt.y, solidR + 3.2, 0, Math.PI * 2);
-            ctx.setLineDash([4, 3]);
-            ctx.strokeStyle = '#f5c672';
-            ctx.lineWidth = 2.0;
-            ctx.lineCap = 'round';
-            ctx.stroke();
-            ctx.setLineDash([]);
-            if (nextApproach > 0.02) {
-              ctx.beginPath();
-              ctx.arc(pt.x, pt.y, solidR + 5.4, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * nextApproach);
-              ctx.strokeStyle = 'rgba(253, 230, 138, 0.82)';
-              ctx.lineWidth = 1.5;
-              ctx.stroke();
-            }
-            ctx.restore();
-          }
-
+        if (timeSinceHit < 0.26) {
+          const rt = timeSinceHit / 0.26;
+          const rippleR = solidR + rt * Math.max(3, solidR * 0.65);
           ctx.save();
-          ctx.shadowColor = 'rgba(0, 0, 0, 0.58)';
-          ctx.shadowBlur = 6;
-          ctx.shadowOffsetY = 1.5;
-          const ballGrad = ctx.createLinearGradient(pt.x, pt.y - solidR, pt.x, pt.y + solidR);
-          ballGrad.addColorStop(0, '#fbd36b');
-          ballGrad.addColorStop(1, '#d4881c');
           ctx.beginPath();
-          ctx.arc(pt.x, pt.y, solidR, 0, Math.PI * 2);
-          ctx.fillStyle = ballGrad;
-          ctx.fill();
-          ctx.shadowBlur = 0;
-          ctx.shadowOffsetY = 0;
-
-          ctx.lineWidth = isOpen ? 2.2 : 2.0;
-          ctx.strokeStyle = '#fff3cc';
+          ctx.arc(pt.x, pt.y, rippleR, 0, Math.PI * 2);
+          ctx.strokeStyle = isProStyle ? '#f5b942' : roleSt.fill;
+          ctx.globalAlpha = (1 - rt) * 0.55;
+          ctx.lineWidth = Math.max(0.9, Math.min(1.8, solidR * 0.20)) * (1 - rt * 0.5);
           ctx.stroke();
-
-          const labelTxt = String(cn.fret);
-          const fontPx = Math.max(8.5, Math.floor(solidR * (labelTxt.length >= 2 ? 0.92 : 1.12)));
-          ctx.fillStyle = '#1a1006';
-          ctx.font = `900 ${fontPx}px Inter, system-ui, sans-serif`;
-          ctx.textAlign = 'center';
-          ctx.textBaseline = 'middle';
-          ctx.fillText(labelTxt, pt.x, pt.y + 0.5);
-          ctx.restore();
-        } else {
-          const maxSafeR = Math.min(m.screenStrGap * 0.56, m.screenFretW * 0.44);
-          const rawR = Math.min(strGapMm * 0.44 * pt.pxPerMm, Math.max(10.0, 4.7 * pt.pxPerMm));
-          const solidR = Math.max(8.5, Math.min(rawR, Math.max(8.5, maxSafeR)));
-          // Krótki pierścień uderzenia (0.26 s) od ataku
-          if (timeSinceHit < 0.26) {
-            const rt = timeSinceHit / 0.26;
-            const rippleR = solidR + rt * Math.max(6, solidR * 0.65);
-            ctx.save();
-            ctx.beginPath();
-            ctx.arc(pt.x, pt.y, rippleR, 0, Math.PI * 2);
-            ctx.strokeStyle = roleSt.fill;
-            ctx.globalAlpha = (1 - rt) * 0.55;
-            ctx.lineWidth = 1.8 * (1 - rt * 0.5);
-            ctx.stroke();
-            ctx.restore();
-          }
-
-          // Wspólny dźwięk (#1 + #2): zewnętrzny przerywany pierścień #38bdf8 wokół pełnego dysku (jak w 2D Sweep)
-          if (state.showUpcoming && nextCellMap.has(`${cn.string}:${cn.fret}`)) {
-            ctx.save();
-            ctx.beginPath();
-            ctx.arc(pt.x, pt.y, solidR + 3.2, 0, Math.PI * 2);
-            ctx.setLineDash([4, 3]);
-            ctx.strokeStyle = '#38bdf8';
-            ctx.lineWidth = 2.0;
-            ctx.lineCap = 'round';
-            ctx.stroke();
-            ctx.setLineDash([]);
-            if (nextApproach > 0.02) {
-              ctx.beginPath();
-              ctx.arc(pt.x, pt.y, solidR + 5.4, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * nextApproach);
-              ctx.strokeStyle = 'rgba(125, 211, 252, 0.78)';
-              ctx.lineWidth = 1.5;
-              ctx.stroke();
-            }
-            ctx.restore();
-          }
-
-          // Pełny, czytelny gradientowy dysk jak na gryfie 2D Sweep Picking
-          ctx.save();
-          ctx.shadowColor = 'rgba(0, 0, 0, 0.58)';
-          ctx.shadowBlur = 6;
-          ctx.shadowOffsetY = 1.5;
-          const ballGrad = ctx.createLinearGradient(pt.x, pt.y - solidR, pt.x, pt.y + solidR);
-          ballGrad.addColorStop(0, roleSt.fillTop || roleSt.fill);
-          ballGrad.addColorStop(1, roleSt.fillBottom || roleSt.fill);
-          ctx.beginPath();
-          ctx.arc(pt.x, pt.y, solidR, 0, Math.PI * 2);
-          ctx.fillStyle = ballGrad;
-          ctx.fill();
-          ctx.shadowBlur = 0;
-          ctx.shadowOffsetY = 0;
-
-          ctx.lineWidth = isOpen ? 2.2 : 2.0;
-          ctx.strokeStyle = roleSt.stroke || '#fff7ed';
-          ctx.stroke();
-
-          const labelTxt = midiToNoteNameOnly(midi, accMode);
-          const fontPx = Math.max(8, Math.floor(solidR * (labelTxt.length >= 2 ? 0.92 : 1.12)));
-          ctx.fillStyle = roleSt.text || '#ffffff';
-          ctx.font = `900 ${fontPx}px Inter, system-ui, sans-serif`;
-          ctx.textAlign = 'center';
-          ctx.textBaseline = 'middle';
-          ctx.fillText(labelTxt, pt.x, pt.y + 0.5);
           ctx.restore();
         }
+
+        if (state.showUpcoming && nextCellMap.has(`${cn.string}:${cn.fret}`)) {
+          ctx.save();
+          ctx.beginPath();
+          ctx.arc(pt.x, pt.y, solidR + sharedGap, 0, Math.PI * 2);
+          if (solidR >= 6.5) ctx.setLineDash([4, 3]);
+          else ctx.setLineDash([2.4, 2]);
+          ctx.strokeStyle = isProStyle ? '#f5c672' : '#38bdf8';
+          ctx.lineWidth = Math.max(1.0, Math.min(2.0, solidR * 0.22));
+          ctx.lineCap = 'round';
+          ctx.stroke();
+          ctx.setLineDash([]);
+          if (nextApproach > 0.02) {
+            ctx.beginPath();
+            ctx.arc(pt.x, pt.y, solidR + approachGap, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * nextApproach);
+            ctx.strokeStyle = isProStyle ? 'rgba(253, 230, 138, 0.82)' : 'rgba(125, 211, 252, 0.78)';
+            ctx.lineWidth = Math.max(0.85, Math.min(1.5, solidR * 0.16));
+            ctx.stroke();
+          }
+          ctx.restore();
+        }
+
+        // Pełny, czytelny gradientowy dysk spójny dla obu stylów (2: Progi oraz 1: Nuty)
+        ctx.save();
+        ctx.shadowColor = 'rgba(0, 0, 0, 0.58)';
+        ctx.shadowBlur = Math.max(2, Math.min(6, solidR * 0.6));
+        ctx.shadowOffsetY = Math.max(0.5, Math.min(1.5, solidR * 0.15));
+        const ballGrad = ctx.createLinearGradient(pt.x, pt.y - solidR, pt.x, pt.y + solidR);
+        if (isProStyle) {
+          ballGrad.addColorStop(0, '#fbd36b');
+          ballGrad.addColorStop(1, '#d4881c');
+        } else {
+          ballGrad.addColorStop(0, roleSt.fillTop || roleSt.fill);
+          ballGrad.addColorStop(1, roleSt.fillBottom || roleSt.fill);
+        }
+        ctx.beginPath();
+        ctx.arc(pt.x, pt.y, solidR, 0, Math.PI * 2);
+        ctx.fillStyle = ballGrad;
+        ctx.fill();
+        ctx.shadowBlur = 0;
+        ctx.shadowOffsetY = 0;
+
+        ctx.lineWidth = strokeW;
+        ctx.strokeStyle = isProStyle ? '#fff3cc' : (roleSt.stroke || '#fff7ed');
+        ctx.stroke();
+
+        if (solidR >= 4.2) {
+          const labelTxt = isProStyle ? String(cn.fret) : midiToNoteNameOnly(midi, accMode);
+          const fontPx = Math.max(6, Math.floor(solidR * (labelTxt.length >= 2 ? 0.88 : 1.08)));
+          ctx.fillStyle = isProStyle ? '#1a1006' : (roleSt.text || '#ffffff');
+          ctx.font = `900 ${fontPx}px Inter, system-ui, sans-serif`;
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(labelTxt, pt.x, pt.y + 0.4);
+        }
+        ctx.restore();
       });
+    }
+
+    // Skacząca półprzezroczysta kulka 3D z cieniem na gryfie i obracającą się siatką południków
+    if (state.showLeadBall && events.length > 0) {
+      const orb = computeLeadBallState({
+        events,
+        activeEventIdx: state.activeEventIdx,
+        prevEventIdx: state.prevEventIdx,
+        playheadBeats: state.playheadBeats,
+        totalBeats: seq.totalBeats,
+        isPlaying: state.isPlaying,
+        loopEnabled: state.loopEnabled,
+        timeSinceHit,
+        model,
+        nStr,
+        vibWave
+      });
+      if (orb) {
+        const orbLayout = computeSpotMarkerLayout(camState, model, {
+          fret: orb.fret,
+          string: orb.string,
+          nStr,
+          xMm: orb.xMm,
+          yMm: orb.yMm,
+          zMm: orb.zMm
+        });
+        const pt = orbLayout.c;
+        if (!pt.behind) {
+          const rBase = orbLayout.leadBallR * (1 + orb.hitPulse * 0.12);
+          const heightScale = 1 + Math.min(0.28, orb.jumpHeightMm * 0.0085);
+          const r = rBase * heightScale;
+
+          // A. Rzutowany cień 3D na powierzchni podstrunnicy pod skaczącą kulką
+          const shadowRadMm = Math.max(2.6, 5.4 - orb.jumpHeightMm * 0.065);
+          const shadowAlpha = 0.44 / (1 + orb.jumpHeightMm * 0.045);
+          const shadowPts = [];
+          for (let k = 0; k < 16; k++) {
+            const ang = (k / 16) * Math.PI * 2;
+            const sx = orb.xMm + Math.cos(ang) * shadowRadMm;
+            const sy = orb.yMm + Math.sin(ang) * shadowRadMm;
+            const sz = getFretboardSurfaceZ(model, Math.max(0, sx), sy, nStr) + 0.35;
+            const sp = projectWorldPoint(camState, sx, sy, sz);
+            if (!sp.behind) shadowPts.push(sp);
+          }
+          if (shadowPts.length >= 6) {
+            ctx.save();
+            ctx.beginPath();
+            shadowPts.forEach((sp, idx) => (idx === 0 ? ctx.moveTo(sp.x, sp.y) : ctx.lineTo(sp.x, sp.y)));
+            ctx.closePath();
+            ctx.fillStyle = `rgba(0, 0, 0, ${shadowAlpha.toFixed(3)})`;
+            ctx.fill();
+            ctx.restore();
+          }
+
+          // B. Pierścień lądowania 3D na płaszczyźnie podstrunnicy
+          if (!orb.moving && orb.hitPulse > 0.05) {
+            const ringRadMm = 4.2 + (1 - orb.hitPulse) * 8.5;
+            const ringPts = [];
+            for (let k = 0; k < 20; k++) {
+              const ang = (k / 20) * Math.PI * 2;
+              const rx = orb.xMm + Math.cos(ang) * ringRadMm;
+              const ry = orb.yMm + Math.sin(ang) * ringRadMm;
+              const rz = getFretboardSurfaceZ(model, Math.max(0, rx), ry, nStr) + 0.55;
+              const rp = projectWorldPoint(camState, rx, ry, rz);
+              if (!rp.behind) ringPts.push(rp);
+            }
+            if (ringPts.length >= 8) {
+              ctx.save();
+              ctx.beginPath();
+              ringPts.forEach((rp, idx) => (idx === 0 ? ctx.moveTo(rp.x, rp.y) : ctx.lineTo(rp.x, rp.y)));
+              ctx.closePath();
+              ctx.strokeStyle = `rgba(125, 211, 252, ${(orb.hitPulse * 0.65).toFixed(3)})`;
+              ctx.lineWidth = Math.max(1.1, rBase * 0.14);
+              ctx.stroke();
+              ctx.restore();
+            }
+          }
+
+          // C. Subtelny 3D łuk skoku lub ślad przebiegu
+          const arcSource = (orb.moving && orb.jumpArcPts && orb.jumpArcPts.length >= 2)
+            ? orb.jumpArcPts
+            : orb.trailPts;
+          if (arcSource && arcSource.length >= 2) {
+            const projTrail = arcSource
+              .map(tp => projectWorldPoint(camState, tp.xMm, tp.yMm, tp.zMm))
+              .filter(p => !p.behind);
+            if (projTrail.length >= 2) {
+              ctx.save();
+              ctx.lineCap = 'round';
+              ctx.lineJoin = 'round';
+              ctx.setLineDash(orb.moving ? [4, 3] : []);
+              const trailW = Math.max(1.2, r * 0.15);
+              const segCount = projTrail.length - 1;
+              for (let i = 0; i < segCount; i++) {
+                const frac = segCount <= 1 ? 1 : i / (segCount - 1);
+                const alpha = 0.12 + frac * 0.34;
+                ctx.strokeStyle = `rgba(125, 211, 252, ${alpha.toFixed(3)})`;
+                ctx.lineWidth = trailW * (0.7 + 0.3 * frac);
+                ctx.beginPath();
+                ctx.moveTo(projTrail[i].x, projTrail[i].y);
+                ctx.lineTo(projTrail[i + 1].x, projTrail[i + 1].y);
+                ctx.stroke();
+              }
+              ctx.restore();
+            }
+          }
+
+          // D. Półprzezroczysta szklana sfera 3D (obracające się południki/równik + Fresnel + obrys)
+          const rWorldMm = Math.max(2.6, Math.min(7.2, r / Math.max(0.25, pt.pxPerMm || 1)));
+          const cosY = Math.cos(orb.spinYaw || 0);
+          const sinY = Math.sin(orb.spinYaw || 0);
+          const cosP = Math.cos(orb.spinPitch || 0);
+          const sinP = Math.sin(orb.spinPitch || 0);
+          const rotPt = (lx, ly, lz) => {
+            const x1 = lx * cosY + lz * sinY;
+            const z1 = -lx * sinY + lz * cosY;
+            const y2 = ly * cosP - z1 * sinP;
+            const z2 = ly * sinP + z1 * cosP;
+            return { x: orb.xMm + x1 * rWorldMm, y: orb.yMm + y2 * rWorldMm, z: orb.zMm + z2 * rWorldMm };
+          };
+          const sphereLoops = [
+            (a) => [Math.cos(a), Math.sin(a), 0], // równik
+            (a) => [Math.cos(a), 0, Math.sin(a)], // południk 1
+            (a) => [0, Math.cos(a), Math.sin(a)]  // południk 2
+          ];
+          const drawSphereWire = (frontHalf) => {
+            const steps = 20;
+            ctx.save();
+            ctx.lineCap = 'round';
+            ctx.strokeStyle = frontHalf ? 'rgba(224, 242, 254, 0.56)' : 'rgba(56, 189, 248, 0.18)';
+            ctx.lineWidth = Math.max(0.75, Math.min(1.4, r * (frontHalf ? 0.095 : 0.07)));
+            for (const fn of sphereLoops) {
+              let drawing = false;
+              ctx.beginPath();
+              for (let k = 0; k <= steps; k++) {
+                const a = (k / steps) * Math.PI * 2;
+                const local = fn(a);
+                const wp = rotPt(local[0], local[1], local[2]);
+                const sp = projectWorldPoint(camState, wp.x, wp.y, wp.z);
+                const isFront = (wp.z >= orb.zMm - 0.1);
+                if (!sp.behind && isFront === frontHalf) {
+                  if (!drawing) { ctx.moveTo(sp.x, sp.y); drawing = true; }
+                  else ctx.lineTo(sp.x, sp.y);
+                } else {
+                  drawing = false;
+                }
+              }
+              ctx.stroke();
+            }
+            ctx.restore();
+          };
+
+          const sx = 1 + (orb.squash || 0) * 0.42;
+          const sy = 1 - (orb.squash || 0) * 0.36;
+
+          if (r > 5.0) drawSphereWire(false);
+
+          ctx.save();
+          ctx.translate(pt.x, pt.y);
+          ctx.scale(sx, sy);
+
+          const glassGrad = ctx.createRadialGradient(-r * 0.26, -r * 0.28, r * 0.08, 0, 0, r);
+          glassGrad.addColorStop(0.0, 'rgba(255, 255, 255, 0.02)');
+          glassGrad.addColorStop(0.65, 'rgba(186, 230, 253, 0.06)');
+          glassGrad.addColorStop(1.0, 'rgba(56, 189, 248, 0.28)');
+          ctx.beginPath();
+          ctx.arc(0, 0, r, 0, Math.PI * 2);
+          ctx.fillStyle = glassGrad;
+          ctx.fill();
+
+          // Podwójny obrys zewnętrzny (czytelny kontrast nad ciemnym i jasnym gryfem)
+          ctx.strokeStyle = 'rgba(8, 12, 18, 0.52)';
+          ctx.lineWidth = Math.max(2.0, Math.min(3.5, r * 0.26));
+          ctx.stroke();
+
+          ctx.strokeStyle = 'rgba(224, 242, 254, 0.95)';
+          ctx.lineWidth = Math.max(1.3, Math.min(2.2, r * 0.17));
+          ctx.stroke();
+
+          // Błysk zwierciadlany w górnej lewej ćwiartce
+          ctx.beginPath();
+          ctx.arc(0, 0, r * 0.74, -Math.PI * 0.84, -Math.PI * 0.42);
+          ctx.strokeStyle = 'rgba(255, 255, 255, 0.58)';
+          ctx.lineWidth = Math.max(0.9, Math.min(1.8, r * 0.13));
+          ctx.lineCap = 'round';
+          ctx.stroke();
+
+          ctx.restore();
+
+          if (r > 5.0) drawSphereWire(true);
+        }
+      }
     }
 
     // ---------------------------------------------------------
@@ -2579,33 +3135,57 @@ export function mount(stageEl, hostApi = null, mountOpts = {}) {
 
     const seq = getActiveSequenceForModel();
     if (state.isPlaying && seq && seq.events.length > 0) {
-      const effBpm = Math.max(6, seq.bpm * (state.speedPct / 100));
-      const beatsPerSec = effBpm / 60;
-      state.playheadBeats += dtSec * beatsPerSec;
-
-      if (state.playheadBeats >= seq.totalBeats) {
-        if (state.loopEnabled) {
-          state.playheadBeats = state.playheadBeats % Math.max(0.5, seq.totalBeats);
-          state.triggeredEventIdx = -1;
-        } else {
-          state.playheadBeats = seq.totalBeats;
+      if (state.useStudioAudio) {
+        const snap = backingPlayer.getSnapshot();
+        if (!snap.isPlaying && !state.loopEnabled) {
           state.isPlaying = false;
           updateToolbarLabels();
-        }
-      }
-
-      for (let i = 0; i < seq.events.length; i++) {
-        const ev = seq.events[i];
-        const nextT = (i + 1 < seq.events.length) ? seq.events[i + 1].timeBeats : seq.totalBeats;
-        if (state.playheadBeats >= ev.timeBeats && state.playheadBeats < nextT) {
-          if (state.triggeredEventIdx !== i) {
-            state.prevEventIdx = state.activeEventIdx >= 0 ? state.activeEventIdx : Math.max(0, i - 1);
-            state.activeEventIdx = i;
-            state.triggeredEventIdx = i;
-            state.hitTimeSec = nowMs / 1000;
-            triggerEventAudio(ev);
+        } else {
+          state.playheadBeats = backingPlayer.getCurrentPositionQ();
+          for (let i = 0; i < seq.events.length; i++) {
+            const ev = seq.events[i];
+            const nextT = (i + 1 < seq.events.length) ? seq.events[i + 1].timeBeats : seq.totalBeats;
+            if (state.playheadBeats >= ev.timeBeats && state.playheadBeats < nextT) {
+              if (state.triggeredEventIdx !== i) {
+                state.prevEventIdx = state.activeEventIdx >= 0 ? state.activeEventIdx : Math.max(0, i - 1);
+                state.activeEventIdx = i;
+                state.triggeredEventIdx = i;
+                state.hitTimeSec = nowMs / 1000;
+                updateEventReadout(ev);
+              }
+              break;
+            }
           }
-          break;
+        }
+      } else {
+        const effBpm = Math.max(6, seq.bpm * (state.speedPct / 100));
+        const beatsPerSec = effBpm / 60;
+        state.playheadBeats += dtSec * beatsPerSec;
+
+        if (state.playheadBeats >= seq.totalBeats) {
+          if (state.loopEnabled) {
+            state.playheadBeats = state.playheadBeats % Math.max(0.5, seq.totalBeats);
+            state.triggeredEventIdx = -1;
+          } else {
+            state.playheadBeats = seq.totalBeats;
+            state.isPlaying = false;
+            updateToolbarLabels();
+          }
+        }
+
+        for (let i = 0; i < seq.events.length; i++) {
+          const ev = seq.events[i];
+          const nextT = (i + 1 < seq.events.length) ? seq.events[i + 1].timeBeats : seq.totalBeats;
+          if (state.playheadBeats >= ev.timeBeats && state.playheadBeats < nextT) {
+            if (state.triggeredEventIdx !== i) {
+              state.prevEventIdx = state.activeEventIdx >= 0 ? state.activeEventIdx : Math.max(0, i - 1);
+              state.activeEventIdx = i;
+              state.triggeredEventIdx = i;
+              state.hitTimeSec = nowMs / 1000;
+              triggerEventAudio(ev);
+            }
+            break;
+          }
         }
       }
     }
@@ -2638,13 +3218,78 @@ export function mount(stageEl, hostApi = null, mountOpts = {}) {
     const idx = parseInt(trackSelect.value, 10) || 0;
     const parsed = srcSong ? buildEventsFromStudioTrack(srcSong, idx) : null;
     if (parsed) {
+      const wasPlaying = state.isPlaying && state.useStudioAudio;
+      const curQ = wasPlaying ? backingPlayer.getCurrentPositionQ() : state.playheadBeats;
       state.studioTrackIdx = idx;
       applySequence(parsed);
+      if (state.loadedStudioSong) {
+        syncBackingMixSong({ preservePlayback: wasPlaying, seekQ: curQ });
+      }
+      if (wasPlaying) {
+        state.isPlaying = true;
+        state.playheadBeats = curQ;
+        state.triggeredEventIdx = -1;
+        updateToolbarLabels();
+      }
     }
+  };
+  const onMixModeClick = () => {
+    const others = getBackingTrackEntries();
+    const anyActive = others.some(e => !e.muted);
+    if (anyActive) {
+      state.studioBackingMode = 'solo';
+    } else {
+      state.studioBackingMode = 'band';
+      state.studioMutedTracks = {};
+    }
+    vizUiState.studioBackingMode = state.studioBackingMode;
+    saveVizUiState();
+    if (state.loadedStudioSong) {
+      const wasPlaying = state.isPlaying && state.useStudioAudio;
+      const curQ = wasPlaying ? backingPlayer.getCurrentPositionQ() : state.playheadBeats;
+      syncBackingMixSong({ preservePlayback: wasPlaying, seekQ: curQ });
+    }
+    updateToolbarLabels();
+  };
+  const onTracksHudClick = (e) => {
+    const toggleAllBtn = e.target.closest ? e.target.closest('[data-viz-tracks-toggle="all"]') : null;
+    if (toggleAllBtn) {
+      onMixModeClick();
+      return;
+    }
+    const muteBtn = e.target.closest ? e.target.closest('[data-viz-mute-track]') : null;
+    if (!muteBtn || !state.loadedStudioSong) return;
+    const tIdx = parseInt(muteBtn.getAttribute('data-viz-mute-track'), 10);
+    if (!Number.isFinite(tIdx) || tIdx === state.studioTrackIdx) return;
+
+    if (state.studioBackingMode === 'solo') {
+      state.studioBackingMode = 'band';
+      const nextMuted = {};
+      state.loadedStudioSong.tracks.forEach((tr, idx) => {
+        if (tr && idx !== state.studioTrackIdx && idx !== tIdx) nextMuted[idx] = true;
+      });
+      state.studioMutedTracks = nextMuted;
+    } else {
+      state.studioMutedTracks[tIdx] = !state.studioMutedTracks[tIdx];
+      const others = state.loadedStudioSong.tracks
+        .map((tr, idx) => (tr && idx !== state.studioTrackIdx ? idx : -1))
+        .filter(idx => idx >= 0);
+      if (others.length > 0 && others.every(idx => Boolean(state.studioMutedTracks[idx]))) {
+        state.studioBackingMode = 'solo';
+        state.studioMutedTracks = {};
+      }
+    }
+    vizUiState.studioBackingMode = state.studioBackingMode;
+    saveVizUiState();
+    const wasPlaying = state.isPlaying && state.useStudioAudio;
+    const curQ = wasPlaying ? backingPlayer.getCurrentPositionQ() : state.playheadBeats;
+    syncBackingMixSong({ preservePlayback: wasPlaying, seekQ: curQ });
+    updateToolbarLabels();
   };
   const onSpeedInput = () => {
     state.speedPct = Math.max(10, Math.min(200, parseInt(speedSlider.value, 10) || 100));
     vizUiState.speedPct = state.speedPct;
+    if (state.useStudioAudio) backingPlayer.setSpeedPercent(state.speedPct);
     updateToolbarLabels();
   };
   const onZoomInput = () => {
@@ -2699,14 +3344,21 @@ export function mount(stageEl, hostApi = null, mountOpts = {}) {
     vizUiState.guitarZoom = state.guitarZoom;
     updateToolbarLabels();
   };
-  // Przesuwanie wzdłuż gitary: przytrzymany środkowy przycisk myszy + ruch w lewo/prawo
-  // lub przesunięcie dwoma palcami na touchpadzie. Krótki klik środkowym przyciskiem /
-  // klik dwoma palcami (prawy klik) wraca do automatycznego śledzenia.
+  // Przesuwanie i pochylenie: przytrzymany scroll góra/dół zmienia kąt kamery,
+  // lewo/prawo przesuwa wzdłuż gryfu. Krótki klik scrolla przełącza śledzenie ze Stałego na Auto.
   let panDrag = null;
   const onPanDown = (e) => {
     if (e.button !== 1 || panDrag) return;
     e.preventDefault();
-    panDrag = { id: e.pointerId, x: e.clientX, startX: e.clientX, moved: false };
+    panDrag = {
+      id: e.pointerId,
+      x: e.clientX,
+      y: e.clientY,
+      startX: e.clientX,
+      startY: e.clientY,
+      moved: false,
+      mode: null
+    };
     canvas.setPointerCapture(e.pointerId);
     canvas.style.cursor = 'grabbing';
   };
@@ -2714,35 +3366,52 @@ export function mount(stageEl, hostApi = null, mountOpts = {}) {
     if (!panDrag || e.pointerId !== panDrag.id) return;
     if (!(e.buttons & 4)) return onPanEnd(e); // środkowy puszczony, gdy inny przycisk nadal wciśnięty
     if (!panDrag.moved) {
-      if (Math.abs(e.clientX - panDrag.startX) < 4) return;
+      const totalDx = e.clientX - panDrag.startX;
+      const totalDy = e.clientY - panDrag.startY;
+      if (Math.hypot(totalDx, totalDy) < 4) return;
       panDrag.moved = true;
+      const adx = Math.abs(totalDx);
+      const ady = Math.abs(totalDy);
+      panDrag.mode = ady > adx * 1.25 ? 'tilt' : (adx > ady * 1.25 ? 'pan' : 'both');
+      canvas.style.cursor = panDrag.mode === 'tilt' ? 'ns-resize' : (panDrag.mode === 'pan' ? 'ew-resize' : 'grabbing');
     }
     const rect = canvas.getBoundingClientRect();
     const cssPerClient = rect.width > 0 ? (canvas.clientWidth || rect.width) / rect.width : 1; // body.style.zoom
     const dx = (e.clientX - panDrag.x) * cssPerClient;
+    const dy = (e.clientY - panDrag.y) * cssPerClient;
     panDrag.x = e.clientX;
-    if (dx === 0 || !lastCamState) return;
-    if (!state.isPanning) {
-      state.isPanning = true;
-      state.targetCenterMm = state.camCenterMm;
-      if (state.autoCenterCam) {
-        state.autoCenterCam = false;
-        vizUiState.autoCenterCam = false;
-        updateToolbarLabels();
-      }
+    panDrag.y = e.clientY;
+    if ((panDrag.mode === 'tilt' || panDrag.mode === 'both') && dy !== 0) {
+      state.viewAngleDeg = clampViewAngle(state.viewAngleDeg - dy * 0.32);
+      vizUiState.viewAngleDeg = state.viewAngleDeg;
+      updateToolbarLabels();
     }
-    state.targetCenterMm = clampPanMm(state.targetCenterMm + panFromDrag(lastCamState, dx), getGuitarModel(state.modelId).scaleLenMm);
+    if ((panDrag.mode === 'pan' || panDrag.mode === 'both') && dx !== 0 && lastCamState) {
+      if (!state.isPanning) {
+        state.isPanning = true;
+        state.targetCenterMm = state.camCenterMm;
+        if (state.autoCenterCam) {
+          state.autoCenterCam = false;
+          vizUiState.autoCenterCam = false;
+          updateToolbarLabels();
+        }
+      }
+      state.targetCenterMm = clampPanMm(state.targetCenterMm + panFromDrag(lastCamState, dx), getGuitarModel(state.modelId).scaleLenMm);
+    }
   };
   const onPanEnd = (e) => {
     if (!panDrag || e.pointerId !== panDrag.id) return;
     const wasClick = !panDrag.moved && e.type !== 'pointercancel' && e.type !== 'lostpointercapture';
+    const didTilt = panDrag.mode === 'tilt' || panDrag.mode === 'both';
     panDrag = null;
     canvas.style.cursor = '';
     if (wasClick) {
       enableAutoCenterCam();
+      saveVizUiState();
     } else {
       state.panGlide = state.isPanning;
       state.isPanning = false;
+      if (didTilt) saveVizUiState();
     }
   };
   const onCanvasContextMenu = (e) => {
@@ -2766,6 +3435,13 @@ export function mount(stageEl, hostApi = null, mountOpts = {}) {
   const onLoopClick = () => {
     state.loopEnabled = !state.loopEnabled;
     vizUiState.loopEnabled = state.loopEnabled;
+    if (state.useStudioAudio) {
+      backingPlayer.setLoop({
+        enabled: state.loopEnabled,
+        start: 0,
+        end: Math.max(0, getSongMeasureTotal(state.loadedStudioSong) - 1)
+      });
+    }
     updateToolbarLabels();
   };
   const onScaleClick = () => {
@@ -2776,6 +3452,12 @@ export function mount(stageEl, hostApi = null, mountOpts = {}) {
   const onUpcomingClick = () => {
     state.showUpcoming = !state.showUpcoming;
     vizUiState.showUpcoming = state.showUpcoming;
+    updateToolbarLabels();
+  };
+  const onLeadBallClick = () => {
+    state.showLeadBall = !state.showLeadBall;
+    vizUiState.showLeadBall = state.showLeadBall;
+    saveVizUiState();
     updateToolbarLabels();
   };
   const onCamClick = () => {
@@ -2806,6 +3488,8 @@ export function mount(stageEl, hostApi = null, mountOpts = {}) {
   modelSelect.addEventListener('change', onModelChange);
   if (backdropSelect) backdropSelect.addEventListener('change', onBackdropChange);
   trackSelect.addEventListener('change', onTrackChange);
+  if (mixModeBtn) mixModeBtn.addEventListener('click', onMixModeClick);
+  if (tracksHud) tracksHud.addEventListener('click', onTracksHudClick);
   playBtn.addEventListener('click', togglePlay);
   stopBtn.addEventListener('click', stopPlayback);
   prevBtn.addEventListener('click', onPrevClick);
@@ -2826,12 +3510,14 @@ export function mount(stageEl, hostApi = null, mountOpts = {}) {
     });
   });
   if (upcomingBtn) upcomingBtn.addEventListener('click', onUpcomingClick);
+  if (leadBallBtn) leadBallBtn.addEventListener('click', onLeadBallClick);
   camBtn.addEventListener('click', onCamClick);
   speedSlider.addEventListener('input', onSpeedInput);
   speedPresets.forEach(btn => {
     btn.addEventListener('click', () => {
       state.speedPct = Math.max(10, Math.min(200, Number(btn.getAttribute('data-speed')) || 100));
       vizUiState.speedPct = state.speedPct;
+      if (state.useStudioAudio) backingPlayer.setSpeedPercent(state.speedPct);
       updateToolbarLabels();
     });
   });
@@ -2850,6 +3536,15 @@ export function mount(stageEl, hostApi = null, mountOpts = {}) {
 
   loadSource(state.sourceId).then(() => {
     if (mountOpts?.autoPlay && !state.destroyed && state.sequence?.events?.length > 0) {
+      if (state.useStudioAudio) {
+        backingPlayer.setSpeedPercent(state.speedPct);
+        backingPlayer.setLoop({
+          enabled: state.loopEnabled,
+          start: 0,
+          end: Math.max(0, getSongMeasureTotal(state.loadedStudioSong) - 1)
+        });
+        backingPlayer.play();
+      }
       state.isPlaying = true;
       state.lastFrameMs = performance.now();
       state.triggeredEventIdx = -1;
@@ -2868,6 +3563,8 @@ export function mount(stageEl, hostApi = null, mountOpts = {}) {
       modelSelect.removeEventListener('change', onModelChange);
       if (backdropSelect) backdropSelect.removeEventListener('change', onBackdropChange);
       trackSelect.removeEventListener('change', onTrackChange);
+      if (mixModeBtn) mixModeBtn.removeEventListener('click', onMixModeClick);
+      if (tracksHud) tracksHud.removeEventListener('click', onTracksHudClick);
       playBtn.removeEventListener('click', togglePlay);
       stopBtn.removeEventListener('click', stopPlayback);
       prevBtn.removeEventListener('click', onPrevClick);
@@ -2875,6 +3572,7 @@ export function mount(stageEl, hostApi = null, mountOpts = {}) {
       loopBtn.removeEventListener('click', onLoopClick);
       scaleBtn.removeEventListener('click', onScaleClick);
       if (upcomingBtn) upcomingBtn.removeEventListener('click', onUpcomingClick);
+      if (leadBallBtn) leadBallBtn.removeEventListener('click', onLeadBallClick);
       camBtn.removeEventListener('click', onCamClick);
       speedSlider.removeEventListener('input', onSpeedInput);
       zoomSlider.removeEventListener('input', onZoomInput);
@@ -2889,6 +3587,7 @@ export function mount(stageEl, hostApi = null, mountOpts = {}) {
       canvas.removeEventListener('pointercancel', onPanEnd);
       canvas.removeEventListener('lostpointercapture', onPanEnd);
       pixelObserver?.disconnect();
+      backingPlayer.destroy();
       webgl.dispose();
     }
   };

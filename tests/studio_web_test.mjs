@@ -151,6 +151,7 @@ import {
   renderStudioLibraryPanelHtml,
   resolveDropCatalogAction
 } from '../web/js/studio/studioLibrary.js';
+import { parseGuitarProToStudioSong } from '../web/js/studio/studioGpImport.js';
 
 // 1. Nazewnictwo nut A-G (bez H) i konwersje MIDI z kapodastrem oraz basem 4-str.
 {
@@ -2800,13 +2801,37 @@ await (async () => {
   console.log('[OK] Test 38: Studio TAB tryb Odsłuch (ochrona przed edycją) + Pętla A–B w trybie Uproszczonym');
 }
 
-// 39. Start Hub / Pulpit Studio TAB ("jak Word") + wbudowany folder Demo z 2 melodiami
+// 39. Start Hub / Pulpit Studio TAB ("jak Word") + wbudowany folder Demo z 6 melodiami
 {
   assert.equal(BUILTIN_DEMO_FOLDER, 'Demo');
   const demos = buildBuiltinDemoLibraryItems();
-  assert.equal(demos.length, 2);
+  assert.equal(demos.length, 6);
   assert.ok(demos.every(d => d.folder === 'Demo' && d.isBuiltinDemo === true));
-  assert.deepEqual(demos.map(d => d.name), ['Neon Riff (Em)', 'Blues Shuffle (A)']);
+  assert.deepEqual(demos.map(d => d.name), [
+    'Neon Riff (Em)',
+    'Blues Shuffle (A)',
+    'Bach — Bourrée w e-moll',
+    'Paganini — Kaprys nr 24 (A moll)',
+    'Metalowy galop — 2 gitary (E moll)',
+    'Ballada rockowa (A moll)'
+  ]);
+
+  // Sprawdzenie dokładnego metrum 4/4 na wszystkich taktach melodycznych 4 nowych utworów
+  for (const key of ['bach_bourree_em', 'paganini_caprice24', 'metal_gallop_em', 'rock_ballad_am']) {
+    const song = createDemoSong(key);
+    assert.ok(song.tracks.length >= 2, `${key}: musi mieć >= 2 ścieżki`);
+    if (key === 'paganini_caprice24') {
+      assert.equal(song.tracks.length, 4, 'paganini_caprice24 powinien mieć 4 ścieżki (Lead, Rytm, Bas, Perkusja)');
+      assert.equal(song.tracks[0].measures.length, 16, 'paganini_caprice24 powinien mieć 16 taktów');
+    }
+    song.tracks.forEach((tr, tIdx) => {
+      if (tr.instrumentType === 'drums' || tr.isPercussion) return;
+      tr.measures.forEach((m, mIdx) => {
+        const res = validateMeasureMeter(m);
+        assert.equal(res.status, 'ok', `${key} ścieżka ${tIdx} takt ${mIdx + 1}: metrum ${res.status} (suma=${res.totalQ})`);
+      });
+    });
+  }
 
   const rootDesktopHtml = renderStudioLibraryPanelHtml({
     projects: [],
@@ -2823,6 +2848,7 @@ await (async () => {
   assert.ok(rootDesktopHtml.includes('left:40px;top:32px;'));
   assert.ok(rootDesktopHtml.includes('Neon Riff (Em)'));
   assert.ok(rootDesktopHtml.includes('Blues Shuffle (A)'));
+  assert.ok(rootDesktopHtml.includes('Bach — Bourrée w e-moll'));
   assert.ok(rootDesktopHtml.includes('data-action="lib-template-new"'));
   assert.ok(rootDesktopHtml.includes('data-lib-drop-kind="new-folder"'));
 
@@ -2835,7 +2861,7 @@ await (async () => {
   assert.ok(insideDemoHtml.includes('data-action="lib-open-demo"'));
   assert.ok(insideDemoHtml.includes('data-action="lib-clone-demo"'));
 
-  console.log('[OK] Test 39: Studio TAB Start Hub / Pulpit (szablony, przesuwne kafelki) oraz folder Demo (2 melodie)');
+  console.log('[OK] Test 39: Studio TAB Start Hub / Pulpit oraz folder Demo (6 melodii, metrum OK)');
 }
 
 // 40. Domyślny 1 takt, 11 skal (Lidyjska/Lokrycka), odznaczanie klikniętej nuty, TuxGuitar Tab/Ctrl+→ oraz ghost takt
@@ -3058,4 +3084,319 @@ await (async () => {
   console.log('[OK] Test 44: Struktura panelu Strefa A (sztywne BPM, Metr. ▾ z klockowym metronomem, Count-In w Opcjach nagrania)');
 }
 
-console.log('\nWszystkie testy Studio TAB (44/44) zakończone sukcesem!');
+// 45. Importer Guitar Pro (.gp3 / .gp4 / .gp5.00 / .gp5.10) + czytelny błąd dla .gpx/.gp
+{
+  const buildSynthGpBytes = ({ major, minor }) => {
+    const out = [];
+    const pushU8 = (v) => out.push(v & 0xFF);
+    const pushI8 = (v) => out.push((v < 0 ? 256 + v : v) & 0xFF);
+    const pushI16 = (v) => {
+      const buf = new ArrayBuffer(2);
+      new DataView(buf).setInt16(0, v, true);
+      out.push(...new Uint8Array(buf));
+    };
+    const pushI32 = (v) => {
+      const buf = new ArrayBuffer(4);
+      new DataView(buf).setInt32(0, v, true);
+      out.push(...new Uint8Array(buf));
+    };
+    const pushByteStr = (str, maxLen) => {
+      const enc = new TextEncoder().encode(str).slice(0, maxLen);
+      pushU8(enc.length);
+      for (const b of enc) out.push(b);
+      for (let i = enc.length; i < maxLen; i++) pushU8(0);
+    };
+    const pushIntByteStr = (str) => {
+      const enc = new TextEncoder().encode(str).slice(0, 255);
+      pushI32(enc.length + 1);
+      pushU8(enc.length);
+      for (const b of enc) out.push(b);
+    };
+    const pushIntStr = (str) => {
+      const enc = new TextEncoder().encode(str);
+      pushI32(enc.length);
+      for (const b of enc) out.push(b);
+    };
+
+    const verStr = major === 5
+      ? (minor >= 10 ? 'FICHIER GUITAR PRO v5.10' : 'FICHIER GUITAR PRO v5.00')
+      : (major === 4 ? 'FICHIER GUITAR PRO v4.06' : 'FICHIER GUITAR PRO v3.00');
+    pushByteStr(verStr, 30);
+    pushIntByteStr('Test GP Riff');
+    pushIntByteStr('');
+    pushIntByteStr('Test Band');
+    pushIntByteStr('Demo Album');
+    if (major >= 5) {
+      pushIntByteStr('');
+      pushIntByteStr('Composer');
+    } else {
+      pushIntByteStr('Composer');
+    }
+    pushIntByteStr('');
+    pushIntByteStr('Apka');
+    pushIntByteStr('');
+    pushI32(0); // notices
+
+    if (major < 5) pushU8(0); // triplet feel
+    if (major >= 4) {
+      pushI32(0); // lyric track
+      for (let i = 0; i < 5; i++) {
+        pushI32(0);
+        pushIntStr('');
+      }
+    }
+    if (major === 5 && minor >= 10) {
+      for (let i = 0; i < 19; i++) pushU8(0); // RSE master effect
+    }
+    if (major >= 5) {
+      for (let i = 0; i < 30; i++) pushU8(0); // page setup
+      for (let i = 0; i < 10; i++) pushIntByteStr('');
+    }
+    if (major === 3) {
+      pushI32(138); // BPM
+      pushI32(1);   // keySig G major / E minor
+    } else if (major === 4) {
+      pushI32(138);
+      pushI32(1);
+      pushU8(0);
+    } else {
+      pushIntByteStr('');
+      pushI32(138);
+      if (minor >= 10) pushU8(0);
+      pushI8(1);
+      pushI32(0);
+    }
+
+    // 64 kanały MIDI
+    for (let ch = 0; ch < 64; ch++) {
+      pushI32(ch === 0 ? 30 : 0); // Distortion Guitar na kanale 0
+      pushU8(13);
+      pushU8(8);
+      for (let k = 0; k < 6; k++) pushU8(0);
+    }
+    if (major >= 5) {
+      for (let i = 0; i < 38; i++) pushU8(0xFF);
+      pushI32(0);
+    }
+
+    pushI32(1); // 1 measure
+    pushI32(2); // 2 tracks (guitar + drums)
+
+    // Measure header 0
+    if (major < 5) {
+      pushU8(0x01 | 0x02 | 0x04 | 0x08 | 0x40);
+      pushU8(4); pushU8(4);
+      pushU8(1); // GP3/4: +1 => 2
+      pushI8(1); pushI8(1); // E minor
+    } else {
+      pushU8(0x01 | 0x02 | 0x04 | 0x08 | 0x40);
+      pushU8(4); pushU8(4);
+      pushU8(2); // GP5: 2
+      pushI8(1); pushI8(1); // E minor
+      for (let i = 0; i < 4; i++) pushU8(2); // beams
+      pushU8(0); // blank
+      pushU8(0); // tripletFeel
+    }
+
+    // Track 0 (guitar)
+    if (major >= 5) pushU8(0);
+    pushU8(0);
+    pushByteStr('Lead Guitar', 40);
+    pushI32(6);
+    [64, 59, 55, 50, 45, 40, 0].forEach(pushI32);
+    pushI32(1); pushI32(1); pushI32(2); pushI32(24); pushI32(0); pushI32(0x00FF8000);
+    if (major >= 5) {
+      for (let i = 0; i < 29; i++) pushU8(0);
+      for (let i = 0; i < 12; i++) pushU8(0);
+      if (minor === 0) {
+        for (let i = 0; i < 3; i++) pushU8(0);
+      } else {
+        pushI32(0); // effectNumber
+        pushI32(0); // EQ
+        pushIntByteStr('');
+        pushIntByteStr('');
+      }
+    }
+
+    // Track 1 (drums)
+    if (major >= 5 && minor === 0) pushU8(0);
+    pushU8(0x01); // percussion
+    pushByteStr('Drums', 40);
+    pushI32(6);
+    [0, 0, 0, 0, 0, 0, 0].forEach(pushI32);
+    pushI32(1); pushI32(10); pushI32(10); pushI32(24); pushI32(0); pushI32(0x00808080);
+    if (major >= 5) {
+      for (let i = 0; i < 29; i++) pushU8(0);
+      for (let i = 0; i < 12; i++) pushU8(0);
+      if (minor === 0) {
+        for (let i = 0; i < 3; i++) pushU8(0);
+      } else {
+        pushI32(0);
+        pushI32(0);
+        pushIntByteStr('');
+        pushIntByteStr('');
+      }
+    }
+    if (major >= 5) {
+      pushU8(0);
+      if (minor === 0) pushU8(0);
+    }
+
+    // Measure 0 Track 0 (guitar): 1 beat with chord "Em" and 1 note on low E (string 0, fret 7) with palmMute + vibrato + hammerOn + bend
+    const writeGuitarVoice = () => {
+      pushI32(1);
+      pushU8(0x02 | 0x04 | 0x08); // chord + text + beatEffects
+      pushI8(-2); // whole note
+      // chord (old format = 0)
+      pushU8(0);
+      pushIntByteStr('Em');
+      pushI32(0);
+      // text
+      pushIntByteStr('Intro');
+      // beatEffects
+      if (major === 3) {
+        pushU8(0);
+      } else {
+        pushU8(0);
+        pushU8(0);
+      }
+      // stringBits: lowest string on 6-str guitar => gpStr=5 => bit 1 (0x02)
+      pushU8(0x02);
+      // note: type+fret(0x20) | dyn(0x10) | fx(0x08)
+      pushU8(0x38);
+      pushU8(1); // normal
+      pushI8(6); // dyn
+      pushI8(7); // fret 7
+      if (major >= 5) pushU8(0); // flags2
+      if (major === 3) {
+        pushU8(0x02); // hammerOn
+      } else {
+        pushU8(0x01 | 0x02); // bend + hammerOn
+        pushU8(0x02 | 0x40); // palmMute + vibrato
+        // bend
+        pushU8(1); pushI32(100); pushI32(2);
+        pushI32(0); pushI32(0); pushU8(0);
+        pushI32(60); pushI32(100); pushU8(0);
+      }
+      if (major >= 5) pushI16(0);
+    };
+    writeGuitarVoice();
+    if (major >= 5) {
+      pushI32(0); // voice 2
+      pushU8(0);  // lineBreak
+    }
+
+    // Measure 0 Track 1 (drums): kick (36)
+    pushI32(1);
+    pushU8(0);
+    pushI8(-2);
+    pushU8(0x02);
+    pushU8(0x30);
+    pushU8(1);
+    pushI8(7);
+    pushI8(36);
+    if (major >= 5) {
+      pushU8(0);
+      pushI16(0);
+      pushI32(0);
+      pushU8(0);
+    }
+
+    return new Uint8Array(out);
+  };
+
+  for (const spec of [
+    { major: 3, minor: 0 },
+    { major: 4, minor: 6 },
+    { major: 5, minor: 0 },
+    { major: 5, minor: 10 }
+  ]) {
+    const song = parseGuitarProToStudioSong(buildSynthGpBytes(spec), 'fallback');
+    assert.equal(song.title, 'Test GP Riff', `GP${spec.major}.${spec.minor}: tytuł`);
+    assert.equal(song.artist, 'Test Band', `GP${spec.major}.${spec.minor}: artysta`);
+    assert.equal(song.tempoBpm, 138, `GP${spec.major}.${spec.minor}: BPM`);
+    assert.equal(song.keyRootPc, 4, `GP${spec.major}.${spec.minor}: tonacja E moll`);
+    assert.equal(song.tracks.length, 2, `GP${spec.major}.${spec.minor}: liczba ścieżek`);
+    const gBeat = song.tracks[0].measures[0].beats[0];
+    assert.equal(gBeat.chordSymbol, 'Em', `GP${spec.major}.${spec.minor}: akord Em`);
+    assert.equal(gBeat.notes[0].fret, 7, `GP${spec.major}.${spec.minor}: próg 7`);
+    assert.equal(gBeat.notes[0].string, 0, `GP${spec.major}.${spec.minor}: struna basowa 0`);
+    assert.equal(gBeat.notes[0].hammerOn, true, `GP${spec.major}.${spec.minor}: hammerOn`);
+    if (spec.major >= 4) {
+      assert.equal(gBeat.notes[0].palmMute, true, `GP${spec.major}.${spec.minor}: palmMute`);
+      assert.equal(gBeat.notes[0].vibrato, true, `GP${spec.major}.${spec.minor}: vibrato`);
+      assert.ok(Array.isArray(gBeat.notes[0].bendPoints) && gBeat.notes[0].bendPoints.length === 2, `GP${spec.major}.${spec.minor}: bendPoints`);
+    }
+    assert.equal(song.tracks[0].measures[0].repeatOpen, true);
+    assert.equal(song.tracks[0].measures[0].repeatClose, 2);
+    assert.equal(song.tracks[1].instrumentType, 'drums');
+    assert.equal(song.tracks[1].measures[0].customDrumGrid.lanes.kick[0], 3, 'Uderzenie stopy GM 36 powinno trafić do siatki perkusyjnej');
+  }
+
+  assert.throws(
+    () => parseGuitarProToStudioSong(new Uint8Array([0x42, 0x43, 0x46, 0x5A, 0, 0]), 'song.gpx'),
+    /Guitar Pro 6–8/i
+  );
+  console.log('[OK] Test 45: Importer Guitar Pro (GP3, GP4, GP5.00, GP5.10) i blokada .gpx/.gp');
+}
+
+// 46. Ulepszony importer MIDI: limit 256 taktów (brak obcięcia na 64) i obsługa Note Off
+{
+  const writeVlq = (val) => {
+    const res = [val & 0x7F];
+    let v = val >>> 7;
+    while (v > 0) {
+      res.unshift((v & 0x7F) | 0x80);
+      v >>>= 7;
+    }
+    return res;
+  };
+  const be32 = (v) => [(v >>> 24) & 0xFF, (v >>> 16) & 0xFF, (v >>> 8) & 0xFF, v & 0xFF];
+  const be16 = (v) => [(v >>> 8) & 0xFF, v & 0xFF];
+  const ppq = 480;
+  const trk = [];
+  // Takt 0: krótka ćwierćnuta (Note On @0, Note Off @480) + kolejna nuta w takcie 79 (@ 79 * 4 * 480)
+  trk.push(...writeVlq(0), 0x90, 64, 100);
+  trk.push(...writeVlq(ppq), 0x80, 64, 0);
+  const gapTicks = 79 * 4 * ppq - ppq;
+  trk.push(...writeVlq(gapTicks), 0x90, 64, 100);
+  trk.push(...writeVlq(ppq), 0x80, 64, 0);
+  trk.push(...writeVlq(0), 0xFF, 0x2F, 0x00);
+
+  const midiBytes = new Uint8Array([
+    0x4D, 0x54, 0x68, 0x64, ...be32(6), ...be16(0), ...be16(1), ...be16(ppq),
+    0x4D, 0x54, 0x72, 0x6B, ...be32(trk.length), ...trk
+  ]);
+  const song = parseMidiToStudioSong(midiBytes, 'Long Song');
+  const bars = song.tracks[0].measures.length;
+  assert.ok(bars >= 80, `MIDI powinno zaimportować >= 80 taktów (otrzymałem ${bars})`);
+  const m0Beats = song.tracks[0].measures[0].beats;
+  assert.equal(m0Beats[0].duration, 0, 'Krótka ćwierćnuta z Note Off nie powinna rozciągać się na cały takt');
+  assert.ok(m0Beats.slice(1).every(b => b.isRest), 'Po Note Off w takcie 0 powinny zostać pauzy');
+  console.log(`[OK] Test 46: Ulepszony importer MIDI (${bars} taktów bez obcięcia na 64 + Note Off)`);
+}
+
+// 47. createStudioPlayer: rozszerzony zakres tempa (10–200%), getCurrentPositionQ() i seekToQ()
+{
+  let fakeNow = 0;
+  const pl = createStudioPlayer({
+    minSpeedPercent: 10,
+    maxSpeedPercent: 200,
+    clockFn: () => fakeNow
+  });
+  const song = createDemoSong('bach_bourree_em');
+  pl.loadSong(song, 0);
+  pl.setSpeedPercent(10);
+  assert.equal(pl.getSnapshot().speedPercent, 10, 'Prędkość powinna schodzić do 10%');
+  pl.setSpeedPercent(200);
+  assert.equal(pl.getSnapshot().speedPercent, 200, 'Prędkość powinna sięgać 200%');
+  assert.equal(pl.getCurrentPositionQ(), 0);
+  pl.setSpeedPercent(100);
+  pl.play();
+  pl.seekToQ(6.0);
+  assert.ok(Math.abs(pl.getCurrentPositionQ() - 6.0) < 0.05, `Po seekToQ(6.0) pozycja powinna wynosić ~6.0 (jest ${pl.getCurrentPositionQ()})`);
+  pl.destroy();
+  console.log('[OK] Test 47: createStudioPlayer (tempo 10–200%, getCurrentPositionQ, seekToQ)');
+}
+
+console.log('\nWszystkie testy Studio TAB (47/47) zakończone sukcesem!');

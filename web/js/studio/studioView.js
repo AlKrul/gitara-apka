@@ -97,6 +97,7 @@ import {
   renderStudioLibraryPanelHtml,
   resolveDropCatalogAction
 } from './studioLibrary.js';
+import { parseGuitarProToStudioSong } from './studioGpImport.js';
 import { uiIcon } from '../uiIcons.js';
 
 const SPEED_PRESETS = [25, 50, 75, 90, 100, 125, 150];
@@ -1257,10 +1258,12 @@ function renderAllStudio() {
       ${itemsInFolder.map(pr => `<option value="saved:${escapeHtml(pr.id)}" ${selectedProjVal === `saved:${pr.id}` ? 'selected' : ''}>${escapeHtml(pr.name || pr.song?.title || 'Projekt')}</option>`).join('')}
     </optgroup>`;
   }).join('');
+  const demoOptionsHtml = buildBuiltinDemoLibraryItems()
+    .map(d => `<option value="demo:${escapeHtml(d.demoKey)}" ${selectedProjVal === `demo:${d.demoKey}` ? 'selected' : ''}>Demo: ${escapeHtml(d.name)}</option>`)
+    .join('');
   const projectSelectHtml = `<select data-action="load-project" style="max-width:190px;" data-tip-name="Biblioteka projektów Studia TAB" data-tip-desc="Wybierz przykład demo lub jeden z zapisanych/wczytanych utworów lokalnych.">
     <optgroup label="Przykłady (Demo)">
-      <option value="demo:rock_riff_em" ${selectedProjVal === 'demo:rock_riff_em' ? 'selected' : ''}>Demo: Neon Riff (Em)</option>
-      <option value="demo:blues_shuffle_a" ${selectedProjVal === 'demo:blues_shuffle_a' ? 'selected' : ''}>Demo: Blues Shuffle (A)</option>
+      ${demoOptionsHtml}
     </optgroup>
     ${folderGroupsHtml}
     ${uncatProjects.length > 0 ? `<optgroup label="Moje i wczytane (${uncatProjects.length})">
@@ -1289,7 +1292,7 @@ function renderAllStudio() {
       <div style="display:flex;align-items:center;justify-content:flex-end;margin-bottom:8px;min-height:24px;">
         <span id="studioToastMsg" class="studio-toast" style="display:${studioUi.statusMsg ? 'inline-flex' : 'none'};">${escapeHtml(studioUi.statusMsg)}</span>
       </div>
-      <input id="studioJsonFileInput" type="file" multiple accept=".json,.gitara.json,.gitara-studio.json,.gitara-tab.json,.gitara-pack.json,.mid,.midi,application/json,audio/midi" style="display:none;" data-action="import-json-file">
+      <input id="studioJsonFileInput" type="file" multiple accept=".gp3,.gp4,.gp5,.json,.gitara.json,.gitara-studio.json,.gitara-tab.json,.gitara-pack.json,.mid,.midi,application/json,audio/midi" style="display:none;" data-action="import-json-file">
       ${libraryFullHtml}
     </div>`;
     if (inspEl) inspEl.innerHTML = '';
@@ -1523,7 +1526,7 @@ function renderAllStudio() {
           ${hasLabViz ? `<button type="button" class="studio-btn sm" data-action="open-lab-visualizer" style="border-color:rgba(243,146,55,0.48);color:var(--accent);">Wizualizer 3D</button>` : ''}
           <button type="button" class="studio-btn sm ${studioUi.shortcutsModalOpen ? 'active' : ''}" data-action="open-shortcuts" data-tip-name="Skróty klawiszowe (styl Guitar Pro 8)" data-tip-desc="Pokazuje zsynchronizowaną listę skrótów dla każdego przycisku Studia TAB." data-tip-kbd="${STUDIO_ACTION_SHORTCUTS['open-shortcuts']}" title="Skróty (${STUDIO_ACTION_SHORTCUTS['open-shortcuts']})">?</button>
         </div>
-        <input id="studioJsonFileInput" type="file" multiple accept=".json,.gitara.json,.gitara-studio.json,.gitara-tab.json,.gitara-pack.json,.mid,.midi,application/json,audio/midi" style="display:none;" data-action="import-json-file">
+        <input id="studioJsonFileInput" type="file" multiple accept=".gp3,.gp4,.gp5,.json,.gitara.json,.gitara-studio.json,.gitara-tab.json,.gitara-pack.json,.mid,.midi,application/json,audio/midi" style="display:none;" data-action="import-json-file">
         <input id="studioSf2FileInput" type="file" accept=".sf2" style="display:none;" data-action="import-sf2-file">
       </div>
     </div>
@@ -1762,8 +1765,34 @@ async function importStudioFiles(fileList) {
   for (const file of files) {
     const fileName = String(file.name || 'utwor');
     const lowerName = fileName.toLowerCase();
-    const baseTitle = fileName.replace(/\.(gitara-studio|gitara-tab|gitara-pack|gitara)?\.(json|mid|midi)$/i, '')
-      .replace(/\.(json|mid|midi)$/i, '').trim() || 'Import';
+    const baseTitle = fileName.replace(/\.(gitara-studio|gitara-tab|gitara-pack|gitara)?\.(json|mid|midi|gp3|gp4|gp5)$/i, '')
+      .replace(/\.(json|mid|midi|gp3|gp4|gp5)$/i, '').trim() || 'Import';
+
+    if (lowerName.endsWith('.gp3') || lowerName.endsWith('.gp4') || lowerName.endsWith('.gp5') || lowerName.endsWith('.gpx') || lowerName.endsWith('.gp')) {
+      const buf = await file.arrayBuffer();
+      const song = parseGuitarProToStudioSong(buf, baseTitle);
+      const trackCnt = Array.isArray(song.tracks) ? song.tracks.length : 1;
+      const barCnt = getMasterMeasureCount(song);
+      if (host && typeof host.saveLibraryItem === 'function') {
+        const saved = await host.saveLibraryItem('studio', {
+          name: song.title || baseTitle,
+          title: song.title || baseTitle,
+          folder: activeLibFolder,
+          source: 'imported',
+          song,
+          studioPrefs: studioUi.studioPrefs
+        });
+        if (saved) {
+          lastOpenedEntry = saved;
+          importedCount++;
+        }
+      } else {
+        lastFallbackSong = { song, studioPrefs: studioUi.studioPrefs };
+        importedCount++;
+      }
+      showToast(`Zaimportowano „${song.title || baseTitle}” (${trackCnt} ścieżek, ${barCnt} taktów)`);
+      continue;
+    }
 
     if (lowerName.endsWith('.mid') || lowerName.endsWith('.midi')) {
       const buf = await file.arrayBuffer();
@@ -4881,6 +4910,8 @@ if (typeof window !== 'undefined') {
     openProjectById,
     openDemoByKey,
     getBuiltinDemoSongs: () => buildBuiltinDemoLibraryItems(),
+    getSoundFontSynth: () => soundFontSynth,
+    isSoundFontEnabled: () => Boolean(studioUi.soundFontEnabled),
     onLayoutResize: () => {
       if (studioUi.lastStageEl && studioUi.lastStageEl.isConnected &&
           getHost()?.getState?.()?.mainView === 'studio' &&

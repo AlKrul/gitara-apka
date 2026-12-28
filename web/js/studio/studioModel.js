@@ -1165,6 +1165,624 @@ export function createDemoSong(presetId = 'rock_riff_em') {
     };
   }
 
+  if (presetId === 'bach_bourree_em') {
+    const mkBar = (beats, opts = {}) => {
+      const m = createEmptyMeasure(4, 4);
+      if (opts.sec) m.sectionMarker = opts.sec;
+      if (opts.ro) m.repeatOpen = true;
+      if (opts.rc) m.repeatClose = opts.rc;
+      m.beats = beats;
+      return m;
+    };
+    const mel = createTrackPreset('guitar1', 8, 4, 4);
+    mel.tonePreset = 'nylon';
+    mel.name = 'Gitara 1 (Melodia)';
+    mel.measures = [
+      mkBar([
+        nBeat([{ string: 4, fret: 5 }], 1, { chordSymbol: 'Em' }),
+        nBeat([{ string: 4, fret: 7 }], 1),
+        nBeat([{ string: 5, fret: 3 }], 0),
+        nBeat([{ string: 5, fret: 2 }], 0),
+        nBeat([{ string: 4, fret: 5 }], 0)
+      ], { sec: 'Temat A', ro: true }),
+      mkBar([
+        nBeat([{ string: 4, fret: 4 }], 1, { chordSymbol: 'B7' }),
+        nBeat([{ string: 4, fret: 5 }], 1),
+        nBeat([{ string: 4, fret: 7 }], 0),
+        nBeat([{ string: 4, fret: 5 }], 0),
+        nBeat([{ string: 4, fret: 4 }], 0)
+      ]),
+      mkBar([
+        nBeat([{ string: 4, fret: 5 }], 1, { chordSymbol: 'Em' }),
+        nBeat([{ string: 5, fret: 0 }], 1),
+        nBeat([{ string: 5, fret: 3 }], 1),
+        nBeat([{ string: 5, fret: 2 }], 1),
+        nBeat([{ string: 5, fret: 0 }], 0),
+        nBeat([{ string: 4, fret: 3 }], 0)
+      ]),
+      mkBar([
+        nBeat([{ string: 4, fret: 5 }], 0, { chordSymbol: 'G' }),
+        nBeat([{ string: 4, fret: 3 }], 0),
+        nBeat([{ string: 4, fret: 1 }], 0),
+        nBeat([{ string: 4, fret: 0 }], 0)
+      ]),
+      mkBar([
+        nBeat([{ string: 4, fret: 1 }], 1, { chordSymbol: 'C' }),
+        nBeat([{ string: 4, fret: 3 }], 1),
+        nBeat([{ string: 4, fret: 5 }], 0),
+        nBeat([{ string: 4, fret: 3 }], 0),
+        nBeat([{ string: 4, fret: 1 }], 0)
+      ], { sec: 'Temat B' }),
+      mkBar([
+        nBeat([{ string: 4, fret: 0 }], 1, { chordSymbol: 'Am' }),
+        nBeat([{ string: 4, fret: 1 }], 1),
+        nBeat([{ string: 4, fret: 3 }], 1),
+        nBeat([{ string: 4, fret: 1 }], 1),
+        nBeat([{ string: 4, fret: 0 }], 0),
+        nBeat([{ string: 3, fret: 2 }], 0)
+      ]),
+      mkBar([
+        nBeat([{ string: 3, fret: 0 }], 1, { chordSymbol: 'B7' }),
+        nBeat([{ string: 3, fret: 2 }], 1),
+        nBeat([{ string: 4, fret: 0 }], 1),
+        nBeat([{ string: 3, fret: 2 }], 1),
+        nBeat([{ string: 3, fret: 1 }], 0),
+        nBeat([{ string: 3, fret: 2 }], 0)
+      ]),
+      mkBar([
+        nBeat([{ string: 4, fret: 0 }], -1, { chordSymbol: 'Em', letRing: true }),
+        nBeat([{ string: 3, fret: 0 }], -1, { letRing: true })
+      ], { rc: 2 })
+    ];
+
+    const bass = createTrackPreset('guitar2', 8, 4, 4);
+    bass.tonePreset = 'nylon';
+    bass.name = 'Gitara 2 (Bas / Kontrapunkt)';
+    bass.measures = [
+      mkBar([
+        nBeat([{ string: 0, fret: 0 }], 0),
+        nBeat([{ string: 1, fret: 2 }], 0),
+        nBeat([{ string: 2, fret: 2 }], 0),
+        nBeat([{ string: 2, fret: 1 }], 0)
+      ], { sec: 'Temat A', ro: true }),
+      mkBar([
+        nBeat([{ string: 1, fret: 2 }], 0),
+        nBeat([{ string: 2, fret: 1 }], 0),
+        nBeat([{ string: 2, fret: 2 }], 0),
+        nBeat([{ string: 1, fret: 2 }], 0)
+      ]),
+      mkBar([
+        nBeat([{ string: 0, fret: 0 }], 0),
+        nBeat([{ string: 1, fret: 2 }], 0),
+        nBeat([{ string: 1, fret: 3 }], 0),
+        nBeat([{ string: 1, fret: 0 }], 0)
+      ]),
+      mkBar([
+        nBeat([{ string: 0, fret: 3 }], 0),
+        nBeat([{ string: 1, fret: 2 }], 0),
+        nBeat([{ string: 1, fret: 0 }], 0),
+        nBeat([{ string: 0, fret: 2 }], 0)
+      ]),
+      mkBar([
+        nBeat([{ string: 1, fret: 3 }], 0),
+        nBeat([{ string: 2, fret: 2 }], 0),
+        nBeat([{ string: 1, fret: 3 }], 0),
+        nBeat([{ string: 1, fret: 2 }], 0)
+      ], { sec: 'Temat B' }),
+      mkBar([
+        nBeat([{ string: 1, fret: 0 }], 0),
+        nBeat([{ string: 2, fret: 2 }], 0),
+        nBeat([{ string: 2, fret: 0 }], 0),
+        nBeat([{ string: 1, fret: 3 }], 0)
+      ]),
+      mkBar([
+        nBeat([{ string: 1, fret: 2 }], 0),
+        nBeat([{ string: 2, fret: 1 }], 0),
+        nBeat([{ string: 1, fret: 2 }], 0),
+        nBeat([{ string: 1, fret: 1 }], 0)
+      ]),
+      mkBar([
+        nBeat([{ string: 0, fret: 0 }], -2, { letRing: true })
+      ], { rc: 2 })
+    ];
+
+    return {
+      title: 'Bach — Bourrée w e-moll',
+      artist: 'J.S. Bach (BWV 996 · Domena Publiczna)',
+      album: 'Klasyka / Domena Publiczna',
+      tempoBpm: 112,
+      keyRootPc: 4,
+      keyScaleId: 'natural_minor',
+      metronomePattern: normalizeMetronomePattern(null, 4),
+      tracks: [mel, bass]
+    };
+  }
+
+  if (presetId === 'paganini_caprice24') {
+    const mkBar = (beats, opts = {}) => {
+      const m = createEmptyMeasure(4, 4);
+      if (opts.sec) m.sectionMarker = opts.sec;
+      if (opts.ro) m.repeatOpen = true;
+      if (opts.rc) m.repeatClose = opts.rc;
+      m.beats = beats;
+      return m;
+    };
+    const s16 = (pairs, extra = {}) => pairs.map(([s, f], idx) =>
+      nBeat([{ string: s, fret: f }], 2, idx === 0 && extra.chordSymbol
+        ? { chordSymbol: extra.chordSymbol, ...(extra.firstOpts || {}) }
+        : (extra.noteOpts || {}))
+    );
+    const lead = createTrackPreset('guitar1', 16, 4, 4);
+    lead.tonePreset = 'overdrive';
+    lead.name = 'Gitara 1 (Lead)';
+    lead.measures = [
+      // Takty 1–8: Temat A (klasyczny Kaprys nr 24 w A moll)
+      mkBar([
+        nBeat([{ string: 5, fret: 5 }], 1, { chordSymbol: 'Am' }),
+        nBeat([{ string: 5, fret: 8 }], 1),
+        nBeat([{ string: 5, fret: 12 }], 1),
+        nBeat([{ string: 5, fret: 10 }], 1),
+        nBeat([{ string: 5, fret: 8 }], 1),
+        nBeat([{ string: 5, fret: 7 }], 1),
+        nBeat([{ string: 4, fret: 9 }], 1),
+        nBeat([{ string: 5, fret: 7 }], 1)
+      ], { sec: 'Temat A', ro: true }),
+      mkBar([
+        nBeat([{ string: 5, fret: 5 }], 1, { chordSymbol: 'Am' }),
+        nBeat([{ string: 4, fret: 5 }], 1),
+        nBeat([{ string: 3, fret: 5 }], 1),
+        nBeat([{ string: 4, fret: 5 }], 1),
+        nBeat([{ string: 5, fret: 5 }], 1),
+        nBeat([{ string: 5, fret: 8 }], 1),
+        nBeat([{ string: 5, fret: 12 }], 0, { vibrato: true })
+      ]),
+      mkBar([
+        nBeat([{ string: 5, fret: 12 }], 1, { chordSymbol: 'E7' }),
+        nBeat([{ string: 5, fret: 11 }], 1),
+        nBeat([{ string: 5, fret: 12 }], 1),
+        nBeat([{ string: 5, fret: 13 }], 1),
+        nBeat([{ string: 5, fret: 12 }], 1),
+        nBeat([{ string: 5, fret: 10 }], 1),
+        nBeat([{ string: 5, fret: 8 }], 1),
+        nBeat([{ string: 5, fret: 7 }], 1)
+      ]),
+      mkBar([
+        nBeat([{ string: 5, fret: 5 }], 1, { chordSymbol: 'A7' }),
+        nBeat([{ string: 5, fret: 9 }], 1),
+        nBeat([{ string: 5, fret: 12 }], 1),
+        nBeat([{ string: 5, fret: 10 }], 1),
+        nBeat([{ string: 5, fret: 9 }], 1),
+        nBeat([{ string: 4, fret: 10 }], 1),
+        nBeat([{ string: 5, fret: 8 }], 0, { vibrato: true })
+      ]),
+      mkBar([
+        nBeat([{ string: 5, fret: 10 }], 1, { chordSymbol: 'Dm' }),
+        nBeat([{ string: 4, fret: 10 }], 1),
+        nBeat([{ string: 3, fret: 10 }], 1),
+        nBeat([{ string: 4, fret: 10 }], 1),
+        nBeat([{ string: 5, fret: 10 }], 1),
+        nBeat([{ string: 5, fret: 8 }], 1),
+        nBeat([{ string: 5, fret: 7 }], 1),
+        nBeat([{ string: 5, fret: 5 }], 1)
+      ]),
+      mkBar([
+        nBeat([{ string: 5, fret: 8 }], 1, { chordSymbol: 'C' }),
+        nBeat([{ string: 4, fret: 8 }], 1),
+        nBeat([{ string: 3, fret: 9 }], 1),
+        nBeat([{ string: 4, fret: 8 }], 1),
+        nBeat([{ string: 5, fret: 8 }], 1),
+        nBeat([{ string: 5, fret: 7 }], 1),
+        nBeat([{ string: 5, fret: 5 }], 1),
+        nBeat([{ string: 4, fret: 8 }], 1)
+      ]),
+      mkBar([
+        nBeat([{ string: 4, fret: 6 }], 1, { chordSymbol: 'E7' }),
+        nBeat([{ string: 4, fret: 5 }], 1),
+        nBeat([{ string: 4, fret: 9 }], 1),
+        nBeat([{ string: 5, fret: 7 }], 1),
+        nBeat([{ string: 5, fret: 12 }], 1),
+        nBeat([{ string: 5, fret: 10 }], 1),
+        nBeat([{ string: 5, fret: 8 }], 1),
+        nBeat([{ string: 5, fret: 7 }], 1)
+      ]),
+      mkBar([
+        nBeat([{ string: 5, fret: 5 }], -1, { chordSymbol: 'Am', vibrato: true }),
+        nBeat([{ string: 4, fret: 10 }], 0),
+        nBeat([{ string: 5, fret: 5 }], 0, { vibrato: true })
+      ], { rc: 2 }),
+
+      // Takty 9–16: Wariacja — Neoklasyczny Shred (szesnastkowe sweepy i pedały w A moll harmonicznej)
+      mkBar(s16([
+        [2, 14], [3, 14], [4, 13], [5, 12],
+        [5, 17], [5, 12], [4, 13], [3, 14],
+        [2, 14], [3, 14], [4, 13], [5, 12],
+        [5, 17], [5, 16], [5, 13], [5, 12]
+      ], { chordSymbol: 'Am' }), { sec: 'Wariacja — Neoklasyczny Shred', ro: true }),
+      mkBar(s16([
+        [5, 12], [5, 10], [5, 8], [5, 7],
+        [5, 8], [5, 12], [5, 8], [5, 5],
+        [4, 10], [3, 9], [2, 10], [3, 9],
+        [4, 10], [5, 8], [5, 12], [5, 10]
+      ], { chordSymbol: 'Am' })),
+      mkBar(s16([
+        [5, 16], [5, 13], [5, 12], [5, 10],
+        [4, 15], [4, 12], [4, 13], [4, 12],
+        [3, 13], [4, 12], [5, 10], [5, 12],
+        [5, 16], [5, 13], [5, 12], [5, 7]
+      ], { chordSymbol: 'E7' })),
+      mkBar(s16([
+        [2, 11], [3, 12], [4, 10], [5, 9],
+        [5, 12], [5, 9], [4, 10], [3, 12],
+        [5, 10], [5, 9], [5, 12], [5, 13],
+        [5, 12], [5, 10], [5, 8], [5, 7]
+      ], { chordSymbol: 'A7' })),
+      mkBar(s16([
+        [2, 12], [3, 10], [4, 10], [5, 10],
+        [5, 13], [5, 10], [4, 10], [3, 10],
+        [5, 13], [5, 17], [5, 13], [5, 10],
+        [4, 15], [4, 13], [4, 12], [4, 10]
+      ], { chordSymbol: 'Dm' })),
+      mkBar(s16([
+        [2, 10], [3, 9], [4, 8], [5, 8],
+        [5, 12], [5, 8], [4, 8], [3, 9],
+        [5, 12], [5, 15], [5, 12], [5, 8],
+        [5, 10], [5, 8], [5, 7], [5, 5]
+      ], { chordSymbol: 'C' })),
+      mkBar(s16([
+        [3, 9], [4, 9], [5, 7], [5, 10],
+        [5, 12], [5, 10], [5, 7], [4, 9],
+        [4, 12], [5, 10], [5, 12], [5, 13],
+        [5, 16], [5, 13], [5, 12], [5, 16]
+      ], { chordSymbol: 'E7' })),
+      mkBar([
+        nBeat([{ string: 5, fret: 17 }], -1, { chordSymbol: 'Am', vibrato: true }),
+        nBeat([{ string: 4, fret: 13 }], 1),
+        nBeat([{ string: 5, fret: 12 }], 1),
+        nBeat([{ string: 5, fret: 17 }], 0, { vibrato: true })
+      ], { rc: 2 })
+    ];
+
+    const rhythm = createTrackPreset('guitar2', 16, 4, 4);
+    rhythm.tonePreset = 'clean';
+    rhythm.name = 'Gitara 2 (Rytm)';
+    const chordQ = (notes, sym) => mkBar([
+      nBeat(notes, -1, { chordSymbol: sym, letRing: true }),
+      nBeat(notes, -1, { letRing: true })
+    ]);
+    const chord8 = (notes, sym) => mkBar([
+      nBeat(notes, 0, { chordSymbol: sym }),
+      nBeat(notes, 1, { palmMute: true }),
+      nBeat(notes, 1, { palmMute: true }),
+      nBeat(notes, 0),
+      nBeat(notes, 1, { palmMute: true }),
+      nBeat(notes, 1, { palmMute: true })
+    ]);
+    const amC = [{ string: 1, fret: 0 }, { string: 2, fret: 2 }, { string: 3, fret: 2 }];
+    const e7C = [{ string: 0, fret: 0 }, { string: 1, fret: 2 }, { string: 3, fret: 1 }];
+    const a7C = [{ string: 1, fret: 0 }, { string: 2, fret: 2 }, { string: 3, fret: 0 }];
+    const dmC = [{ string: 2, fret: 0 }, { string: 3, fret: 2 }, { string: 4, fret: 3 }];
+    const cC = [{ string: 1, fret: 3 }, { string: 2, fret: 2 }, { string: 3, fret: 0 }];
+    rhythm.measures = [
+      chordQ(amC, 'Am'),
+      chordQ(amC, 'Am'),
+      chordQ(e7C, 'E7'),
+      chordQ(a7C, 'A7'),
+      chordQ(dmC, 'Dm'),
+      chordQ(cC, 'C'),
+      chordQ(e7C, 'E7'),
+      mkBar([nBeat(amC, -2, { chordSymbol: 'Am', letRing: true })], { rc: 2 }),
+      chord8(amC, 'Am'),
+      chord8(amC, 'Am'),
+      chord8(e7C, 'E7'),
+      chord8(a7C, 'A7'),
+      chord8(dmC, 'Dm'),
+      chord8(cC, 'C'),
+      chord8(e7C, 'E7'),
+      mkBar([nBeat(amC, -2, { chordSymbol: 'Am', letRing: true })], { rc: 2 })
+    ];
+    rhythm.measures[0].sectionMarker = 'Temat A';
+    rhythm.measures[0].repeatOpen = true;
+    rhythm.measures[8].sectionMarker = 'Wariacja — Neoklasyczny Shred';
+    rhythm.measures[8].repeatOpen = true;
+
+    const bass = createTrackPreset('bass', 16, 4, 4);
+    const b4 = (s, f, sec = '', ro = false, rc = 0) => mkBar([
+      nBeat([{ string: s, fret: f }], 0),
+      nBeat([{ string: s, fret: f }], 0),
+      nBeat([{ string: s, fret: f }], 0),
+      nBeat([{ string: s, fret: f }], 0)
+    ], { sec, ro, rc });
+    const b8 = (s, f, sec = '', ro = false, rc = 0) => mkBar([
+      nBeat([{ string: s, fret: f }], 1),
+      nBeat([{ string: s, fret: f }], 1),
+      nBeat([{ string: s, fret: f }], 1),
+      nBeat([{ string: s, fret: f }], 1),
+      nBeat([{ string: s, fret: f }], 1),
+      nBeat([{ string: s, fret: f }], 1),
+      nBeat([{ string: s, fret: f }], 1),
+      nBeat([{ string: s, fret: f }], 1)
+    ], { sec, ro, rc });
+    bass.measures = [
+      b4(1, 0, 'Temat A', true),
+      b4(1, 0),
+      b4(0, 0),
+      b4(1, 0),
+      b4(2, 0),
+      b4(1, 3),
+      b4(0, 0),
+      mkBar([nBeat([{ string: 1, fret: 0 }], -2)], { rc: 2 }),
+      b8(1, 0, 'Wariacja — Neoklasyczny Shred', true),
+      b8(1, 0),
+      b8(0, 0),
+      b8(1, 0),
+      b8(2, 0),
+      b8(1, 3),
+      b8(0, 0),
+      mkBar([nBeat([{ string: 1, fret: 0 }], -2)], { rc: 2 })
+    ];
+
+    const drums = createTrackPreset('drums', 16, 4, 4);
+    drums.measures.forEach((m, i) => {
+      if (i === 0) { m.sectionMarker = 'Temat A'; m.repeatOpen = true; }
+      if (i === 7) m.repeatClose = 2;
+      if (i === 8) { m.sectionMarker = 'Wariacja — Neoklasyczny Shred'; m.repeatOpen = true; }
+      if (i === 15) m.repeatClose = 2;
+      m.drumBlockId = i >= 8 ? 'metal_double_kick' : 'hard_rock';
+    });
+
+    return {
+      title: 'Paganini — Kaprys nr 24 (A moll)',
+      artist: 'N. Paganini · aranż. neoklasyczna (Domena Publiczna)',
+      album: 'Klasyka / Domena Publiczna',
+      tempoBpm: 128,
+      keyRootPc: 9,
+      keyScaleId: 'harmonic_minor',
+      metronomePattern: normalizeMetronomePattern(null, 4),
+      tracks: [lead, rhythm, bass, drums]
+    };
+  }
+
+  if (presetId === 'metal_gallop_em') {
+    const mkBar = (beats, opts = {}) => {
+      const m = createEmptyMeasure(4, 4);
+      if (opts.sec) m.sectionMarker = opts.sec;
+      if (opts.ro) m.repeatOpen = true;
+      if (opts.rc) m.repeatClose = opts.rc;
+      m.beats = beats;
+      return m;
+    };
+    const gallopBeat = (s, f, sym = '') => ([
+      nBeat([{ string: s, fret: f }, ...(sym ? [{ string: s + 1, fret: f + 2 }] : [])], 1, sym ? { palmMute: true, chordSymbol: sym } : { palmMute: true }),
+      nBeat([{ string: s, fret: f, palmMute: true }], 2),
+      nBeat([{ string: s, fret: f, palmMute: true }], 2)
+    ]);
+
+    const g1 = createTrackPreset('guitar1', 8, 4, 4);
+    g1.tonePreset = 'overdrive';
+    g1.name = 'Gitara 1 (Lead)';
+    g1.measures = [
+      mkBar([...gallopBeat(0, 0, 'Em'), ...gallopBeat(0, 0), ...gallopBeat(0, 0), ...gallopBeat(0, 0)], { sec: 'Galop', ro: true }),
+      mkBar([...gallopBeat(1, 3, 'C5'), ...gallopBeat(1, 3), ...gallopBeat(1, 5, 'D5'), ...gallopBeat(1, 5)]),
+      mkBar([...gallopBeat(0, 0, 'Em'), ...gallopBeat(0, 0), ...gallopBeat(0, 3, 'G5'), ...gallopBeat(0, 5, 'A5')]),
+      mkBar([
+        nBeat([{ string: 1, fret: 3 }, { string: 2, fret: 5 }], 0, { chordSymbol: 'C5' }),
+        nBeat([{ string: 1, fret: 5 }, { string: 2, fret: 7 }], 0, { chordSymbol: 'D5' }),
+        nBeat([{ string: 0, fret: 0 }, { string: 1, fret: 2 }, { string: 2, fret: 2 }], -1, { chordSymbol: 'Em', letRing: true })
+      ], { rc: 2 }),
+      mkBar([
+        nBeat([{ string: 4, fret: 8 }], 1, { chordSymbol: 'Em' }),
+        nBeat([{ string: 4, fret: 10 }], 1),
+        nBeat([{ string: 4, fret: 12 }], 1),
+        nBeat([{ string: 5, fret: 8 }], 1),
+        nBeat([{ string: 5, fret: 10 }], 1),
+        nBeat([{ string: 5, fret: 12 }], 1),
+        nBeat([{ string: 5, fret: 10 }], 1),
+        nBeat([{ string: 5, fret: 8 }], 1)
+      ], { sec: 'Harmonia' }),
+      mkBar([
+        nBeat([{ string: 4, fret: 12 }], 1, { chordSymbol: 'C' }),
+        nBeat([{ string: 5, fret: 12 }], 1),
+        nBeat([{ string: 5, fret: 15 }], 1),
+        nBeat([{ string: 5, fret: 14 }], 1),
+        nBeat([{ string: 5, fret: 12 }], 0, { vibrato: true }),
+        nBeat([{ string: 4, fret: 12 }], 0, { vibrato: true })
+      ]),
+      mkBar([
+        nBeat([{ string: 5, fret: 10 }], 1, { chordSymbol: 'D' }),
+        nBeat([{ string: 5, fret: 12 }], 1),
+        nBeat([{ string: 5, fret: 14 }], 1),
+        nBeat([{ string: 5, fret: 15 }], 1),
+        nBeat([{ string: 5, fret: 14 }], 1),
+        nBeat([{ string: 5, fret: 12 }], 1),
+        nBeat([{ string: 5, fret: 10 }], 1),
+        nBeat([{ string: 4, fret: 12 }], 1)
+      ]),
+      mkBar([
+        nBeat([{ string: 5, fret: 12 }], -2, { chordSymbol: 'Em', vibrato: true })
+      ])
+    ];
+
+    const g2 = createTrackPreset('guitar2', 8, 4, 4);
+    g2.tonePreset = 'overdrive';
+    g2.name = 'Gitara 2 (Harmonia 3.)';
+    g2.measures = [
+      mkBar([...gallopBeat(0, 0, 'Em'), ...gallopBeat(0, 0), ...gallopBeat(0, 0), ...gallopBeat(0, 0)], { sec: 'Galop', ro: true }),
+      mkBar([...gallopBeat(1, 3, 'C5'), ...gallopBeat(1, 3), ...gallopBeat(1, 5, 'D5'), ...gallopBeat(1, 5)]),
+      mkBar([...gallopBeat(0, 0, 'Em'), ...gallopBeat(0, 0), ...gallopBeat(0, 3, 'G5'), ...gallopBeat(0, 5, 'A5')]),
+      mkBar([
+        nBeat([{ string: 1, fret: 3 }, { string: 2, fret: 5 }], 0),
+        nBeat([{ string: 1, fret: 5 }, { string: 2, fret: 7 }], 0),
+        nBeat([{ string: 0, fret: 0 }, { string: 1, fret: 2 }, { string: 2, fret: 2 }], -1, { letRing: true })
+      ], { rc: 2 }),
+      mkBar([
+        nBeat([{ string: 4, fret: 5 }], 1),
+        nBeat([{ string: 4, fret: 7 }], 1),
+        nBeat([{ string: 4, fret: 8 }], 1),
+        nBeat([{ string: 4, fret: 10 }], 1),
+        nBeat([{ string: 4, fret: 12 }], 1),
+        nBeat([{ string: 5, fret: 8 }], 1),
+        nBeat([{ string: 4, fret: 12 }], 1),
+        nBeat([{ string: 4, fret: 10 }], 1)
+      ], { sec: 'Harmonia' }),
+      mkBar([
+        nBeat([{ string: 4, fret: 8 }], 1),
+        nBeat([{ string: 5, fret: 8 }], 1),
+        nBeat([{ string: 5, fret: 12 }], 1),
+        nBeat([{ string: 5, fret: 10 }], 1),
+        nBeat([{ string: 5, fret: 8 }], 0, { vibrato: true }),
+        nBeat([{ string: 4, fret: 8 }], 0, { vibrato: true })
+      ]),
+      mkBar([
+        nBeat([{ string: 5, fret: 7 }], 1),
+        nBeat([{ string: 5, fret: 8 }], 1),
+        nBeat([{ string: 5, fret: 10 }], 1),
+        nBeat([{ string: 5, fret: 12 }], 1),
+        nBeat([{ string: 5, fret: 10 }], 1),
+        nBeat([{ string: 5, fret: 8 }], 1),
+        nBeat([{ string: 5, fret: 7 }], 1),
+        nBeat([{ string: 4, fret: 8 }], 1)
+      ]),
+      mkBar([
+        nBeat([{ string: 4, fret: 12 }], -2, { vibrato: true })
+      ])
+    ];
+
+    const bass = createTrackPreset('bass', 8, 4, 4);
+    const bassGallop = (s, f) => [
+      nBeat([{ string: s, fret: f }], 1),
+      nBeat([{ string: s, fret: f }], 2),
+      nBeat([{ string: s, fret: f }], 2)
+    ];
+    bass.measures = [
+      mkBar([...bassGallop(0, 0), ...bassGallop(0, 0), ...bassGallop(0, 0), ...bassGallop(0, 0)], { sec: 'Galop', ro: true }),
+      mkBar([...bassGallop(1, 3), ...bassGallop(1, 3), ...bassGallop(1, 5), ...bassGallop(1, 5)]),
+      mkBar([...bassGallop(0, 0), ...bassGallop(0, 0), ...bassGallop(0, 3), ...bassGallop(0, 5)]),
+      mkBar([
+        nBeat([{ string: 1, fret: 3 }], 0),
+        nBeat([{ string: 1, fret: 5 }], 0),
+        nBeat([{ string: 0, fret: 0 }], -1)
+      ], { rc: 2 }),
+      mkBar([...bassGallop(0, 0), ...bassGallop(0, 0), ...bassGallop(0, 0), ...bassGallop(0, 0)], { sec: 'Harmonia' }),
+      mkBar([...bassGallop(1, 3), ...bassGallop(1, 3), ...bassGallop(1, 3), ...bassGallop(1, 3)]),
+      mkBar([...bassGallop(1, 5), ...bassGallop(1, 5), ...bassGallop(1, 5), ...bassGallop(1, 5)]),
+      mkBar([nBeat([{ string: 0, fret: 0 }], -2)])
+    ];
+
+    const drums = createTrackPreset('drums', 8, 4, 4);
+    drums.measures.forEach((m, i) => {
+      if (i === 0) { m.sectionMarker = 'Galop'; m.repeatOpen = true; }
+      if (i === 3) m.repeatClose = 2;
+      if (i === 4) m.sectionMarker = 'Harmonia';
+      m.drumBlockId = i >= 4 ? 'metal_double_kick' : 'hard_rock';
+    });
+
+    return {
+      title: 'Metalowy galop — 2 gitary (E moll)',
+      artist: 'Apka Gitarowa Demo',
+      album: 'Studio Sessions',
+      tempoBpm: 148,
+      keyRootPc: 4,
+      keyScaleId: 'natural_minor',
+      metronomePattern: normalizeMetronomePattern(null, 4),
+      tracks: [g1, g2, bass, drums]
+    };
+  }
+
+  if (presetId === 'rock_ballad_am') {
+    const mkBar = (beats, opts = {}) => {
+      const m = createEmptyMeasure(4, 4);
+      if (opts.sec) m.sectionMarker = opts.sec;
+      if (opts.ro) m.repeatOpen = true;
+      if (opts.rc) m.repeatClose = opts.rc;
+      m.beats = beats;
+      return m;
+    };
+    const arp8 = (sym, list, opts = {}) => mkBar(
+      list.map(([s, f], idx) => nBeat([{ string: s, fret: f }], 1, idx === 0 ? { chordSymbol: sym, letRing: true } : { letRing: true })),
+      opts
+    );
+
+    const g1 = createTrackPreset('guitar1', 8, 4, 4);
+    g1.tonePreset = 'clean';
+    g1.name = 'Gitara 1 (Arpeggio Clean)';
+    g1.measures = [
+      arp8('Am', [[1,0],[2,2],[3,2],[4,1],[5,0],[4,1],[3,2],[2,2]], { sec: 'Zwrotka', ro: true }),
+      arp8('F',  [[0,1],[1,3],[2,3],[3,2],[4,1],[3,2],[2,3],[1,3]]),
+      arp8('C',  [[1,3],[2,2],[3,0],[4,1],[5,0],[4,1],[3,0],[2,2]]),
+      arp8('G',  [[0,3],[1,2],[2,0],[3,0],[4,0],[3,0],[2,0],[1,2]]),
+      arp8('Am', [[1,0],[2,2],[3,2],[4,1],[5,0],[4,1],[3,2],[2,2]], { sec: 'Solo' }),
+      arp8('F',  [[0,1],[1,3],[2,3],[3,2],[4,1],[3,2],[2,3],[1,3]]),
+      arp8('Dm', [[2,0],[3,2],[4,3],[5,1],[4,3],[3,2],[4,3],[5,1]]),
+      mkBar([
+        nBeat([{ string: 0, fret: 0 }, { string: 1, fret: 2 }, { string: 2, fret: 2 }, { string: 3, fret: 1 }], -2, { chordSymbol: 'E7', letRing: true })
+      ], { rc: 2 })
+    ];
+
+    const g2 = createTrackPreset('guitar2', 8, 4, 4);
+    g2.tonePreset = 'overdrive';
+    g2.name = 'Gitara 2 (Solo Lead)';
+    g2.measures = [
+      mkBar([rBeat(-1), nBeat([{ string: 4, fret: 10 }], 0), nBeat([{ string: 4, fret: 12, slide: true }], 0)], { sec: 'Zwrotka', ro: true }),
+      mkBar([nBeat([{ string: 4, fret: 13, vibrato: true }], -1), nBeat([{ string: 4, fret: 12 }], 0), nBeat([{ string: 4, fret: 10 }], 0)]),
+      mkBar([nBeat([{ string: 3, fret: 9, vibrato: true }], -1), nBeat([{ string: 3, fret: 12, hammerOn: true }], 0), nBeat([{ string: 4, fret: 10 }], 0)]),
+      mkBar([nBeat([{ string: 4, fret: 12, vibrato: true }], -1), nBeat([{ string: 4, fret: 10 }], 0), nBeat([{ string: 3, fret: 9 }], 0)]),
+      mkBar([
+        nBeat([{ string: 5, fret: 12, vibrato: true }], -1),
+        nBeat([{ string: 5, fret: 10 }], 0),
+        nBeat([{ string: 5, fret: 8 }], 0)
+      ], { sec: 'Solo' }),
+      mkBar([
+        nBeat([{ string: 5, fret: 13, bendPoints: [{ pos: 0, val: 0 }, { pos: 60, val: 100 }], vibrato: true }], -1),
+        nBeat([{ string: 5, fret: 12 }], 0),
+        nBeat([{ string: 5, fret: 10 }], 0)
+      ]),
+      mkBar([
+        nBeat([{ string: 5, fret: 10, vibrato: true }], 0),
+        nBeat([{ string: 5, fret: 13 }], 0),
+        nBeat([{ string: 5, fret: 15, bendPoints: [{ pos: 0, val: 0 }, { pos: 60, val: 100 }], vibrato: true }], -1)
+      ]),
+      mkBar([
+        nBeat([{ string: 5, fret: 12, vibrato: true }], -2)
+      ], { rc: 2 })
+    ];
+
+    const bass = createTrackPreset('bass', 8, 4, 4);
+    const bh = (s, f, sec = '', ro = false, rc = 0) => mkBar([
+      nBeat([{ string: s, fret: f }], -1),
+      nBeat([{ string: s, fret: f }], 0),
+      nBeat([{ string: s, fret: f }], 0)
+    ], { sec, ro, rc });
+    bass.measures = [
+      bh(1, 0, 'Zwrotka', true),
+      bh(0, 1),
+      bh(1, 3),
+      bh(0, 3),
+      bh(1, 0, 'Solo'),
+      bh(0, 1),
+      bh(2, 0),
+      mkBar([nBeat([{ string: 0, fret: 0 }], -2)], { rc: 2 })
+    ];
+
+    const drums = createTrackPreset('drums', 8, 4, 4);
+    drums.measures.forEach((m, i) => {
+      if (i === 0) { m.sectionMarker = 'Zwrotka'; m.repeatOpen = true; }
+      if (i === 4) m.sectionMarker = 'Solo';
+      if (i === 7) m.repeatClose = 2;
+      m.drumBlockId = 'ballad';
+    });
+
+    return {
+      title: 'Ballada rockowa (A moll)',
+      artist: 'Apka Gitarowa Demo',
+      album: 'Studio Sessions',
+      tempoBpm: 76,
+      keyRootPc: 9,
+      keyScaleId: 'natural_minor',
+      metronomePattern: normalizeMetronomePattern(null, 4),
+      tracks: [g1, g2, bass, drums]
+    };
+  }
+
   // Domyślny preset: 'rock_riff_em' — 8-taktowy riff E moll (4 ścieżki: Gitara 1, Gitara 2, Bas 4-str., Perkusja)
   const g1 = createTrackPreset('guitar1', 8, 4, 4);
   g1.measures = [

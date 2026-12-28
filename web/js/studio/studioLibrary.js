@@ -39,6 +39,42 @@ export function buildBuiltinDemoLibraryItems() {
       source: 'demo',
       name: 'Blues Shuffle (A)',
       song: createDemoSong('blues_shuffle_a')
+    },
+    {
+      id: 'demo:bach_bourree_em',
+      demoKey: 'bach_bourree_em',
+      isBuiltinDemo: true,
+      folder: BUILTIN_DEMO_FOLDER,
+      source: 'demo',
+      name: 'Bach — Bourrée w e-moll',
+      song: createDemoSong('bach_bourree_em')
+    },
+    {
+      id: 'demo:paganini_caprice24',
+      demoKey: 'paganini_caprice24',
+      isBuiltinDemo: true,
+      folder: BUILTIN_DEMO_FOLDER,
+      source: 'demo',
+      name: 'Paganini — Kaprys nr 24 (A moll)',
+      song: createDemoSong('paganini_caprice24')
+    },
+    {
+      id: 'demo:metal_gallop_em',
+      demoKey: 'metal_gallop_em',
+      isBuiltinDemo: true,
+      folder: BUILTIN_DEMO_FOLDER,
+      source: 'demo',
+      name: 'Metalowy galop — 2 gitary (E moll)',
+      song: createDemoSong('metal_gallop_em')
+    },
+    {
+      id: 'demo:rock_ballad_am',
+      demoKey: 'rock_ballad_am',
+      isBuiltinDemo: true,
+      folder: BUILTIN_DEMO_FOLDER,
+      source: 'demo',
+      name: 'Ballada rockowa (A moll)',
+      song: createDemoSong('rock_ballad_am')
     }
   ];
 }
@@ -304,6 +340,7 @@ export function parseMidiToStudioSong(arrayBuffer, fallbackTitle = 'Import MIDI'
   const notesByCh = new Map();
   const progByCh = new Map();
   const nameByCh = new Map();
+  const activeNotes = new Map();
 
   let offset = 8 + headerLen;
   for (let t = 0; t < trackCount && offset + 8 <= bytes.length; t++) {
@@ -314,6 +351,7 @@ export function parseMidiToStudioSong(arrayBuffer, fallbackTitle = 'Import MIDI'
     offset = end;
     if (!isMTrk) continue;
 
+    activeNotes.clear();
     const cur = { pos: start, end };
     let absTick = 0;
     let runningStatus = 0;
@@ -371,8 +409,21 @@ export function parseMidiToStudioSong(arrayBuffer, fallbackTitle = 'Import MIDI'
           if (!progByCh.has(ch)) progByCh.set(ch, d1);
         } else if (msgType === 0x90 && d2 > 0) {
           if (!notesByCh.has(ch)) notesByCh.set(ch, []);
-          notesByCh.get(ch).push({ tick: absTick, midi: d1, vel: d2 });
+          const noteRec = { tick: absTick, endTick: null, midi: d1, vel: d2 };
+          notesByCh.get(ch).push(noteRec);
+          const nKey = `${ch}:${d1}`;
+          if (!activeNotes.has(nKey)) activeNotes.set(nKey, []);
+          activeNotes.get(nKey).push(noteRec);
           if (trackName && !nameByCh.has(ch)) nameByCh.set(ch, trackName);
+        } else if (msgType === 0x80 || (msgType === 0x90 && d2 === 0)) {
+          const nKey = `${ch}:${d1}`;
+          const stack = activeNotes.get(nKey);
+          if (stack && stack.length > 0) {
+            const matched = stack.shift();
+            if (matched && matched.endTick === null && absTick > matched.tick) {
+              matched.endTick = absTick;
+            }
+          }
         }
       }
     }
@@ -399,7 +450,7 @@ export function parseMidiToStudioSong(arrayBuffer, fallbackTitle = 'Import MIDI'
       if (q > maxBeatQ) maxBeatQ = q;
     }
   }
-  const maxBars = 64;
+  const maxBars = 256;
   const barCount = Math.max(1, Math.min(maxBars, Math.ceil((maxBeatQ + 0.01) / measureQ)));
   const titleClean = String(songTitle || fallbackTitle || 'Import MIDI').replace(/\.midi?$/i, '').trim().slice(0, 120) || 'Import MIDI';
 
@@ -496,13 +547,25 @@ export function parseMidiToStudioSong(arrayBuffer, fallbackTitle = 'Import MIDI'
             }
           }
         }
-        // Dobierz najbliższą wartość rytmiczną z tabeli Studio TAB
+        // Dobierz najbliższą wartość rytmiczną z tabeli Studio TAB (z uwzględnieniem Note Off)
         const durs = [
           { q: 4, dur: -2 }, { q: 2, dur: -1 }, { q: 1, dur: 0 }, { q: 0.5, dur: 1 }, { q: 0.25, dur: 2 }
         ];
         let remQ = spanQ;
+        let noteTargetQ = spanQ;
+        let maxEndQ = 0;
+        let hasEndTick = false;
+        for (const rn of rawNotes) {
+          if (Number.isFinite(rn.endTick) && rn.endTick > rn.tick) {
+            hasEndTick = true;
+            maxEndQ = Math.max(maxEndQ, (rn.endTick - rn.tick) / ppq);
+          }
+        }
+        if (hasEndTick && maxEndQ > 0 && spanQ - maxEndQ >= 0.25) {
+          noteTargetQ = Math.max(0.25, maxEndQ);
+        }
         if (mapped.length > 0) {
-          const fit = durs.find(d => d.q <= remQ + 0.01) || durs[durs.length - 1];
+          const fit = durs.find(d => d.q <= noteTargetQ + 0.01) || durs[durs.length - 1];
           steps.push({ notes: mapped, duration: fit.dur });
           remQ -= fit.q;
         }
@@ -796,7 +859,7 @@ export function renderStudioLibraryPanelHtml({
         </button>
         <button type="button" class="studio-hub-tpl-card" data-action="import-json-trigger">
           <span class="studio-hub-tpl-ico">${uiIcon('folder')}</span>
-          <span class="studio-hub-tpl-meta"><strong>Otwórz z dysku</strong><small>Plik .json lub .mid</small></span>
+          <span class="studio-hub-tpl-meta"><strong>Otwórz z dysku</strong><small>Plik .gp5/.gp4/.gp3, .mid, .json</small></span>
         </button>
       </div>
     </div>
@@ -804,7 +867,7 @@ export function renderStudioLibraryPanelHtml({
     <div class="studio-lib-head">
       <div class="studio-lib-breadcrumbs">
         <button type="button" class="studio-btn sm ${effFolder === '__all__' ? 'active' : ''}" data-action="lib-select-folder" data-folder="__all__" data-lib-drop-kind="uncat" title="Pulpit główny (możesz tu upuścić utwór, aby wyjąć go z folderu)">
-          ${uiIcon('grid')} Pulpit (${userList.length} własnych + 2 Demo)
+          ${uiIcon('grid')} Pulpit (${userList.length} własnych + ${demoItems.length} Demo)
         </button>
         ${effFolder !== '__all__' ? `<span class="studio-crumb-sep">›</span><span class="studio-crumb-cur">${uiIcon('folder')} ${escapeHtml(activeFolderLabel)}</span>` : ''}
       </div>
@@ -842,8 +905,7 @@ export function renderStudioLibraryPanelHtml({
 
     <div class="studio-lib-demos">
       <span class="section-label" style="margin:0;">FOLDER DEMO (SZYBKI START):</span>
-      <button type="button" class="studio-btn sm ${!activeProjectId && activeDemoId === 'rock_riff_em' ? 'active' : ''}" data-action="lib-open-demo" data-demo="rock_riff_em">Neon Riff (Em)</button>
-      <button type="button" class="studio-btn sm ${!activeProjectId && activeDemoId === 'blues_shuffle_a' ? 'active' : ''}" data-action="lib-open-demo" data-demo="blues_shuffle_a">Blues Shuffle (A)</button>
+      ${demoItems.map(d => `<button type="button" class="studio-btn sm ${!activeProjectId && activeDemoId === d.demoKey ? 'active' : ''}" data-action="lib-open-demo" data-demo="${escapeHtml(d.demoKey)}">${escapeHtml(d.name)}</button>`).join('')}
     </div>
   </div>`;
 }

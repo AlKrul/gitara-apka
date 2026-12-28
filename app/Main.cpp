@@ -2287,6 +2287,7 @@ int runHeadlessCheck(bool embeddedOnly) {
     const bool studioAssetsOk =
         verifyWebAsset("/web/css/studio.css", "css") &&
         verifyWebAsset("/web/js/studio/studioModel.js", "javascript") &&
+        verifyWebAsset("/web/js/studio/studioGpImport.js", "javascript") &&
         verifyWebAsset("/web/js/studio/studioPalette.js", "javascript") &&
         verifyWebAsset("/web/js/studio/studioInputs.js", "javascript") &&
         verifyWebAsset("/web/js/studio/studioSoundFont.js", "javascript") &&

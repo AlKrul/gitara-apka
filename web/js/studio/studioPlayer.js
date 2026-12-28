@@ -118,6 +118,8 @@ export function createStudioPlayer({
   host = null,
   soundFontSynth = null,
   soundFontEnabled = false,
+  minSpeedPercent = 25,
+  maxSpeedPercent = 150,
   clockFn = null,
   onPositionChange = null,
   onStateChange = null,
@@ -614,7 +616,7 @@ export function createStudioPlayer({
     const tieExtraQ = Math.max(0, Number(note?.tieExtraQ) || 0);
     const totalDurQ = evDurationQ + tieExtraQ;
     const baseDurSec = Math.max(0.045, totalDurQ * secPerQ * 0.96);
-    const speedScale = 100 / Math.max(25, curSpeedPercent || 100);
+    const speedScale = 100 / Math.max(10, curSpeedPercent || 100);
     if (note?.deadNote) {
       return Math.max(0.035, Math.min(0.08 * speedScale, baseDurSec * 0.35));
     }
@@ -824,13 +826,13 @@ export function createStudioPlayer({
         const oldSecPerQ = secPerQ;
         epochSec += sliceTotalQ * oldSecPerQ;
 
-        if (autoTempoEnabled && speedPercent < 150) {
+        if (autoTempoEnabled && speedPercent < maxSpeedPercent) {
           const oldPct = speedPercent;
           const oldBpm = getEffectiveBpm();
           const targetBpm = Math.min(280, oldBpm + autoTempoStep);
           const baseBpm = Number(song.tempoBpm) || 120;
-          let nextPct = Math.min(150, Math.round((targetBpm / baseBpm) * 100));
-          if (nextPct <= oldPct && oldPct < 150) nextPct = Math.min(150, oldPct + 1);
+          let nextPct = Math.min(maxSpeedPercent, Math.round((targetBpm / baseBpm) * 100));
+          if (nextPct <= oldPct && oldPct < maxSpeedPercent) nextPct = Math.min(maxSpeedPercent, oldPct + 1);
           if (nextPct > oldPct) {
             speedPercent = nextPct;
             if (typeof onAutoTempoBump === 'function') {
@@ -885,6 +887,8 @@ export function createStudioPlayer({
         phase: 'playing',
         measureIdx: pos.measureIdx,
         beatIdx: pos.beatIdx,
+        currentQ: visualQ,
+        totalQ: sliceTotalQ,
         progress: pos.progress,
         beatProgress: pos.beatProgress,
         metroBeatCol: pos.metroBeatCol,
@@ -916,6 +920,8 @@ export function createStudioPlayer({
               phase: 'playing',
               measureIdx: pos.measureIdx,
               beatIdx: pos.beatIdx,
+              currentQ: Math.max(0, Math.min(sliceTotalQ, nowQ)),
+              totalQ: sliceTotalQ,
               progress: pos.progress,
               beatProgress: pos.beatProgress,
               metroBeatCol: pos.metroBeatCol,
@@ -1108,7 +1114,7 @@ export function createStudioPlayer({
   }
 
   function setSpeedPercent(pct) {
-    const nextPct = Math.max(25, Math.min(150, Math.round(Number(pct) || 100)));
+    const nextPct = Math.max(minSpeedPercent, Math.min(maxSpeedPercent, Math.round(Number(pct) || 100)));
     if (nextPct === speedPercent) return;
     const nowSec = getNowSec();
     if (isPlaying && !isPaused && nowSec >= epochSec) {
@@ -1201,6 +1207,32 @@ export function createStudioPlayer({
     }, getSecPerQuarter());
   }
 
+  function getCurrentPositionQ() {
+    if (!isPlaying) return 0;
+    if (isPaused) return Math.max(0, Math.min(sliceTotalQ, pausedAtQ));
+    const visualNowSec = getNowSec() - getVisualOutputLatencySec();
+    if (visualNowSec < epochSec) return 0;
+    return Math.max(0, Math.min(sliceTotalQ, (visualNowSec - epochSec) / getSecPerQuarter()));
+  }
+
+  function seekToQ(targetQ) {
+    const maxQ = Math.max(0, sliceTotalQ - 1e-4);
+    const clamped = Math.max(0, Math.min(maxQ, Number(targetQ) || 0));
+    pausedAtQ = clamped;
+    const pos = locatePositionAtQ(clamped);
+    cursorMeasureIdx = pos.measureIdx;
+    cursorBeatIdx = pos.beatIdx;
+    if (isPlaying && !isPaused) {
+      const nowSec = getNowSec();
+      epochSec = nowSec - clamped * getSecPerQuarter();
+    }
+    nextEventIdx = scheduledEvents.findIndex(e => e.startQ >= clamped - 1e-6);
+    if (nextEventIdx < 0) nextEventIdx = scheduledEvents.length;
+    nextMetroIdx = metronomeEvents.findIndex(e => e.startQ >= clamped - 1e-6);
+    if (nextMetroIdx < 0) nextMetroIdx = metronomeEvents.length;
+    lastReportedKey = '';
+  }
+
   function getSnapshot() {
     return {
       isPlaying,
@@ -1257,6 +1289,8 @@ export function createStudioPlayer({
     togglePlay,
     stop,
     seekTo,
+    seekToQ,
+    getCurrentPositionQ,
     setSpeedPercent,
     setLoop,
     setCountIn,

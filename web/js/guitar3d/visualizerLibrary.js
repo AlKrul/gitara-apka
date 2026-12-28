@@ -5,12 +5,104 @@
 import { uiIcon } from '../uiIcons.js';
 
 export const VIZ_LIBRARY_FOLDERS = Object.freeze([
+  { id: 'demos', label: 'Gotowe melodie', desc: 'Wbudowane lekcje 3D oraz utwory Demo', icon: 'sparkle', badge: 'Demo' },
   { id: 'studio', label: 'Studio TAB', desc: 'Zapisane utwory wielościeżkowe i przykłady Demo', icon: 'score', badge: 'Studio TAB' },
   { id: 'composer', label: 'Kompozytor', desc: 'Własne i wbudowane progresje akordów', icon: 'music', badge: 'Kompozytor' },
   { id: 'sweeps', label: 'Sweep Picking', desc: 'Zapisane układy Sweep i wbudowane arpeggia', icon: 'bolt', badge: 'Sweep' },
-  { id: 'exercises', label: 'Biblioteka ćwiczeń', desc: 'Własne ćwiczenia TAB oraz ćwiczenia skalowe', icon: 'edit', badge: 'Ćwiczenie' },
-  { id: 'demos', label: 'Gotowe melodie i Demo', desc: 'Wbudowane lekcje 3D oraz utwory Demo', icon: 'sparkle', badge: 'Demo' }
+  { id: 'exercises', label: 'Biblioteka ćwiczeń', desc: 'Własne ćwiczenia TAB oraz ćwiczenia skalowe', icon: 'edit', badge: 'Ćwiczenie' }
 ]);
+
+export const VIZ_DESK_GRID = Object.freeze({ padX: 18, padY: 18, colW: 228, rowH: 156, cols: 4 });
+
+export function snapVizDesktopPoint(x, y, cols = VIZ_DESK_GRID.cols) {
+  const safeCols = Math.max(1, Number(cols) || VIZ_DESK_GRID.cols);
+  const col = Math.max(0, Math.min(safeCols - 1, Math.round(((Number(x) || 0) - VIZ_DESK_GRID.padX) / VIZ_DESK_GRID.colW)));
+  const row = Math.max(0, Math.round(((Number(y) || 0) - VIZ_DESK_GRID.padY) / VIZ_DESK_GRID.rowH));
+  return {
+    col,
+    row,
+    x: VIZ_DESK_GRID.padX + col * VIZ_DESK_GRID.colW,
+    y: VIZ_DESK_GRID.padY + row * VIZ_DESK_GRID.rowH
+  };
+}
+
+export function resolveVizDesktopDrop(
+  positions,
+  draggedKey,
+  rawX,
+  rawY,
+  allKeys,
+  { cols = VIZ_DESK_GRID.cols, reservedCells = [] } = {}
+) {
+  const safeCols = Math.max(1, Number(cols) || VIZ_DESK_GRID.cols);
+  const srcPos = (positions && typeof positions === 'object') ? positions : {};
+  const keys = Array.isArray(allKeys) ? allKeys.filter(Boolean) : [];
+  const reserved = new Set(Array.isArray(reservedCells) ? reservedCells : []);
+  const cellKey = (c, r) => `${c}:${r}`;
+  const findFirstFree = (startIdx = 0) => {
+    for (let idx = startIdx; idx < 1000; idx++) {
+      const c = idx % safeCols;
+      const r = Math.floor(idx / safeCols);
+      const ck = cellKey(c, r);
+      if (!reserved.has(ck) && !used.has(ck)) return { col: c, row: r };
+    }
+    return { col: 0, row: 0 };
+  };
+
+  const used = new Set();
+  const cellByKey = new Map();
+  keys.forEach((k, idx) => {
+    const saved = srcPos[k];
+    let cell = null;
+    if (saved && Number.isFinite(saved.x) && Number.isFinite(saved.y)) {
+      const sn = snapVizDesktopPoint(saved.x, saved.y, safeCols);
+      const ck = cellKey(sn.col, sn.row);
+      if (!reserved.has(ck) && !used.has(ck)) cell = { col: sn.col, row: sn.row };
+    }
+    if (!cell) cell = findFirstFree(idx);
+    used.add(cellKey(cell.col, cell.row));
+    cellByKey.set(k, cell);
+  });
+
+  if (draggedKey && cellByKey.has(draggedKey)) {
+    const oldCell = cellByKey.get(draggedKey);
+    let target = snapVizDesktopPoint(rawX, rawY, safeCols);
+    if (reserved.has(cellKey(target.col, target.row))) {
+      // Znajdź najbliższą niezarezerwowaną komórkę
+      let best = null;
+      let bestDist = Infinity;
+      for (let r = 0; r <= target.row + 2; r++) {
+        for (let c = 0; c < safeCols; c++) {
+          if (reserved.has(cellKey(c, r))) continue;
+          const d = Math.hypot(c - target.col, r - target.row);
+          if (d < bestDist) { bestDist = d; best = { col: c, row: r }; }
+        }
+      }
+      if (best) target = { ...target, col: best.col, row: best.row };
+    }
+    const targetCk = cellKey(target.col, target.row);
+    let occupant = null;
+    for (const [k, c] of cellByKey.entries()) {
+      if (k !== draggedKey && cellKey(c.col, c.row) === targetCk) {
+        occupant = k;
+        break;
+      }
+    }
+    cellByKey.set(draggedKey, { col: target.col, row: target.row });
+    if (occupant) {
+      cellByKey.set(occupant, { col: oldCell.col, row: oldCell.row });
+    }
+  }
+
+  const nextPositions = { ...srcPos };
+  for (const [k, c] of cellByKey.entries()) {
+    nextPositions[k] = {
+      x: VIZ_DESK_GRID.padX + c.col * VIZ_DESK_GRID.colW,
+      y: VIZ_DESK_GRID.padY + c.row * VIZ_DESK_GRID.rowH
+    };
+  }
+  return nextPositions;
+}
 
 function escapeHtml(raw) {
   return String(raw ?? '')
@@ -459,17 +551,18 @@ export function renderVisualizerLibraryHtml({
       });
     }
 
-    const colW = 228;
-    const rowH = 156;
-    const cols = 4;
+    const cols = VIZ_DESK_GRID.cols;
+    const reservedCells = effFolder !== '__all__' ? ['0:0'] : [];
+    const draggableKeys = tiles.filter(t => t.kind !== 'up').map(t => t.key);
+    const alignedMap = resolveVizDesktopDrop(posMap, null, 0, 0, draggableKeys, { cols, reservedCells });
     let maxBottom = 420;
 
-    const tilesHtml = tiles.map((tile, idx) => {
-      const savedPos = tile.kind === 'up' ? null : posMap[tile.key];
-      const defX = 18 + (idx % cols) * colW;
-      const defY = 18 + Math.floor(idx / cols) * rowH;
-      const x = Number.isFinite(savedPos?.x) ? Math.max(8, Math.round(savedPos.x)) : defX;
-      const y = Number.isFinite(savedPos?.y) ? Math.max(8, Math.round(savedPos.y)) : defY;
+    const tilesHtml = tiles.map((tile) => {
+      const snapped = tile.kind === 'up'
+        ? { x: VIZ_DESK_GRID.padX, y: VIZ_DESK_GRID.padY }
+        : (alignedMap[tile.key] || { x: VIZ_DESK_GRID.padX, y: VIZ_DESK_GRID.padY });
+      const x = snapped.x;
+      const y = snapped.y;
       maxBottom = Math.max(maxBottom, y + 154);
 
       if (tile.kind === 'up') {
@@ -555,6 +648,10 @@ export function renderVisualizerLibraryHtml({
   const quickFooterDemos = [
     { sourceId: 'demo:rock_riff_em', label: 'Neon Riff (Em)' },
     { sourceId: 'demo:blues_shuffle_a', label: 'Blues Shuffle (A)' },
+    { sourceId: 'demo:bach_bourree_em', label: 'Bach — Bourrée (Em)' },
+    { sourceId: 'demo:paganini_caprice24', label: 'Paganini — Kaprys 24' },
+    { sourceId: 'demo:metal_gallop_em', label: 'Metalowy galop (Em)' },
+    { sourceId: 'demo:rock_ballad_am', label: 'Ballada rockowa (Am)' },
     { sourceId: 'lesson_sweep_neoclassical', label: 'Neoklasyczny Sweep' },
     { sourceId: 'lesson_arp_ballad', label: 'Ballada Arpeggio' },
     { sourceId: 'lesson_pulloff', label: 'Pentatonika Pull-Off' }
