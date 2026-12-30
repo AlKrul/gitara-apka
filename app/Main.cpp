@@ -16,6 +16,7 @@
 
 #include <algorithm>
 #include <array>
+#include <chrono>
 #include <cmath>
 #include <cstdint>
 #include <cstdlib>
@@ -82,6 +83,7 @@ START_JUCE_APPLICATION(gitara::app::GitaraApplication)
 #else
 
 #include "app/BuildInfo.h"
+#include "app/platform/AiHttpClient.h"
 #include "app/platform/AppPaths.h"
 #include "app/platform/AutoUpdater.h"
 #include "app/platform/EmbeddedAssets.h"
@@ -991,15 +993,22 @@ std::string handleSearchApi(std::string_view query) {
 }
 
 // Wykrywanie skali na podstawie wskazanych lub zagranych klas wysokości (Skale -> Wykryj).
-// pcs: lista klas 0..11 rozdzielona przecinkami; mode: all | major | minor; rootFilter: -1 lub 0..11.
+// pcs: lista klas 0..11 rozdzielona przecinkami; weights: opcjonalne pc:waga,...
+// mode: all | major | minor | pentatonic | modal; rootFilter/rootHint/firstPc/lastPc/bassPc: -1 lub 0..11.
+// allowOutside: 1 (domyślnie, toleruje do 1 nuty przejściowej/artefaktu) | 0 (ściśle).
 std::string handleDetectScaleApi(std::string_view query) {
-    std::string pcsParam = getQueryParam(query, "pcs", "");
-    std::string mode = getQueryParam(query, "mode", "all");
-    int rootHint = getQueryInt(query, "rootHint", -1);
-    int rootFilter = getQueryInt(query, "rootFilter", -1);
-    AccidentalMode accMode = toAccMode(getQueryInt(query, "accMode", 2));
+    ScaleDetectionQuery q;
+    const std::string pcsParam = getQueryParam(query, "pcs", "");
+    const std::string weightsParam = getQueryParam(query, "weights", "");
+    q.mode = getQueryParam(query, "mode", "all");
+    q.rootHint = getQueryInt(query, "rootHint", -1);
+    q.rootFilter = getQueryInt(query, "rootFilter", -1);
+    q.firstPc = getQueryInt(query, "firstPc", -1);
+    q.lastPc = getQueryInt(query, "lastPc", -1);
+    q.bassPc = getQueryInt(query, "bassPc", -1);
+    q.maxOutside = (getQueryInt(query, "allowOutside", 1) != 0) ? 1 : 0;
+    q.accMode = toAccMode(getQueryInt(query, "accMode", 2));
 
-    bool present[12] = {false};
     int pcCount = 0;
     {
         std::istringstream ss(pcsParam);
@@ -1007,163 +1016,113 @@ std::string handleDetectScaleApi(std::string_view query) {
         while (std::getline(ss, tok, ',')) {
             if (tok.empty()) continue;
             int pc = std::atoi(tok.c_str());
-            if (pc >= 0 && pc < 12 && !present[pc]) { present[pc] = true; ++pcCount; }
+            if (pc >= 0 && pc < 12 && !q.present[pc]) {
+                q.present[pc] = true;
+                ++pcCount;
+            }
+        }
+    }
+    if (!weightsParam.empty()) {
+        std::istringstream ss(weightsParam);
+        std::string tok;
+        while (std::getline(ss, tok, ',')) {
+            const auto colon = tok.find(':');
+            if (colon == std::string::npos) continue;
+            const int pc = std::atoi(tok.substr(0, colon).c_str());
+            const double w = std::strtod(tok.substr(colon + 1).c_str(), nullptr);
+            if (pc >= 0 && pc < 12 && std::isfinite(w) && w > 0.0) {
+                q.weights[pc] = std::min(w, 1000000.0);
+            }
         }
     }
     if (pcCount == 0) {
-        return "{\"exact\":[],\"withAdded\":[],\"scales\":[]}";
+        return "{\"exact\":[],\"withAdded\":[],\"near\":[],\"scales\":[],\"topTonicPc\":-1,\"hasWeightedHints\":false}";
     }
 
-    struct Match {
-        int rootPc;
-        const ScaleDefinition* def;
-        int extra;
-        int scaleSize;
-        int categoryRank;
-        bool rootIsHint;
-        std::vector<int> missingPcs;
-        std::vector<std::string> missingNotes;
+    const ScaleDetectionResult det = detectScales(q);
+
+    auto writeIntArr = [](std::ostringstream& out, const std::vector<int>& arr) {
+        out << "[";
+        for (std::size_t k = 0; k < arr.size(); ++k) {
+            if (k > 0) out << ",";
+            out << arr[k];
+        }
+        out << "]";
     };
-    std::vector<Match> candidates;
-
-    auto categoryRank = [](std::string_view cat) -> int {
-        if (cat == "Podstawowe") return 0;
-        if (cat == "Modalne") return 1;
-        if (cat == "Pentatoniki i Blues") return 2;
-        if (cat == "Jazzowe") return 3;
-        if (cat == "Symetryczne") return 4;
-        return 5; // Egzotyczne
+    auto writeStrArr = [](std::ostringstream& out, const std::vector<std::string>& arr) {
+        out << "[";
+        for (std::size_t k = 0; k < arr.size(); ++k) {
+            if (k > 0) out << ",";
+            out << "\"" << jsonEscape(arr[k]) << "\"";
+        }
+        out << "]";
     };
-
-    for (const auto& def : allScaleDefinitions()) {
-        // Pomijamy Chromatyczną (pasuje do każdego podzbioru) oraz duplikaty aliasowe Jońska/Eolska
-        if (def.id == "chromatic" && pcCount < 12) continue;
-        if (def.id == "ionian" || def.id == "aeolian") continue;
-
-        bool hasM3 = false, hasm3 = false;
-        for (const auto& iv : def.intervals) {
-            if (iv.semitones == 4) hasM3 = true;
-            if (iv.semitones == 3) hasm3 = true;
-        }
-        if (mode == "major" && (!hasM3 || hasm3)) continue;
-        if (mode == "minor" && (!hasm3 || hasM3)) continue;
-
-        for (int root = 0; root < 12; ++root) {
-            if (rootFilter >= 0 && rootFilter < 12 && root != rootFilter) continue;
-            Scale sc{Note::fromPitchClass(root, accMode), &def};
-            bool allPresent = true;
-            for (int pc = 0; pc < 12; ++pc) {
-                if (present[pc] && !sc.containsPitchClass(pc)) { allPresent = false; break; }
-            }
-            if (!allPresent) continue;
-
-            std::vector<int> missingPcs;
-            std::vector<std::string> missingNotes;
-            bool seenScalePc[12] = {false};
-            int uniqueSize = 0;
-            for (const auto& sn : sc.notes(accMode)) {
-                int spc = sn.pitchClass();
-                if (seenScalePc[spc]) continue;
-                seenScalePc[spc] = true;
-                ++uniqueSize;
-                if (!present[spc]) {
-                    missingPcs.push_back(spc);
-                    missingNotes.push_back(sn.toString(false));
-                }
-            }
-            int extra = static_cast<int>(missingPcs.size());
-            candidates.push_back({
-                root,
-                &def,
-                extra,
-                uniqueSize,
-                categoryRank(def.category),
-                (rootHint >= 0 && root == rootHint),
-                std::move(missingPcs),
-                std::move(missingNotes)
-            });
-        }
-    }
-
-    int countExact = 0;
-    int countPlusOne = 0;
-    for (const auto& m : candidates) {
-        if (m.extra == 0) ++countExact;
-        else if (m.extra == 1) ++countPlusOne;
-    }
-
-    std::vector<Match> matches;
-    for (auto& m : candidates) {
-        if (m.extra == 0) {
-            matches.push_back(std::move(m));
-            continue;
-        }
-        if (pcCount >= 6) {
-            if (m.extra == 1 || (countExact == 0 && countPlusOne == 0 && m.extra == 2)) {
-                matches.push_back(std::move(m));
-            }
-        } else if (pcCount == 5) {
-            if (m.extra <= 2) {
-                matches.push_back(std::move(m));
-            }
-        } else {
-            int maxAdd = std::max(2, 7 - pcCount);
-            if (m.extra <= maxAdd && m.scaleSize <= 7) {
-                matches.push_back(std::move(m));
-            }
-        }
-    }
-
-    std::sort(matches.begin(), matches.end(), [](const Match& a, const Match& b) {
-        if (a.extra != b.extra) return a.extra < b.extra;
-        if (a.rootIsHint != b.rootIsHint) return a.rootIsHint > b.rootIsHint;
-        if (a.categoryRank != b.categoryRank) return a.categoryRank < b.categoryRank;
-        if (a.rootPc != b.rootPc) return a.rootPc < b.rootPc;
-        return a.def->id < b.def->id;
-    });
-
-    auto writeMatchObj = [&](std::ostringstream& out, const Match& m) {
-        Scale sc{Note::fromPitchClass(m.rootPc, accMode), m.def};
-        out << "{\"scaleId\":\"" << jsonEscape(m.def->id) << "\""
+    auto writeMatchObj = [&](std::ostringstream& out, const ScaleDetectionMatch& m) {
+        const Scale sc{Note::fromPitchClass(m.rootPc, q.accMode), m.definition};
+        out << "{\"scaleId\":\"" << jsonEscape(m.definition->id) << "\""
             << ",\"rootPc\":" << m.rootPc
+            << ",\"rootNote\":\"" << jsonEscape(sc.root.toString(false)) << "\""
             << ",\"scaleName\":\"" << jsonEscape(sc.fullName(false)) << "\""
-            << ",\"category\":\"" << jsonEscape(m.def->category) << "\""
+            << ",\"category\":\"" << jsonEscape(m.definition->category) << "\""
             << ",\"extra\":" << m.extra
+            << ",\"outside\":" << m.outside
+            << ",\"matchedCount\":" << m.matchedCount
             << ",\"scaleSize\":" << m.scaleSize
-            << ",\"missingPcs\":[";
-        for (std::size_t k = 0; k < m.missingPcs.size(); ++k) {
-            if (k > 0) out << ",";
-            out << m.missingPcs[k];
-        }
-        out << "],\"missingNotes\":[";
-        for (std::size_t k = 0; k < m.missingNotes.size(); ++k) {
-            if (k > 0) out << ",";
-            out << "\"" << jsonEscape(m.missingNotes[k]) << "\"";
-        }
-        out << "]}";
+            << ",\"matchPct\":" << m.matchPct
+            << ",\"confidencePct\":" << m.confidencePct
+            << ",\"score\":" << m.score
+            << ",\"tonicMatch\":" << (m.tonicMatch ? "true" : "false")
+            << ",\"missingPcs\":";
+        writeIntArr(out, m.missingPcs);
+        out << ",\"missingNotes\":";
+        writeStrArr(out, m.missingNotes);
+        out << ",\"outsidePcs\":";
+        writeIntArr(out, m.outsidePcs);
+        out << ",\"outsideNotes\":";
+        writeStrArr(out, m.outsideNotes);
+        out << ",\"scalePcs\":";
+        writeIntArr(out, m.scalePcs);
+        out << ",\"scaleNotes\":";
+        writeStrArr(out, m.scaleNotes);
+        out << ",\"tonicReasons\":";
+        writeStrArr(out, m.tonicReasons);
+        out << "}";
     };
+
+    const std::size_t maxAdded = 32;
+    const std::size_t maxNear = 20;
 
     std::ostringstream oss;
-    oss << "{\"exact\":[";
-    bool firstExact = true;
-    for (const auto& m : matches) {
-        if (m.extra != 0) continue;
-        if (!firstExact) oss << ",";
-        firstExact = false;
-        writeMatchObj(oss, m);
+    oss << "{\"topTonicPc\":" << det.topTonicPc
+        << ",\"hasWeightedHints\":" << (det.hasWeightedHints ? "true" : "false")
+        << ",\"exact\":[";
+    for (std::size_t i = 0; i < det.exact.size(); ++i) {
+        if (i > 0) oss << ",";
+        writeMatchObj(oss, det.exact[i]);
     }
     oss << "],\"withAdded\":[";
-    bool firstAdded = true;
-    for (const auto& m : matches) {
-        if (m.extra == 0) continue;
-        if (!firstAdded) oss << ",";
-        firstAdded = false;
-        writeMatchObj(oss, m);
+    const std::size_t addedLimit = std::min(det.withAdded.size(), maxAdded);
+    for (std::size_t i = 0; i < addedLimit; ++i) {
+        if (i > 0) oss << ",";
+        writeMatchObj(oss, det.withAdded[i]);
+    }
+    oss << "],\"near\":[";
+    const std::size_t nearLimit = std::min(det.near.size(), maxNear);
+    for (std::size_t i = 0; i < nearLimit; ++i) {
+        if (i > 0) oss << ",";
+        writeMatchObj(oss, det.near[i]);
     }
     oss << "],\"scales\":[";
-    for (std::size_t i = 0; i < matches.size(); ++i) {
-        if (i > 0) oss << ",";
-        writeMatchObj(oss, matches[i]);
+    bool firstScale = true;
+    for (const auto& m : det.exact) {
+        if (!firstScale) oss << ",";
+        firstScale = false;
+        writeMatchObj(oss, m);
+    }
+    for (std::size_t i = 0; i < addedLimit; ++i) {
+        if (!firstScale) oss << ",";
+        firstScale = false;
+        writeMatchObj(oss, det.withAdded[i]);
     }
     oss << "]}";
     return oss.str();
@@ -1931,7 +1890,7 @@ void handleClientConnection(gitara::platform::SocketHandle clientFd, const Runti
     // Odczyt pełnego żądania HTTP (nagłówki + opcjonalne ciało POST) bez limitu 8 KB!
     std::string reqStr;
     reqStr.reserve(16384);
-    constexpr std::size_t kMaxReqBytes = 4 * 1024 * 1024;
+    constexpr std::size_t kMaxReqBytes = 8 * 1024 * 1024;
     std::size_t headerEnd = std::string::npos;
     std::size_t contentLength = 0;
     char chunk[8192];
@@ -2096,6 +2055,217 @@ void handleClientConnection(gitara::platform::SocketHandle clientFd, const Runti
         const std::string_view body = isObject ? "{\"ok\":true}" : "{\"ok\":false}";
         sendResponse(isObject ? "200 OK" : "400 Bad Request",
                      "application/json; charset=utf-8", body.data(), body.size());
+    } else if (path == "/api/ai/config") {
+        gitara::platform::AiConfig aiCfg;
+        {
+            std::lock_guard<std::mutex> lock(gStorageMutex);
+            aiCfg = gitara::platform::loadAiConfig(cfg.paths.dataDir);
+        }
+        const std::string body = gitara::platform::buildAiConfigPublicJson(aiCfg);
+        sendResponse("200 OK", "application/json; charset=utf-8", body.data(), body.size());
+    } else if (path == "/api/ai/config/save") {
+        using namespace gitara::platform;
+        if (reqBody.empty() || reqBody.front() != '{') {
+            const char* err = "{\"ok\":false,\"errorPl\":\"Nieprawidlowy format JSON.\"}";
+            sendResponse("400 Bad Request", "application/json; charset=utf-8", err, std::strlen(err));
+        } else {
+            AiConfig aiCfg;
+            {
+                std::lock_guard<std::mutex> lock(gStorageMutex);
+                aiCfg = loadAiConfig(cfg.paths.dataDir);
+            }
+            std::string tmp;
+            bool b = false;
+            if (extractJsonStringField(reqBody, "provider", tmp) && !tmp.empty()) aiCfg.provider = tmp;
+            if (extractJsonStringField(reqBody, "baseUrl", tmp) && !tmp.empty()) aiCfg.baseUrl = tmp;
+            if (extractJsonStringField(reqBody, "model", tmp) && !tmp.empty()) aiCfg.model = tmp;
+            if (extractJsonBoolField(reqBody, "allowCustomHost", b)) aiCfg.allowCustomHost = b;
+            bool clearKey = false;
+            extractJsonBoolField(reqBody, "clearApiKey", clearKey);
+            if (clearKey) {
+                aiCfg.apiKey.clear();
+            } else if (extractJsonStringField(reqBody, "apiKey", tmp) && !tmp.empty()) {
+                aiCfg.apiKey = tmp;
+            }
+            if (!isAllowedAiEndpointUrl(aiCfg.baseUrl, aiCfg.allowCustomHost)) {
+                const char* err = "{\"ok\":false,\"errorPl\":\"Niedozwolony adres URL API (wymagany HTTPS i zaufany host).\"}";
+                sendResponse("400 Bad Request", "application/json; charset=utf-8", err, std::strlen(err));
+            } else {
+                bool saved = false;
+                {
+                    std::lock_guard<std::mutex> lock(gStorageMutex);
+                    saved = saveAiConfig(cfg.paths.dataDir, aiCfg);
+                }
+                if (!saved) {
+                    const char* err = "{\"ok\":false,\"errorPl\":\"Nie udalo sie zapisac pliku ai_config.json.\"}";
+                    sendResponse("500 Internal Server Error", "application/json; charset=utf-8", err, std::strlen(err));
+                } else {
+                    const std::string body = buildAiConfigPublicJson(aiCfg);
+                    sendResponse("200 OK", "application/json; charset=utf-8", body.data(), body.size());
+                }
+            }
+        }
+    } else if (path == "/api/ai/models") {
+        using namespace gitara::platform;
+        AiConfig aiCfg;
+        {
+            std::lock_guard<std::mutex> lock(gStorageMutex);
+            aiCfg = loadAiConfig(cfg.paths.dataDir);
+        }
+        std::string effBaseUrl = aiCfg.baseUrl;
+        std::string effApiKey = aiCfg.apiKey;
+        bool effAllowCustomHost = aiCfg.allowCustomHost;
+        if (!reqBody.empty() && reqBody.size() <= 16384 && reqBody.front() == '{') {
+            std::string tmp;
+            bool b = false;
+            if (extractJsonStringField(reqBody, "baseUrl", tmp) && !tmp.empty()) effBaseUrl = tmp;
+            if (extractJsonStringField(reqBody, "apiKey", tmp) && !tmp.empty()) effApiKey = tmp;
+            if (extractJsonBoolField(reqBody, "allowCustomHost", b)) effAllowCustomHost = b;
+        }
+        if (effApiKey.empty()) {
+            const char* err = "{\"ok\":false,\"errorPl\":\"Brak klucza API — wklej klucz, aby wykryc dostepne modele.\"}";
+            sendResponse("400 Bad Request", "application/json; charset=utf-8", err, std::strlen(err));
+        } else {
+            const std::string modelsUrl = deriveAiModelsEndpointUrl(effBaseUrl);
+            if (!isAllowedAiEndpointUrl(modelsUrl, effAllowCustomHost)) {
+                const char* err = "{\"ok\":false,\"errorPl\":\"Niedozwolony adres URL listy modeli (wymagany HTTPS i zaufany host).\"}";
+                sendResponse("400 Bad Request", "application/json; charset=utf-8", err, std::strlen(err));
+            } else {
+                const AiHttpResult hr = getJsonHttps(modelsUrl, effApiKey, 20000);
+                if (!hr.ok) {
+                    std::ostringstream errOut;
+                    errOut << "{\"ok\":false,\"httpStatus\":" << hr.httpStatus
+                           << ",\"modelsUrl\":\"" << jsonEscapeAi(modelsUrl)
+                           << "\",\"errorPl\":\"" << jsonEscapeAi(describeAiHttpErrorPl(hr.httpStatus, hr.error))
+                           << "\"}";
+                    const std::string errStr = errOut.str();
+                    sendResponse("502 Bad Gateway", "application/json; charset=utf-8", errStr.data(), errStr.size());
+                } else if (!isValidJsonObjectOrArray(hr.body)) {
+                    std::ostringstream errOut;
+                    errOut << "{\"ok\":false,\"httpStatus\":" << hr.httpStatus
+                           << ",\"modelsUrl\":\"" << jsonEscapeAi(modelsUrl)
+                           << "\",\"errorPl\":\"Dostawca AI zwrocil nieprawidlowa odpowiedz listy modeli (oczekiwano JSON).\"}";
+                    const std::string errStr = errOut.str();
+                    sendResponse("502 Bad Gateway", "application/json; charset=utf-8", errStr.data(), errStr.size());
+                } else {
+                    const auto models = extractChatModelIdsFromApiResponse(hr.body);
+                    const std::string recommended = models.empty() ? "" : models.front();
+                    std::ostringstream okOut;
+                    okOut << "{\"ok\":true,\"httpStatus\":" << hr.httpStatus
+                          << ",\"modelsUrl\":\"" << jsonEscapeAi(modelsUrl)
+                          << "\",\"recommendedModel\":\"" << jsonEscapeAi(recommended)
+                          << "\",\"models\":[";
+                    for (std::size_t i = 0; i < models.size(); ++i) {
+                        if (i > 0) okOut << ',';
+                        okOut << '"' << jsonEscapeAi(models[i]) << '"';
+                    }
+                    okOut << "]}";
+                    const std::string okStr = okOut.str();
+                    sendResponse("200 OK", "application/json; charset=utf-8", okStr.data(), okStr.size());
+                }
+            }
+        }
+    } else if (path == "/api/ai/test") {
+        using namespace gitara::platform;
+        AiConfig aiCfg;
+        {
+            std::lock_guard<std::mutex> lock(gStorageMutex);
+            aiCfg = loadAiConfig(cfg.paths.dataDir);
+        }
+        if (aiCfg.apiKey.empty()) {
+            const char* err = "{\"ok\":false,\"messagePl\":\"Brak zapisanego klucza API.\"}";
+            sendResponse("400 Bad Request", "application/json; charset=utf-8", err, std::strlen(err));
+        } else if (!isAllowedAiEndpointUrl(aiCfg.baseUrl, aiCfg.allowCustomHost)) {
+            const char* err = "{\"ok\":false,\"messagePl\":\"Niedozwolony adres URL API.\"}";
+            sendResponse("400 Bad Request", "application/json; charset=utf-8", err, std::strlen(err));
+        } else {
+            const bool reasoning = isReasoningModelName(aiCfg.model);
+            std::ostringstream payload;
+            payload << "{\"model\":\"" << jsonEscapeAi(aiCfg.model)
+                    << "\",\"messages\":[{\"role\":\"user\",\"content\":\"Odpowiedz jednym slowem: OK\"}],"
+                    << "\"max_tokens\":" << (reasoning ? 512 : 64) << "}";
+            const auto t0 = std::chrono::steady_clock::now();
+            const AiHttpResult hr = postJsonHttps(aiCfg.baseUrl, aiCfg.apiKey, payload.str(), 25000);
+            const auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(
+                std::chrono::steady_clock::now() - t0).count();
+            std::ostringstream out;
+            out << "{\"ok\":" << (hr.ok ? "true" : "false")
+                << ",\"httpStatus\":" << hr.httpStatus
+                << ",\"model\":\"" << jsonEscapeAi(aiCfg.model) << "\""
+                << ",\"latencyMs\":" << ms
+                << ",\"messagePl\":\"" << jsonEscapeAi(
+                       hr.ok ? "Polaczenie dziala poprawnie!" : describeAiHttpErrorPl(hr.httpStatus, hr.error))
+                << "\"}";
+            const std::string body = out.str();
+            sendResponse(hr.ok ? "200 OK" : "502 Bad Gateway",
+                         "application/json; charset=utf-8", body.data(), body.size());
+        }
+    } else if (path == "/api/ai/chat") {
+        using namespace gitara::platform;
+        AiConfig aiCfg;
+        {
+            std::lock_guard<std::mutex> lock(gStorageMutex);
+            aiCfg = loadAiConfig(cfg.paths.dataDir);
+        }
+        if (aiCfg.apiKey.empty()) {
+            const char* err = "{\"ok\":false,\"errorPl\":\"Brak klucza API. Skonfiguruj Google AI Studio lub DeepSeek w Ustawieniach.\"}";
+            sendResponse("400 Bad Request", "application/json; charset=utf-8", err, std::strlen(err));
+        } else if (!isAllowedAiEndpointUrl(aiCfg.baseUrl, aiCfg.allowCustomHost)) {
+            const char* err = "{\"ok\":false,\"errorPl\":\"Niedozwolony adres URL API.\"}";
+            sendResponse("400 Bad Request", "application/json; charset=utf-8", err, std::strlen(err));
+        } else if (reqBody.empty() || reqBody.size() > 262144 || reqBody.front() != '{') {
+            const char* err = "{\"ok\":false,\"errorPl\":\"Nieprawidlowe cialo zapytania AI.\"}";
+            sendResponse("400 Bad Request", "application/json; charset=utf-8", err, std::strlen(err));
+        } else {
+            // Wyodrebnienie top-level tablicy "messages" parserem respektujacym literaly stringowe JSON
+            std::string_view messagesJson;
+            const bool hasMessagesArray =
+                extractJsonTopLevelFieldRaw(reqBody, "messages", messagesJson) &&
+                !messagesJson.empty() && messagesJson.front() == '[';
+            if (!hasMessagesArray) {
+                const char* err = "{\"ok\":false,\"errorPl\":\"Brak tablicy messages w zapytaniu AI.\"}";
+                sendResponse("400 Bad Request", "application/json; charset=utf-8", err, std::strlen(err));
+            } else {
+                bool wantsJson = true;
+                extractJsonBoolField(reqBody, "responseJson", wantsJson);
+                const bool reasoning = isReasoningModelName(aiCfg.model);
+                std::ostringstream payload;
+                payload << "{\"model\":\"" << jsonEscapeAi(aiCfg.model) << "\""
+                        << ",\"messages\":" << messagesJson;
+                if (!reasoning) {
+                    payload << ",\"temperature\":0.65";
+                }
+                if (wantsJson && !reasoning) {
+                    payload << ",\"response_format\":{\"type\":\"json_object\"}";
+                }
+                payload << ",\"max_tokens\":" << (reasoning ? 8192 : 4096) << "}";
+
+                const AiHttpResult hr = postJsonHttps(
+                    aiCfg.baseUrl, aiCfg.apiKey, payload.str(), reasoning ? 90000 : 60000);
+                if (!hr.ok) {
+                    std::ostringstream errOut;
+                    errOut << "{\"ok\":false,\"httpStatus\":" << hr.httpStatus
+                           << ",\"errorPl\":\"" << jsonEscapeAi(describeAiHttpErrorPl(hr.httpStatus, hr.error))
+                           << "\",\"rawBody\":\"" << jsonEscapeAi(hr.body.substr(0, 600)) << "\"}";
+                    const std::string errStr = errOut.str();
+                    sendResponse("502 Bad Gateway", "application/json; charset=utf-8", errStr.data(), errStr.size());
+                } else if (!isValidJsonObjectOrArray(hr.body)) {
+                    std::ostringstream errOut;
+                    errOut << "{\"ok\":false,\"httpStatus\":" << hr.httpStatus
+                           << ",\"errorPl\":\"Dostawca AI zwrocil nieprawidlowa odpowiedz (oczekiwano JSON).\""
+                           << ",\"rawBody\":\"" << jsonEscapeAi(hr.body.substr(0, 600)) << "\"}";
+                    const std::string errStr = errOut.str();
+                    sendResponse("502 Bad Gateway", "application/json; charset=utf-8", errStr.data(), errStr.size());
+                } else {
+                    std::ostringstream okOut;
+                    okOut << "{\"ok\":true,\"httpStatus\":" << hr.httpStatus
+                          << ",\"model\":\"" << jsonEscapeAi(aiCfg.model)
+                          << "\",\"response\":" << hr.body << "}";
+                    const std::string okStr = okOut.str();
+                    sendResponse("200 OK", "application/json; charset=utf-8", okStr.data(), okStr.size());
+                }
+            }
+        }
     } else if (path == "/api/fretboard") {
         const std::string body = handleFretboardApi(query);
         sendResponse("200 OK", "application/json; charset=utf-8", body.data(), body.size());
@@ -2229,6 +2399,83 @@ void handleClientConnection(gitara::platform::SocketHandle clientFd, const Runti
             sendResponse("200 OK", "audio/midi", bytes.data(), bytes.size(),
                          "Content-Disposition: attachment; filename=\"studio_tab.mid\"\r\n");
         }
+    } else if (path == "/api/clipboard/copy_audio") {
+        constexpr std::size_t kMinClipBytes = 128;
+        constexpr std::size_t kMaxClipBytes = 6 * 1024 * 1024;
+        if (reqBody.size() < kMinClipBytes || reqBody.size() > kMaxClipBytes) {
+            const char* err = "{\"ok\":false,\"error\":\"Nieprawidlowy rozmiar pliku audio.\"}";
+            sendResponse("400 Bad Request", "application/json; charset=utf-8", err, std::strlen(err));
+        } else {
+            const std::string rawName = getQueryParam(query, "filename", "klip_gitarowy.mp3");
+            std::string stem = rawName;
+            std::string ext = ".mp3";
+            const std::size_t dotPos = rawName.rfind('.');
+            if (dotPos != std::string::npos) {
+                stem = rawName.substr(0, dotPos);
+                std::string rawExt = rawName.substr(dotPos);
+                for (char& c : rawExt) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+                if (rawExt == ".wav") ext = ".wav";
+                else ext = ".mp3";
+            }
+            const std::string safeFilename = sanitizeAsciiFilenameSlug(stem, "klip_gitarowy") + ext;
+            std::filesystem::path clipPath;
+            bool writeOk = false;
+            {
+                std::lock_guard<std::mutex> lock(gStorageMutex);
+                std::error_code ec;
+                const std::filesystem::path clipsDir = cfg.paths.runtimeDir / "shared_clips";
+                std::filesystem::create_directories(clipsDir, ec);
+                clipPath = clipsDir / safeFilename;
+                {
+                    std::ofstream ofs(clipPath, std::ios::binary | std::ios::trunc);
+                    if (ofs.is_open()) {
+                        ofs.write(reqBody.data(), static_cast<std::streamsize>(reqBody.size()));
+                        writeOk = ofs.good();
+                    }
+                }
+                if (writeOk) {
+                    std::vector<std::pair<std::filesystem::file_time_type, std::filesystem::path>> existing;
+                    for (const auto& entry : std::filesystem::directory_iterator(clipsDir, ec)) {
+                        if (!entry.is_regular_file(ec)) continue;
+                        const auto p = entry.path();
+                        const std::string fext = p.extension().string();
+                        if (fext != ".mp3" && fext != ".wav") continue;
+                        std::error_code tec;
+                        const auto ft = entry.last_write_time(tec);
+                        if (!tec) existing.emplace_back(ft, p);
+                    }
+                    if (existing.size() > 12) {
+                        std::sort(existing.begin(), existing.end(),
+                                  [](const auto& a, const auto& b) { return a.first < b.first; });
+                        std::size_t toRemove = existing.size() - 12;
+                        for (const auto& item : existing) {
+                            if (toRemove == 0) break;
+                            if (item.second == clipPath) continue;
+                            std::filesystem::remove(item.second, ec);
+                            --toRemove;
+                        }
+                    }
+                }
+            }
+            if (!writeOk) {
+                const char* err = "{\"ok\":false,\"error\":\"Nie udalo sie zapisac tymczasowego pliku audio.\"}";
+                sendResponse("500 Internal Server Error", "application/json; charset=utf-8", err, std::strlen(err));
+            } else {
+                const auto clipRes = gitara::platform::copyFileToSystemClipboard(clipPath);
+                std::ostringstream out;
+                out << "{\"ok\":true"
+                    << ",\"copiedToClipboard\":" << (clipRes.copied ? "true" : "false")
+                    << ",\"method\":\"" << jsonEscape(clipRes.method) << "\""
+                    << ",\"filename\":\"" << jsonEscape(safeFilename) << "\""
+                    << ",\"sizeBytes\":" << reqBody.size();
+                if (!clipRes.error.empty()) {
+                    out << ",\"error\":\"" << jsonEscape(clipRes.error) << "\"";
+                }
+                out << "}";
+                const std::string body = out.str();
+                sendResponse("200 OK", "application/json; charset=utf-8", body.data(), body.size());
+            }
+        }
     } else {
         const char* notFound = "{}";
         sendResponse("404 Not Found", "application/json", notFound, 2);
@@ -2301,9 +2548,19 @@ int runHeadlessCheck(bool embeddedOnly) {
         verifyWebAsset("/web/js/guitar3d/sceneBackdrops.js", "javascript") &&
         verifyWebAsset("/web/js/guitar3d/guitarWebGL.js", "javascript") &&
         verifyWebAsset("/web/js/guitar3d/visualizerLibrary.js", "javascript");
+    const bool aiLabAssetsOk =
+        verifyWebAsset("/web/js/ai/rhythmCompiler.js", "javascript") &&
+        verifyWebAsset("/web/js/ai/genrePatterns.json", "json") &&
+        verifyWebAsset("/web/js/ai/aiComposer.js", "javascript") &&
+        verifyWebAsset("/web/js/ai/aiLabView.js", "javascript") &&
+        verifyWebAsset("/web/js/ai/aiMascotBuddy.js", "javascript");
+    const bool audioExportAssetsOk =
+        verifyWebAsset("/web/vendor/lamejs/lamejs.js", "javascript") &&
+        verifyWebAsset("/web/js/audio/composerAudioExport.js", "javascript");
 
     return (!initJson.empty() && !fbJson.empty() && htmlOk && iconOk &&
-            webDspOk && pitchPleaseOk && studioAssetsOk && visualizerAssetsOk) ? 0 : 1;
+            webDspOk && pitchPleaseOk && studioAssetsOk && visualizerAssetsOk &&
+            aiLabAssetsOk && audioExportAssetsOk) ? 0 : 1;
 }
 
 int appMain(int argc, char** argv) {

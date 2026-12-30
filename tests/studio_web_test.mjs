@@ -3057,7 +3057,8 @@ await (async () => {
   const studioViewSrc = fs.readFileSync(new URL('../web/js/studio/studioView.js', import.meta.url), 'utf8');
   const importIdx = studioViewSrc.indexOf('function importChordProgression(');
   assert.ok(importIdx >= 0);
-  const importSlice = studioViewSrc.slice(importIdx, importIdx + 4200);
+  const importEndIdx = studioViewSrc.indexOf('function isStudioMeasureEmpty(', importIdx);
+  const importSlice = studioViewSrc.slice(importIdx, importEndIdx > importIdx ? importEndIdx : importIdx + 8000);
   assert.ok(importSlice.includes('studioUi.activeTrackIdx = 0;'), 'Po imporcie progresji z Kompozytora aktywna ścieżka musi wskazywać Podkład (Akordy) [idx=0]');
   assert.ok(importSlice.includes('player.setActiveTrack(0);'), 'Odtwarzacz po imporcie progresji musi wskazywać ścieżkę 0');
   console.log('[OK] Test 43: Eksport Kompozytor -> Studio TAB zachowuje tied i ustawia aktywną ścieżkę Podkład (Akordy)');

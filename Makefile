@@ -40,7 +40,8 @@ PLATFORM_CORE_SRCS := \
     app/platform/UpdateLogic.cpp \
     app/platform/RequestGuard.cpp \
     app/platform/EmbeddedAssets.cpp \
-    app/platform/AppPaths.cpp
+    app/platform/AppPaths.cpp \
+    app/platform/AiHttpClient.cpp
 
 APP_HOST_SRCS := \
     app/platform/AutoUpdater.cpp \

@@ -755,6 +755,7 @@ const vizUiState = {
   viewAngleDeg: VIEW_ANGLE_DEFAULT_DEG,
   backdropId: DEFAULT_BACKDROP_ID,
   manualModelChosen: false,
+  openSourceGroups: { current: true },
   lastSourceId: '',
   lastTitle: '',
   loadedFromStorage: false
@@ -1185,8 +1186,14 @@ export function mount(stageEl, hostApi = null, mountOpts = {}) {
   stageEl.innerHTML = `
     <div id="labVizRoot" style="display:flex;flex-direction:column;flex:1 1 0;min-height:460px;width:100%;background:var(--bg-main, #110e0c);border:1px solid var(--border, #332b24);border-radius:12px;overflow:hidden;color:var(--text, #f5f2eb);user-select:none;">
       <div style="display:flex;flex-wrap:wrap;align-items:center;gap:7px;padding:9px 13px;background:var(--bg-panel, #181411);border-bottom:1px solid var(--border, #332b24);flex:0 0 auto;">
-        <select id="labVizSourceSelect" style="width:auto;flex:0 0 auto;background:var(--bg-card, #211c18);color:var(--text, #f5f2eb);border:1px solid var(--border, #332b24);border-radius:7px;padding:5px 9px;font-size:12px;font-weight:600;max-width:290px;">
-        </select>
+        <select id="labVizSourceSelect" style="display:none;"></select>
+        <div id="labVizSourcePicker" style="position:relative;flex:0 0 auto;">
+          <button id="labVizSourceTrigger" type="button" style="display:inline-flex;align-items:center;justify-content:space-between;gap:8px;background:var(--bg-card, #211c18);color:var(--text, #f5f2eb);border:1px solid var(--border, #332b24);border-radius:7px;padding:5px 10px;font-size:12px;font-weight:600;max-width:290px;cursor:pointer;white-space:nowrap;">
+            <span id="labVizSourceTriggerLabel" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">Studio TAB: bieżący utwór</span>
+            <span style="font-size:10px;opacity:0.75;flex-shrink:0;">▾</span>
+          </button>
+          <div id="labVizSourcePopover" style="display:none;position:absolute;top:calc(100% + 4px);left:0;min-width:310px;max-width:420px;max-height:420px;overflow-y:auto;z-index:80;background:#1a1511;border:1px solid var(--accent, #f39237);border-radius:9px;box-shadow:0 14px 34px rgba(0,0,0,0.68);padding:6px;"></div>
+        </div>
         <select id="labVizTrackSelect" style="display:none;width:auto;flex:0 0 auto;background:var(--bg-card, #211c18);color:var(--text, #f5f2eb);border:1px solid var(--border, #332b24);border-radius:7px;padding:5px 8px;font-size:12px;max-width:165px;"></select>
         <button id="labVizMixModeBtn" type="button" style="display:none;background:rgba(243,146,55,0.18);color:var(--accent, #f39237);border:1px solid rgba(243,146,55,0.48);border-radius:7px;padding:5px 8px;font-size:11.5px;font-weight:700;cursor:pointer;flex:0 0 auto;" title="Zespół: słyszysz wszystkie ścieżki utworu jak na Songsterr (perkusja, bas, druga gitara). Solo: słyszysz tylko ścieżkę widoczną na gryfie 3D.">♫ Zespół</button>
         <button id="labVizRefreshBtn" type="button" title="Odśwież źródła z bibliotek, Studio TAB, Kompozytora i Sweep Picking" style="background:var(--bg-card, #211c18);color:var(--text, #f5f2eb);border:1px solid var(--border, #332b24);border-radius:7px;padding:5px 9px;font-size:11.5px;font-weight:700;cursor:pointer;flex:0 0 auto;">↻ Odśwież</button>
@@ -1260,6 +1267,10 @@ export function mount(stageEl, hostApi = null, mountOpts = {}) {
   `;
 
   const sourceSelect = stageEl.querySelector('#labVizSourceSelect');
+  const sourcePicker = stageEl.querySelector('#labVizSourcePicker');
+  const sourceTrigger = stageEl.querySelector('#labVizSourceTrigger');
+  const sourceTriggerLabel = stageEl.querySelector('#labVizSourceTriggerLabel');
+  const sourcePopover = stageEl.querySelector('#labVizSourcePopover');
   const trackSelect = stageEl.querySelector('#labVizTrackSelect');
   const mixModeBtn = stageEl.querySelector('#labVizMixModeBtn');
   const tracksHud = stageEl.querySelector('#labVizTracksHud');
@@ -1412,41 +1423,109 @@ export function mount(stageEl, hostApi = null, mountOpts = {}) {
       ? safeHostRead(() => hostApi.getWorkshopExercises(), [])
       : [];
 
-    const groups = [];
-    groups.push(`<optgroup label="Bieżące (otwarte teraz)">
-      <option value="studio_song">Studio TAB: bieżący utwór</option>
-      <option value="composer_prog">Kompozytor: bieżąca progresja</option>
-      <option value="sweep_current">Sweep Picking: bieżący układ</option>
-      <option value="exercise_current">Własne ćwiczenie: bieżąca tabulatura</option>
-    </optgroup>`);
-
-    const demoOpts = [
-      ...studioDemos.map(d => `<option value="demo:${escOpt(d.demoKey)}">Demo TAB: ${escOpt(d.name)}</option>`),
-      ...lessons.map(l => `<option value="${escOpt(l.id)}">${escOpt(l.title)}</option>`)
+    const sourceGroupsData = [
+      {
+        key: 'current',
+        label: 'Bieżące (otwarte teraz)',
+        items: [
+          { value: 'studio_song', label: 'Studio TAB: bieżący utwór' },
+          { value: 'composer_prog', label: 'Kompozytor: bieżąca progresja' },
+          { value: 'sweep_current', label: 'Sweep Picking: bieżący układ' },
+          { value: 'exercise_current', label: 'Własne ćwiczenie: bieżąca tabulatura' }
+        ]
+      },
+      {
+        key: 'demos',
+        label: 'Gotowe melodie i Demo',
+        items: [
+          ...studioDemos.map(d => ({ value: `demo:${d.demoKey}`, label: `Demo TAB: ${d.name}` })),
+          ...lessons.map(l => ({ value: l.id, label: l.title }))
+        ]
+      }
     ];
-    groups.push(`<optgroup label="Gotowe melodie i Demo (${demoOpts.length})">${demoOpts.join('')}</optgroup>`);
-
     if (studioLib.length > 0) {
-      groups.push(`<optgroup label="Biblioteka Studio TAB (${studioLib.length})">${studioLib.map(it => `<option value="studio_lib:${escOpt(it.id)}">${escOpt(it.song?.title || it.name || it.id)}</option>`).join('')}</optgroup>`);
+      sourceGroupsData.push({
+        key: 'studio_lib',
+        label: 'Biblioteka Studio TAB',
+        items: studioLib.map(it => ({ value: `studio_lib:${it.id}`, label: it.song?.title || it.name || it.id }))
+      });
     }
     if (progLib.length > 0) {
-      groups.push(`<optgroup label="Biblioteka Kompozytora (${progLib.length})">${progLib.map(it => `<option value="prog_lib:${escOpt(it.id)}">${escOpt(it.title || it.name || it.id)}</option>`).join('')}</optgroup>`);
+      sourceGroupsData.push({
+        key: 'prog_lib',
+        label: 'Biblioteka Kompozytora',
+        items: progLib.map(it => ({ value: `prog_lib:${it.id}`, label: it.title || it.name || it.id }))
+      });
     }
     if (sweepLib.length > 0) {
-      groups.push(`<optgroup label="Biblioteka Sweep Picking (${sweepLib.length})">${sweepLib.map(it => `<option value="sweep_lib:${escOpt(it.id)}">${escOpt(it.name || it.title || it.id)}</option>`).join('')}</optgroup>`);
+      sourceGroupsData.push({
+        key: 'sweep_lib',
+        label: 'Biblioteka Sweep Picking',
+        items: sweepLib.map(it => ({ value: `sweep_lib:${it.id}`, label: it.name || it.title || it.id }))
+      });
     }
     if (tabLib.length > 0) {
-      groups.push(`<optgroup label="Biblioteka Własnych ćwiczeń (${tabLib.length})">${tabLib.map(it => `<option value="tab_lib:${escOpt(it.id)}">${escOpt(it.title || it.name || it.id)}</option>`).join('')}</optgroup>`);
+      sourceGroupsData.push({
+        key: 'tab_lib',
+        label: 'Biblioteka Własnych ćwiczeń',
+        items: tabLib.map(it => ({ value: `tab_lib:${it.id}`, label: it.title || it.name || it.id }))
+      });
     }
     if (wsLib.length > 0) {
-      groups.push(`<optgroup label="Ćwiczenia skalowe (${wsLib.length})">${wsLib.map(it => `<option value="workshop_ex:${escOpt(it.id)}">${escOpt(it.title || it.name || it.id)}</option>`).join('')}</optgroup>`);
+      sourceGroupsData.push({
+        key: 'workshop_ex',
+        label: 'Ćwiczenia skalowe',
+        items: wsLib.map(it => ({ value: `workshop_ex:${it.id}`, label: it.title || it.name || it.id }))
+      });
     }
+
+    const groups = sourceGroupsData.map(g => {
+      const grpLabel = g.key === 'current' ? g.label : `${g.label} (${g.items.length})`;
+      return `<optgroup label="${escOpt(grpLabel)}">${g.items.map(it => `<option value="${escOpt(it.value)}">${escOpt(it.label)}</option>`).join('')}</optgroup>`;
+    });
 
     sourceSelect.innerHTML = groups.join('');
     const targetVal = selectedVal || state.sourceId || 'studio_song';
-    const hasOpt = Array.from(sourceSelect.options).some(o => o.value === targetVal);
+    const hasOpt = Array.from(sourceSelect.options || []).some(o => o.value === targetVal);
     sourceSelect.value = hasOpt ? targetVal : 'lesson_pulloff';
     state.sourceId = sourceSelect.value;
+
+    // Znajdź aktywną etykietę oraz grupę (tylko 'current' i aktywna grupa rozwinięte domyślnie)
+    if (!vizUiState.openSourceGroups || typeof vizUiState.openSourceGroups !== 'object') {
+      vizUiState.openSourceGroups = { current: true };
+    }
+    let activeLabel = state.sourceId;
+    let activeGroupKey = 'current';
+    for (const g of sourceGroupsData) {
+      const hit = g.items.find(it => it.value === state.sourceId);
+      if (hit) {
+        activeLabel = hit.label;
+        activeGroupKey = g.key;
+        break;
+      }
+    }
+    if (sourceTriggerLabel) sourceTriggerLabel.textContent = activeLabel;
+    if (sourcePopover) {
+      sourcePopover.innerHTML = sourceGroupsData.map(g => {
+        const isOpen = Boolean(vizUiState.openSourceGroups[g.key]) || g.key === activeGroupKey;
+        const countTxt = g.key === 'current' ? '' : ` <span style="opacity:0.65;font-weight:600;">(${g.items.length})</span>`;
+        return `
+          <div style="margin-bottom:3px;">
+            <button type="button" data-viz-src-grp="${escOpt(g.key)}"
+                    style="width:100%;display:flex;align-items:center;justify-content:space-between;gap:6px;padding:6px 8px;border:none;border-radius:6px;background:rgba(255,255,255,0.045);color:var(--accent, #f39237);font-size:11.5px;font-weight:800;cursor:pointer;text-align:left;">
+              <span>${escOpt(g.label)}${countTxt}</span>
+              <span style="font-size:11px;opacity:0.85;">${isOpen ? '▾' : '▸'}</span>
+            </button>
+            <div data-viz-src-list="${escOpt(g.key)}" style="display:${isOpen ? 'flex' : 'none'};flex-direction:column;gap:2px;padding:3px 0 3px 6px;">
+              ${g.items.map(it => {
+                const isAct = it.value === state.sourceId;
+                return `<button type="button" data-viz-src-val="${escOpt(it.value)}"
+                        style="width:100%;text-align:left;padding:5px 8px;border:none;border-radius:5px;background:${isAct ? 'rgba(243,146,55,0.22)' : 'transparent'};color:${isAct ? '#fbd38d' : 'var(--text, #f5f2eb)'};font-size:12px;font-weight:${isAct ? '700' : '500'};cursor:pointer;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escOpt(it.label)}</button>`;
+              }).join('')}
+            </div>
+          </div>`;
+      }).join('');
+    }
   }
 
   rebuildSourceOptions(state.sourceId);
@@ -2900,7 +2979,7 @@ export function mount(stageEl, hostApi = null, mountOpts = {}) {
       });
     }
 
-    // Skacząca półprzezroczysta kulka 3D z cieniem na gryfie i obracającą się siatką południków
+    // Czysta, gładka szklana sfera 3D z cieniem na gryfie, refrakcją i kaustyką
     if (state.showLeadBall && events.length > 0) {
       const orb = computeLeadBallState({
         events,
@@ -2929,32 +3008,43 @@ export function mount(stageEl, hostApi = null, mountOpts = {}) {
           const rBase = orbLayout.leadBallR * (1 + orb.hitPulse * 0.12);
           const heightScale = 1 + Math.min(0.28, orb.jumpHeightMm * 0.0085);
           const r = rBase * heightScale;
+          const ba = model?.colors?.boardA || [0.1, 0.1, 0.1];
+          const isLightBoard = (ba[0] * 0.299 + ba[1] * 0.587 + ba[2] * 0.114) > 0.32;
+          const accentRgb = isLightBoard ? '2, 132, 199' : '56, 189, 248';
+          const rimDarkRgba = isLightBoard ? 'rgba(6, 22, 42, 0.90)' : 'rgba(6, 16, 32, 0.78)';
 
-          // A. Rzutowany cień 3D na powierzchni podstrunnicy pod skaczącą kulką
-          const shadowRadMm = Math.max(2.6, 5.4 - orb.jumpHeightMm * 0.065);
-          const shadowAlpha = 0.44 / (1 + orb.jumpHeightMm * 0.045);
+          // A. Miękki, wielowarstwowy cień rzutowany 3D na powierzchni podstrunnicy pod unoszącą się kulką
+          const shadowRadMm = Math.max(2.9, 6.2 - orb.jumpHeightMm * 0.06);
+          const shadowAlpha = (isLightBoard ? 0.58 : 0.48) / (1 + orb.jumpHeightMm * 0.042);
+          const shadowCenterZ = getFretboardSurfaceZ(model, Math.max(0, orb.xMm), orb.yMm, nStr) + 0.35;
+          const shadowCenterPt = projectWorldPoint(camState, orb.xMm, orb.yMm, shadowCenterZ);
           const shadowPts = [];
-          for (let k = 0; k < 16; k++) {
-            const ang = (k / 16) * Math.PI * 2;
+          for (let k = 0; k < 18; k++) {
+            const ang = (k / 18) * Math.PI * 2;
             const sx = orb.xMm + Math.cos(ang) * shadowRadMm;
             const sy = orb.yMm + Math.sin(ang) * shadowRadMm;
             const sz = getFretboardSurfaceZ(model, Math.max(0, sx), sy, nStr) + 0.35;
             const sp = projectWorldPoint(camState, sx, sy, sz);
             if (!sp.behind) shadowPts.push(sp);
           }
-          if (shadowPts.length >= 6) {
+          if (shadowPts.length >= 6 && !shadowCenterPt.behind) {
             ctx.save();
             ctx.beginPath();
             shadowPts.forEach((sp, idx) => (idx === 0 ? ctx.moveTo(sp.x, sp.y) : ctx.lineTo(sp.x, sp.y)));
             ctx.closePath();
-            ctx.fillStyle = `rgba(0, 0, 0, ${shadowAlpha.toFixed(3)})`;
+            const shRadPx = Math.max(4, shadowPts.reduce((mx, sp) => Math.max(mx, Math.hypot(sp.x - shadowCenterPt.x, sp.y - shadowCenterPt.y)), 4));
+            const shGrad = ctx.createRadialGradient(shadowCenterPt.x, shadowCenterPt.y, 0, shadowCenterPt.x, shadowCenterPt.y, shRadPx);
+            shGrad.addColorStop(0.0, `rgba(0, 0, 0, ${shadowAlpha.toFixed(3)})`);
+            shGrad.addColorStop(0.55, `rgba(0, 0, 0, ${(shadowAlpha * 0.45).toFixed(3)})`);
+            shGrad.addColorStop(1.0, 'rgba(0, 0, 0, 0)');
+            ctx.fillStyle = shGrad;
             ctx.fill();
             ctx.restore();
           }
 
           // B. Pierścień lądowania 3D na płaszczyźnie podstrunnicy
           if (!orb.moving && orb.hitPulse > 0.05) {
-            const ringRadMm = 4.2 + (1 - orb.hitPulse) * 8.5;
+            const ringRadMm = 4.2 + (1 - orb.hitPulse) * 8.8;
             const ringPts = [];
             for (let k = 0; k < 20; k++) {
               const ang = (k / 20) * Math.PI * 2;
@@ -2969,14 +3059,17 @@ export function mount(stageEl, hostApi = null, mountOpts = {}) {
               ctx.beginPath();
               ringPts.forEach((rp, idx) => (idx === 0 ? ctx.moveTo(rp.x, rp.y) : ctx.lineTo(rp.x, rp.y)));
               ctx.closePath();
-              ctx.strokeStyle = `rgba(125, 211, 252, ${(orb.hitPulse * 0.65).toFixed(3)})`;
-              ctx.lineWidth = Math.max(1.1, rBase * 0.14);
+              ctx.strokeStyle = `rgba(6, 22, 42, ${(orb.hitPulse * (isLightBoard ? 0.46 : 0.28)).toFixed(3)})`;
+              ctx.lineWidth = Math.max(2.2, rBase * 0.26);
+              ctx.stroke();
+              ctx.strokeStyle = `rgba(${accentRgb}, ${(orb.hitPulse * 0.85).toFixed(3)})`;
+              ctx.lineWidth = Math.max(1.2, rBase * 0.15);
               ctx.stroke();
               ctx.restore();
             }
           }
 
-          // C. Subtelny 3D łuk skoku lub ślad przebiegu
+          // C. Kontrastowy 3D łuk skoku lub ślad przebiegu (widoczny też na białym klonie)
           const arcSource = (orb.moving && orb.jumpArcPts && orb.jumpArcPts.length >= 2)
             ? orb.jumpArcPts
             : orb.trailPts;
@@ -2988,14 +3081,21 @@ export function mount(stageEl, hostApi = null, mountOpts = {}) {
               ctx.save();
               ctx.lineCap = 'round';
               ctx.lineJoin = 'round';
-              ctx.setLineDash(orb.moving ? [4, 3] : []);
-              const trailW = Math.max(1.2, r * 0.15);
+              ctx.setLineDash(orb.moving ? [5, 3] : []);
+              const trailW = Math.max(1.6, r * 0.18);
               const segCount = projTrail.length - 1;
               for (let i = 0; i < segCount; i++) {
                 const frac = segCount <= 1 ? 1 : i / (segCount - 1);
-                const alpha = 0.12 + frac * 0.34;
-                ctx.strokeStyle = `rgba(125, 211, 252, ${alpha.toFixed(3)})`;
-                ctx.lineWidth = trailW * (0.7 + 0.3 * frac);
+                const haloA = (0.14 + frac * 0.34) * (isLightBoard ? 1.15 : 0.72);
+                const coreA = 0.24 + frac * 0.62;
+                ctx.strokeStyle = `rgba(6, 16, 32, ${haloA.toFixed(3)})`;
+                ctx.lineWidth = trailW * (1.45 + 0.35 * frac);
+                ctx.beginPath();
+                ctx.moveTo(projTrail[i].x, projTrail[i].y);
+                ctx.lineTo(projTrail[i + 1].x, projTrail[i + 1].y);
+                ctx.stroke();
+                ctx.strokeStyle = `rgba(${accentRgb}, ${coreA.toFixed(3)})`;
+                ctx.lineWidth = trailW * (0.72 + 0.32 * frac);
                 ctx.beginPath();
                 ctx.moveTo(projTrail[i].x, projTrail[i].y);
                 ctx.lineTo(projTrail[i + 1].x, projTrail[i + 1].y);
@@ -3005,89 +3105,76 @@ export function mount(stageEl, hostApi = null, mountOpts = {}) {
             }
           }
 
-          // D. Półprzezroczysta szklana sfera 3D (obracające się południki/równik + Fresnel + obrys)
-          const rWorldMm = Math.max(2.6, Math.min(7.2, r / Math.max(0.25, pt.pxPerMm || 1)));
-          const cosY = Math.cos(orb.spinYaw || 0);
-          const sinY = Math.sin(orb.spinYaw || 0);
-          const cosP = Math.cos(orb.spinPitch || 0);
-          const sinP = Math.sin(orb.spinPitch || 0);
-          const rotPt = (lx, ly, lz) => {
-            const x1 = lx * cosY + lz * sinY;
-            const z1 = -lx * sinY + lz * cosY;
-            const y2 = ly * cosP - z1 * sinP;
-            const z2 = ly * sinP + z1 * cosP;
-            return { x: orb.xMm + x1 * rWorldMm, y: orb.yMm + y2 * rWorldMm, z: orb.zMm + z2 * rWorldMm };
-          };
-          const sphereLoops = [
-            (a) => [Math.cos(a), Math.sin(a), 0], // równik
-            (a) => [Math.cos(a), 0, Math.sin(a)], // południk 1
-            (a) => [0, Math.cos(a), Math.sin(a)]  // południk 2
-          ];
-          const drawSphereWire = (frontHalf) => {
-            const steps = 20;
-            ctx.save();
-            ctx.lineCap = 'round';
-            ctx.strokeStyle = frontHalf ? 'rgba(224, 242, 254, 0.56)' : 'rgba(56, 189, 248, 0.18)';
-            ctx.lineWidth = Math.max(0.75, Math.min(1.4, r * (frontHalf ? 0.095 : 0.07)));
-            for (const fn of sphereLoops) {
-              let drawing = false;
-              ctx.beginPath();
-              for (let k = 0; k <= steps; k++) {
-                const a = (k / steps) * Math.PI * 2;
-                const local = fn(a);
-                const wp = rotPt(local[0], local[1], local[2]);
-                const sp = projectWorldPoint(camState, wp.x, wp.y, wp.z);
-                const isFront = (wp.z >= orb.zMm - 0.1);
-                if (!sp.behind && isFront === frontHalf) {
-                  if (!drawing) { ctx.moveTo(sp.x, sp.y); drawing = true; }
-                  else ctx.lineTo(sp.x, sp.y);
-                } else {
-                  drawing = false;
-                }
-              }
-              ctx.stroke();
-            }
-            ctx.restore();
-          };
-
+          // D. Czysta, gładka szklana sfera 3D (bez kresek w środku — progi, struna i nuta w 100% czytelne)
           const sx = 1 + (orb.squash || 0) * 0.42;
           const sy = 1 - (orb.squash || 0) * 0.36;
-
-          if (r > 5.0) drawSphereWire(false);
 
           ctx.save();
           ctx.translate(pt.x, pt.y);
           ctx.scale(sx, sy);
 
-          const glassGrad = ctx.createRadialGradient(-r * 0.26, -r * 0.28, r * 0.08, 0, 0, r);
-          glassGrad.addColorStop(0.0, 'rgba(255, 255, 255, 0.02)');
-          glassGrad.addColorStop(0.65, 'rgba(186, 230, 253, 0.06)');
-          glassGrad.addColorStop(1.0, 'rgba(56, 189, 248, 0.28)');
+          // Krystaliczny Fresnel: całkowicie przejrzysty środek (0..62%), zagęszczone szkło przy krawędzi
+          const glassGrad = ctx.createRadialGradient(-r * 0.24, -r * 0.26, r * 0.08, 0, 0, r);
+          if (isLightBoard) {
+            glassGrad.addColorStop(0.0, 'rgba(255, 255, 255, 0.0)');
+            glassGrad.addColorStop(0.62, 'rgba(14, 165, 233, 0.035)');
+            glassGrad.addColorStop(0.84, 'rgba(3, 105, 161, 0.34)');
+            glassGrad.addColorStop(1.0, 'rgba(12, 74, 110, 0.68)');
+          } else {
+            glassGrad.addColorStop(0.0, 'rgba(255, 255, 255, 0.0)');
+            glassGrad.addColorStop(0.62, 'rgba(56, 189, 248, 0.04)');
+            glassGrad.addColorStop(0.86, 'rgba(14, 165, 233, 0.26)');
+            glassGrad.addColorStop(1.0, 'rgba(186, 230, 253, 0.48)');
+          }
           ctx.beginPath();
           ctx.arc(0, 0, r, 0, Math.PI * 2);
           ctx.fillStyle = glassGrad;
           ctx.fill();
 
-          // Podwójny obrys zewnętrzny (czytelny kontrast nad ciemnym i jasnym gryfem)
-          ctx.strokeStyle = 'rgba(8, 12, 18, 0.52)';
-          ctx.lineWidth = Math.max(2.0, Math.min(3.5, r * 0.26));
-          ctx.stroke();
-
-          ctx.strokeStyle = 'rgba(224, 242, 254, 0.95)';
-          ctx.lineWidth = Math.max(1.3, Math.min(2.2, r * 0.17));
-          ctx.stroke();
-
-          // Błysk zwierciadlany w górnej lewej ćwiartce
+          // Wewnętrzna kaustyka szkła (subtelny półksiężyc światła skupionego na dolnej prawej krawędzi)
+          ctx.save();
           ctx.beginPath();
-          ctx.arc(0, 0, r * 0.74, -Math.PI * 0.84, -Math.PI * 0.42);
-          ctx.strokeStyle = 'rgba(255, 255, 255, 0.58)';
-          ctx.lineWidth = Math.max(0.9, Math.min(1.8, r * 0.13));
+          ctx.arc(0, 0, r * 0.94, 0, Math.PI * 2);
+          ctx.clip();
+          const causticGrad = ctx.createRadialGradient(r * 0.34, r * 0.42, r * 0.04, r * 0.34, r * 0.42, r * 0.62);
+          causticGrad.addColorStop(0.0, isLightBoard ? 'rgba(224, 242, 254, 0.42)' : 'rgba(224, 242, 254, 0.34)');
+          causticGrad.addColorStop(0.45, isLightBoard ? 'rgba(56, 189, 248, 0.16)' : 'rgba(56, 189, 248, 0.12)');
+          causticGrad.addColorStop(1.0, 'rgba(255, 255, 255, 0)');
+          ctx.fillStyle = causticGrad;
+          ctx.fillRect(-r, -r, r * 2, r * 2);
+          ctx.beginPath();
+          ctx.arc(0, 0, r * 0.80, Math.PI * 0.12, Math.PI * 0.44);
+          ctx.strokeStyle = isLightBoard ? 'rgba(224, 242, 254, 0.68)' : 'rgba(224, 242, 254, 0.56)';
+          ctx.lineWidth = Math.max(1.0, r * 0.10);
+          ctx.lineCap = 'round';
+          ctx.stroke();
+          ctx.restore();
+
+          // Gładki obrys refrakcji krawędzi (czytelny na jasnym klonie i ciemnym hebanie)
+          ctx.beginPath();
+          ctx.arc(0, 0, r, 0, Math.PI * 2);
+          ctx.strokeStyle = isLightBoard ? 'rgba(6, 20, 38, 0.72)' : 'rgba(6, 20, 38, 0.55)';
+          ctx.lineWidth = Math.max(1.3, Math.min(2.2, r * 0.145));
+          ctx.stroke();
+
+          ctx.strokeStyle = isLightBoard ? 'rgba(186, 230, 253, 0.78)' : 'rgba(224, 242, 254, 0.82)';
+          ctx.lineWidth = Math.max(0.85, Math.min(1.4, r * 0.085));
+          ctx.stroke();
+
+          // Zakrzywiony łuk odblasku na szkle + ostry punkt świetlny w lewej górnej ćwiartce
+          ctx.beginPath();
+          ctx.arc(0, 0, r * 0.72, -Math.PI * 0.86, -Math.PI * 0.44);
+          ctx.strokeStyle = 'rgba(255, 255, 255, 0.72)';
+          ctx.lineWidth = Math.max(1.0, Math.min(2.0, r * 0.11));
           ctx.lineCap = 'round';
           ctx.stroke();
 
-          ctx.restore();
+          ctx.beginPath();
+          ctx.arc(-r * 0.34, -r * 0.38, Math.max(1.0, r * 0.095), 0, Math.PI * 2);
+          ctx.fillStyle = 'rgba(255, 255, 255, 0.94)';
+          ctx.fill();
 
-          if (r > 5.0) drawSphereWire(true);
+          ctx.restore();
         }
       }
     }
@@ -3194,6 +3281,48 @@ export function mount(stageEl, hostApi = null, mountOpts = {}) {
     state.rafId = requestAnimationFrame(tick);
   }
 
+  const closeSourcePopover = () => {
+    if (sourcePopover) sourcePopover.style.display = 'none';
+  };
+  const onSourceTriggerClick = (e) => {
+    e.stopPropagation();
+    if (!sourcePopover) return;
+    const willOpen = sourcePopover.style.display !== 'block';
+    sourcePopover.style.display = willOpen ? 'block' : 'none';
+    if (willOpen) rebuildSourceOptions(state.sourceId);
+  };
+  const onSourcePopoverClick = (e) => {
+    e.stopPropagation();
+    const grpBtn = e.target?.closest?.('[data-viz-src-grp]');
+    if (grpBtn) {
+      const key = grpBtn.getAttribute('data-viz-src-grp');
+      if (!vizUiState.openSourceGroups || typeof vizUiState.openSourceGroups !== 'object') {
+        vizUiState.openSourceGroups = { current: true };
+      }
+      const listEl = sourcePopover?.querySelector?.(`[data-viz-src-list="${key}"]`);
+      const nextOpen = listEl ? listEl.style.display === 'none' : !vizUiState.openSourceGroups[key];
+      vizUiState.openSourceGroups[key] = nextOpen;
+      if (listEl) listEl.style.display = nextOpen ? 'flex' : 'none';
+      const arrowSpan = grpBtn.querySelector?.('span:last-child');
+      if (arrowSpan) arrowSpan.textContent = nextOpen ? '▾' : '▸';
+      return;
+    }
+    const itemBtn = e.target?.closest?.('[data-viz-src-val]');
+    if (itemBtn) {
+      const val = itemBtn.getAttribute('data-viz-src-val');
+      closeSourcePopover();
+      if (val) {
+        sourceSelect.value = val;
+        loadSource(val);
+      }
+    }
+  };
+  const onDocClickCloseSource = (e) => {
+    if (sourcePopover && sourcePopover.style.display === 'block') {
+      if (sourcePicker && typeof sourcePicker.contains === 'function' && sourcePicker.contains(e.target)) return;
+      closeSourcePopover();
+    }
+  };
   const onSourceChange = () => loadSource(sourceSelect.value);
   const onRefreshClick = () => loadSource(state.sourceId);
   const centerOnActiveEvent = () => {
@@ -3469,6 +3598,10 @@ export function mount(stageEl, hostApi = null, mountOpts = {}) {
   const onPrevClick = () => stepEvent(-1);
   const onNextClick = () => stepEvent(1);
   const onKeyDown = (e) => {
+    if (e.key === 'Escape' && sourcePopover && sourcePopover.style.display === 'block') {
+      closeSourcePopover();
+      return;
+    }
     if (state.destroyed) return;
     if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT' || e.target.tagName === 'TEXTAREA')) return;
     if (e.code === 'Space') {
@@ -3484,6 +3617,11 @@ export function mount(stageEl, hostApi = null, mountOpts = {}) {
   };
 
   sourceSelect.addEventListener('change', onSourceChange);
+  if (sourceTrigger) sourceTrigger.addEventListener('click', onSourceTriggerClick);
+  if (sourcePopover) sourcePopover.addEventListener('click', onSourcePopoverClick);
+  if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
+    document.addEventListener('click', onDocClickCloseSource);
+  }
   refreshBtn.addEventListener('click', onRefreshClick);
   modelSelect.addEventListener('change', onModelChange);
   if (backdropSelect) backdropSelect.addEventListener('change', onBackdropChange);
@@ -3559,6 +3697,11 @@ export function mount(stageEl, hostApi = null, mountOpts = {}) {
       if (state.rafId) cancelAnimationFrame(state.rafId);
       if (typeof window !== 'undefined') window.removeEventListener('keydown', onKeyDown);
       sourceSelect.removeEventListener('change', onSourceChange);
+      if (sourceTrigger) sourceTrigger.removeEventListener('click', onSourceTriggerClick);
+      if (sourcePopover) sourcePopover.removeEventListener('click', onSourcePopoverClick);
+      if (typeof document !== 'undefined' && typeof document.removeEventListener === 'function') {
+        document.removeEventListener('click', onDocClickCloseSource);
+      }
       refreshBtn.removeEventListener('click', onRefreshClick);
       modelSelect.removeEventListener('change', onModelChange);
       if (backdropSelect) backdropSelect.removeEventListener('change', onBackdropChange);

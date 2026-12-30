@@ -7,12 +7,17 @@
 namespace gitara::platform {
 namespace {
 
-constexpr std::array<std::string_view, 5> kStateChangingPaths = {
+constexpr std::array<std::string_view, 10> kStateChangingPaths = {
     "/api/save_settings",
     "/api/library/save",
     "/api/library/delete",
     "/api/heartbeat",
-    "/api/closing"
+    "/api/closing",
+    "/api/ai/config/save",
+    "/api/ai/models",
+    "/api/ai/chat",
+    "/api/ai/test",
+    "/api/clipboard/copy_audio"
 };
 
 char toLowerAscii(char c) noexcept {

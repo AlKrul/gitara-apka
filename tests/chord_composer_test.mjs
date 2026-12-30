@@ -8,6 +8,7 @@ import {
   computeTonicAnchorMidi,
   computeVoicingAvgFret,
   computeVoicingPitchProfile,
+  findExactPitchVoicingPositions,
   formatChordSymbol,
   getRomanForChordInKey,
   getScaleDiatonicDegrees,
@@ -16,6 +17,7 @@ import {
   parseChordInput,
   parseProgressionText,
   pickClosestVoicingIndex,
+  shiftChordVoicingByOctave,
   suggestAdvancedHarmony,
   suggestNextChords,
   suggestNextInScale,
@@ -1070,4 +1072,88 @@ console.log('[OK] Test 14: Wybór kierunku progresji (auto | sustain | resolve)'
 }
 console.log('[OK] Test 15: Swoboda skali (practical vs strict) i suggestProgressionTwists');
 
-console.log('\nWszystkie testy Kompozytora Akordów (15/15) zakończone sukcesem!');
+// ---------------------------------------------------------------------------
+// Test 16: Regresje UX Kompozytora (Escape/Enter, własny chwyt, Kierunek, Ściśle, kopiowanie, maskotka AI, płynny playback)
+// ---------------------------------------------------------------------------
+{
+  const fs = await import('node:fs');
+  const htmlSrc = fs.readFileSync(new URL('../app/ui/DesktopGuiHtml.h', import.meta.url), 'utf8');
+  assert.ok(htmlSrc.includes('function cancelComposerCustomEditor()'), 'Brak cancelComposerCustomEditor()');
+  assert.ok(htmlSrc.includes("e.key === 'Escape' && state.mainView === 'practice' && state.subtab === 'chord' && state.chordViewMode === 'composer'"), 'Brak obsługi Escape w Kompozytorze');
+  assert.ok(htmlSrc.includes('function hasActiveTextSelection()'), 'Brak ochrony przed kliknięciem przy zaznaczaniu tekstu');
+  assert.ok(htmlSrc.includes('.cc-copyable') && htmlSrc.includes('user-select: text;'), 'Brak user-select: text dla nazw akordów');
+  assert.ok(htmlSrc.includes('if (customSlotV) {'), 'Brak bloku customSlotV');
+  const customSlotStart = htmlSrc.indexOf('if (customSlotV) {');
+  const customSlotSlice = htmlSrc.slice(customSlotStart, customSlotStart + 500);
+  assert.ok(customSlotSlice.includes('forcedSavedIdx = dupIdx;'), 'customSlotV musi ustawiać forcedSavedIdx = dupIdx, aby nie przestawiać zapisanego chwytu');
+  assert.ok(!htmlSrc.includes('Praktycznie +kolor'), 'Przełącznik Praktycznie +kolor powinien zostać usunięty z UI');
+  assert.ok(!htmlSrc.includes("setComposerDirectionMode('auto')"), 'Przycisk Auto w Kierunku powinien zostać usunięty z UI');
+  assert.ok(htmlSrc.includes('Rozwijaj dalej'), 'Brak intuicyjnego przycisku Rozwijaj dalej');
+  assert.ok(htmlSrc.includes("chordComposerScaleFreedom: 'strict'"), 'Domyślny tryb skali musi być strict');
+  assert.ok(!htmlSrc.includes('id="navAiLabBtn"'), 'Osobna zakładka navAiLabBtn powinna być usunięta z lewego menu');
+  assert.ok(!htmlSrc.includes('id="aiAgentDrawer"'), 'Osobny panel #aiAgentDrawer powinien zostać usunięty');
+  assert.ok(!htmlSrc.includes('ai-inspector-mode'), 'AI nie powinien zastępować całej zakładki bocznej (brak klasy ai-inspector-mode)');
+  assert.ok(
+    htmlSrc.includes('composerAiInspectorHost') &&
+    htmlSrc.includes('composerMascotRail'),
+    'Asystent AI i maskotka powinny być osadzone w dolnym polu #rightInspector Kompozytora'
+  );
+  const aiLabSrc = fs.readFileSync(new URL('../web/js/ai/aiLabView.js', import.meta.url), 'utf8');
+  assert.ok(!aiLabSrc.includes('Dokończ frazę') && !aiLabSrc.includes('QUICK_PROMPTS'), 'Usunięto zbędne przyciski szybkich promptów z okna czatu AI');
+  assert.ok(aiLabSrc.includes('data-ailab-action="close-drawer"'), 'Okno czatu AI musi mieć przycisk zamykania close-drawer');
+  assert.ok(!htmlSrc.includes('PASUJĄCE NASTĘPNE PO'), 'Zakładka 1 nie powinna dublować pasa PASUJĄCE NASTĘPNE PO');
+  assert.ok(!htmlSrc.includes('PODRASUJ BIEŻĄCY AKORD'), 'Zakładka 1 nie powinna dublować bloku PODRASUJ BIEŻĄCY AKORD');
+  assert.ok(htmlSrc.includes('function cycleComposerExactPosition('), 'Brak przełącznika identycznej pozycji akordu');
+  assert.ok(htmlSrc.includes('function shiftComposerChordOctave('), 'Brak prawdziwego przesuwania akordu o ±1 oktawę');
+  assert.ok(htmlSrc.includes('function updateComposerCustomBarInPlace()'), 'Brak błyskawicznej aktualizacji paska własnego akordu bez przeładowania sceny');
+  assert.ok(htmlSrc.includes('function onComposerSlotClick(e, idx)'), 'Brak multi-selectu Ctrl+Click na kafelkach progresji');
+  assert.ok(htmlSrc.includes("window.addEventListener('paste'"), 'Brak obsługi Ctrl+V (paste) w Kompozytorze');
+  assert.ok(htmlSrc.includes('audioCtx.currentTime + LOOKAHEAD_SEC'), 'Playback Kompozytora musi używać zegara AudioContext');
+  assert.ok(htmlSrc.includes('Odtwórz akordy'), 'Przycisk odtwarzania w Kompozytorze powinien mieć etykietę „Odtwórz akordy”');
+  assert.ok(htmlSrc.includes('const durSec = (60 / bpm) * slotBars;'), 'Playback Kompozytora powinien grać 4× szybciej (1 ćwierćnuta na klocek)');
+  assert.ok(htmlSrc.includes('const playStartSec = audioCtx.currentTime + 0.03;'), 'Playback Kompozytora powinien mierzyć czas startu po await renderStageAndInspector()');
+  const mascotUrl = new URL('../web/js/ai/aiMascotBuddy.js', import.meta.url);
+  assert.ok(fs.existsSync(mascotUrl), 'Brak pliku maskotki web/js/ai/aiMascotBuddy.js');
+  const mascotSrc = fs.readFileSync(mascotUrl, 'utf8');
+  assert.ok(mascotSrc.includes('.ai-buddy-rail'), 'Maskotka powinna używać lokalnego toru .ai-buddy-rail');
+  assert.ok(mascotSrc.includes('isVisible'), 'Maskotka powinna respektować predykat widoczności isVisible');
+  assert.ok(!mascotSrc.includes('position: fixed'), 'Maskotka nie powinna używać globalnego position: fixed');
+}
+console.log('[OK] Test 16: Regresje UX Kompozytora (Escape/Enter, własny chwyt, Kierunek, Ściśle, kopiowanie, maskotka AI, płynny playback)');
+
+// ---------------------------------------------------------------------------
+// Test 17: Identyczne brzmienie w innej pozycji oraz prawdziwa transpozycja ±1 oktawa
+// ---------------------------------------------------------------------------
+{
+  const ebOpen = [39, 44, 49, 54, 58, 63]; // Eb Standard
+  // G#7(no3): str. 4 (D#2+1=pr.6? nie: 49+7=56 G#3), str. 3 (54+9=63 D#4), str. 2 (58+8=66 F#4)
+  const gSharp7No3 = [-1, -1, 7, 9, 8, -1];
+  const origMidis = gSharp7No3.map((f, s) => (f >= 0 ? ebOpen[s] + f : null)).filter(v => v !== null).sort((a, b) => a - b);
+
+  const exactList = findExactPitchVoicingPositions(gSharp7No3, ebOpen, { maxFret: 24 });
+  assert.ok(exactList.length >= 2, `G#7(no3) powinien mieć min. 2 pozycje o tym samym brzmieniu, znaleziono ${exactList.length}`);
+  for (const pos of exactList) {
+    const midis = pos.frets.map((f, s) => (f >= 0 ? ebOpen[s] + f : null)).filter(v => v !== null).sort((a, b) => a - b);
+    assert.deepEqual(midis, origMidis, 'Każda znaleziona pozycja musi dawać dokładnie te same wysokości MIDI');
+  }
+
+  // Przesunięcie o -12 półtonów (oktawa w dół) i +12 półtonów (oktawa w górę)
+  const shiftedDown = shiftChordVoicingByOctave(gSharp7No3, -12, ebOpen, { maxFret: 24 });
+  assert.equal(shiftedDown.ok, true, 'Przesunięcie -1 oktawa powinno być grywalne na Eb Standard');
+  const downMidis = shiftedDown.frets.map((f, s) => (f >= 0 ? ebOpen[s] + f : null)).filter(v => v !== null).sort((a, b) => a - b);
+  assert.deepEqual(downMidis, origMidis.map(m => m - 12), 'Wszystkie dźwięki muszą przesunąć się dokładnie o -12 półtonów');
+
+  const shiftedUp = shiftChordVoicingByOctave(gSharp7No3, 12, ebOpen, { maxFret: 24 });
+  assert.equal(shiftedUp.ok, true, 'Przesunięcie +1 oktawa powinno być grywalne na Eb Standard');
+  const upMidis = shiftedUp.frets.map((f, s) => (f >= 0 ? ebOpen[s] + f : null)).filter(v => v !== null).sort((a, b) => a - b);
+  assert.deepEqual(upMidis, origMidis.map(m => m + 12), 'Wszystkie dźwięki muszą przesunąć się dokładnie o +12 półtonów');
+
+  // Granica gryfu: za wysoko powinno zwrócić ok: false z czytelnym komunikatem
+  const veryHigh = [-1, -1, -1, -1, -1, 22];
+  const cantUp = shiftChordVoicingByOctave(veryHigh, 12, ebOpen, { maxFret: 24 });
+  assert.equal(cantUp.ok, false);
+  assert.ok(cantUp.reasonPl && cantUp.reasonPl.length > 5);
+}
+console.log('[OK] Test 17: Identyczne brzmienie w innej pozycji oraz prawdziwa transpozycja ±1 oktawa');
+
+console.log('\nWszystkie testy Kompozytora Akordów (17/17) zakończone sukcesem!');

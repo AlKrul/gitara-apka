@@ -136,6 +136,7 @@ add_library(gitara_platform_core STATIC
     app/platform/RequestGuard.cpp
     app/platform/EmbeddedAssets.cpp
     app/platform/AppPaths.cpp
+    app/platform/AiHttpClient.cpp
 )
 target_include_directories(gitara_platform_core PUBLIC
     ${CMAKE_CURRENT_SOURCE_DIR}
@@ -144,7 +145,7 @@ target_compile_options(gitara_platform_core PRIVATE
     $<$<COMPILE_LANGUAGE:CXX>:$<IF:$<CXX_COMPILER_ID:MSVC>,/W4,-Wall -Wextra>>
 )
 if(WIN32)
-    target_link_libraries(gitara_platform_core PUBLIC shell32 ole32 uuid)
+    target_link_libraries(gitara_platform_core PUBLIC shell32 ole32 uuid winhttp)
 endif()
 
 # ------------------------------------------------------------------------------

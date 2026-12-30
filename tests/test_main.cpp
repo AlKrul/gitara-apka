@@ -1,6 +1,7 @@
 #include "app/platform/AppPaths.h"
 #include "app/platform/AutoUpdater.h"
 #include "app/platform/EmbeddedAssets.h"
+#include "app/platform/AiHttpClient.h"
 #include "app/platform/RequestGuard.h"
 #include "app/platform/UpdateLogic.h"
 #include "gitara/dsp/ChordDetector.h"
@@ -1728,7 +1729,9 @@ void testRequestGuard() {
 
     // Operacje zmieniające dane: tylko POST z poprawnym tokenem
     for (std::string_view path : {"/api/save_settings", "/api/library/save", "/api/library/delete",
-                                  "/api/heartbeat", "/api/closing"}) {
+                                  "/api/heartbeat", "/api/closing",
+                                  "/api/ai/config/save", "/api/ai/models", "/api/ai/chat", "/api/ai/test",
+                                  "/api/clipboard/copy_audio"}) {
         CHECK(verdict("POST", path, host, own, "same-origin", token) == RequestVerdict::Allow);
         CHECK(verdict("GET", path, host, "", "", token) == RequestVerdict::MethodNotAllowed);
         CHECK(verdict("POST", path, host, own, "same-origin", "") == RequestVerdict::Forbidden);
@@ -1845,7 +1848,278 @@ int main(int argc, char** argv) {
     testUserLibraryPersistenceAndSecurity();
     testPlatformUpdaterAndEmbeddedAssets();
     testRequestGuard();
+    // Testy bezpieczenstwa klienta AI HTTPS (SSRF, maskowanie klucza, modele reasoning)
+    CHECK(gitara::platform::isAllowedAiEndpointUrl("https://generativelanguage.googleapis.com/v1beta/openai/chat/completions", false));
+    CHECK(gitara::platform::isAllowedAiEndpointUrl("https://api.deepseek.com/chat/completions", false));
+    CHECK(!gitara::platform::isAllowedAiEndpointUrl("http://api.deepseek.com/chat/completions", false));
+    CHECK(!gitara::platform::isAllowedAiEndpointUrl("https://127.0.0.1/chat/completions", true));
+    CHECK(!gitara::platform::isAllowedAiEndpointUrl("https://[::ffff:127.0.0.1]/v1", true));
+    CHECK(!gitara::platform::isAllowedAiEndpointUrl("https://localhost:8080/chat/completions", true));
+    CHECK(!gitara::platform::isAllowedAiEndpointUrl("https://192.168.1.10/chat/completions", true));
+    CHECK(!gitara::platform::isAllowedAiEndpointUrl("https://10.0.0.5/chat/completions", true));
+    CHECK(!gitara::platform::isAllowedAiEndpointUrl("https://evil.example/v1/chat", false));
+    CHECK(gitara::platform::isAllowedAiEndpointUrl("https://my-proxy.example/v1/chat", true));
+    CHECK(gitara::platform::maskApiKey("").empty());
+    CHECK(gitara::platform::maskApiKey("short") == "****");
+    CHECK(gitara::platform::maskApiKey("AIzaSyABC12345678xQ") == "AIza...78xQ");
+    CHECK(gitara::platform::isReasoningModelName("deepseek-reasoner"));
+    CHECK(gitara::platform::isReasoningModelName("deepseek-r1"));
+    CHECK(gitara::platform::isReasoningModelName("o1"));
+    CHECK(gitara::platform::isReasoningModelName("o3-mini"));
+    CHECK(gitara::platform::isReasoningModelName("o4-mini"));
+    CHECK(gitara::platform::isReasoningModelName("openai/o4-mini"));
+    CHECK(gitara::platform::isReasoningModelName("gemini-2.5-flash"));
+    CHECK(gitara::platform::isReasoningModelName("gemini-2.5-pro"));
+    CHECK(gitara::platform::isReasoningModelName("gemini-3-flash"));
+    CHECK(gitara::platform::isReasoningModelName("google/gemini-3-pro"));
+    CHECK(!gitara::platform::isReasoningModelName("deepseek-chat"));
+    CHECK(!gitara::platform::isReasoningModelName("gpt-4o"));
+    CHECK(!gitara::platform::isReasoningModelName("gemini-2.0-flash"));
+
+    // Parser top-level JSON respektujacy literaly stringowe i zagniezdzenia
+    {
+        const std::string sneakyReq =
+            R"({"note":"fake \"messages\": [1,2,3] and \"responseJson\": false","meta":{"messages":[{"role":"evil"}]},"messages":[{"role":"user","content":"D moll"}],"responseJson":true})";
+        std::string_view msgsRaw;
+        CHECK(gitara::platform::extractJsonTopLevelFieldRaw(sneakyReq, "messages", msgsRaw));
+        CHECK(msgsRaw == R"([{"role":"user","content":"D moll"}])");
+        bool rj = false;
+        CHECK(gitara::platform::extractJsonBoolField(sneakyReq, "responseJson", rj));
+        CHECK(rj == true);
+
+        std::string_view onlyInStr;
+        CHECK(!gitara::platform::extractJsonTopLevelFieldRaw(R"({"text":"\"messages\":[1]"})", "messages", onlyInStr));
+
+        CHECK(gitara::platform::isValidJsonObjectOrArray(R"({"choices":[{"message":{"content":"ok"}}]})"));
+        CHECK(gitara::platform::isValidJsonObjectOrArray(R"([1,2,{"a":true}])"));
+        CHECK(!gitara::platform::isValidJsonObjectOrArray(""));
+        CHECK(!gitara::platform::isValidJsonObjectOrArray("   "));
+        CHECK(!gitara::platform::isValidJsonObjectOrArray("<html>502 Bad Gateway</html>"));
+        CHECK(!gitara::platform::isValidJsonObjectOrArray(R"({"choices":[)"));
+        CHECK(!gitara::platform::isValidJsonObjectOrArray(R"({"ok":true} trailing)"));
+        CHECK(!gitara::platform::isValidJsonObjectOrArray(R"("bare string")"));
+    }
+
+    // Wykrywanie URL listy modeli oraz parsowanie/ranking modeli czatowych
+    {
+        CHECK(gitara::platform::deriveAiModelsEndpointUrl(
+                  "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions") ==
+              "https://generativelanguage.googleapis.com/v1beta/openai/models");
+        CHECK(gitara::platform::deriveAiModelsEndpointUrl(
+                  "https://api.deepseek.com/chat/completions") ==
+              "https://api.deepseek.com/models");
+        CHECK(gitara::platform::deriveAiModelsEndpointUrl(
+                  "https://api.deepseek.com/v1/chat/completions/") ==
+              "https://api.deepseek.com/v1/models");
+        CHECK(gitara::platform::deriveAiModelsEndpointUrl(
+                  "https://api.openai.com/v1/chat/completions?api-version=1") ==
+              "https://api.openai.com/v1/models");
+        CHECK(gitara::platform::deriveAiModelsEndpointUrl(
+                  "https://openrouter.ai/api/v1/chat/completions") ==
+              "https://openrouter.ai/api/v1/models");
+        CHECK(gitara::platform::deriveAiModelsEndpointUrl(
+                  "https://api.openai.com/v1/models") ==
+              "https://api.openai.com/v1/models");
+
+        const std::string geminiOpenAiModels =
+            R"({"object":"list","data":[{"id":"models/text-embedding-004"},{"id":"models/imagen-3.0-generate-002"},{"id":"models/gemini-2.5-pro"},{"id":"models/gemini-2.5-flash"},{"id":"models/gemini-2.5-flash"},{"id":"models/veo-2.0-generate-001"}]})";
+        const auto gemList = gitara::platform::extractChatModelIdsFromApiResponse(geminiOpenAiModels);
+        CHECK(gemList.size() == 2);
+        CHECK(gemList[0] == "gemini-2.5-flash");
+        CHECK(gemList[1] == "gemini-2.5-pro");
+
+        const std::string deepseekModels =
+            R"({"object":"list","data":[{"id":"deepseek-reasoner"},{"id":"deepseek-chat"}]})";
+        const auto dsList = gitara::platform::extractChatModelIdsFromApiResponse(deepseekModels);
+        CHECK(dsList.size() == 2);
+        CHECK(dsList[0] == "deepseek-chat");
+        CHECK(dsList[1] == "deepseek-reasoner");
+
+        const std::string nativeGeminiModels =
+            R"({"models":[{"name":"models/aqa"},{"name":"models/gemini-2.5-flash-preview-05-20"},{"name":"models/gemini-2.5-flash"}]})";
+        const auto natList = gitara::platform::extractChatModelIdsFromApiResponse(nativeGeminiModels);
+        CHECK(natList.size() == 2);
+        CHECK(natList[0] == "gemini-2.5-flash");
+
+        const std::string openaiModels =
+            R"({"data":[{"id":"whisper-1"},{"id":"tts-1"},{"id":"text-embedding-3-small"},{"id":"o4-mini"},{"id":"gpt-4o"}]})";
+        const auto oaList = gitara::platform::extractChatModelIdsFromApiResponse(openaiModels);
+        CHECK(oaList.size() == 2);
+        CHECK(oaList[0] == "gpt-4o");
+        CHECK(oaList[1] == "o4-mini");
+
+        // Fallback dla wlasnego proxy z niestandardowymi nazwami
+        const std::string customModels = R"({"data":[{"id":"my-embed-chat-v1"}]})";
+        const auto cuList = gitara::platform::extractChatModelIdsFromApiResponse(customModels);
+        CHECK(cuList.size() == 1);
+        CHECK(cuList[0] == "my-embed-chat-v1");
+
+        // Uszkodzony JSON
+        CHECK(gitara::platform::extractChatModelIdsFromApiResponse("{not-json").empty());
+    }
+
+    // Atomowy zapis ai_config.json (brak .tmp i poprawne odtworzenie pol)
+    {
+        std::error_code ec;
+        const auto tmpDir = std::filesystem::temp_directory_path() / "gitara_ai_cfg_atomic_test";
+        std::filesystem::remove_all(tmpDir, ec);
+        gitara::platform::AiConfig cfgOut;
+        cfgOut.provider = "deepseek";
+        cfgOut.baseUrl = "https://api.deepseek.com/chat/completions";
+        cfgOut.model = "deepseek-reasoner";
+        cfgOut.apiKey = "sk-test-1234567890abcd";
+        cfgOut.allowCustomHost = false;
+        CHECK(gitara::platform::saveAiConfig(tmpDir, cfgOut));
+        CHECK(std::filesystem::exists(tmpDir / "ai_config.json"));
+        CHECK(!std::filesystem::exists(tmpDir / "ai_config.json.tmp"));
+        const auto cfgIn = gitara::platform::loadAiConfig(tmpDir);
+        CHECK(cfgIn.provider == "deepseek");
+        CHECK(cfgIn.baseUrl == "https://api.deepseek.com/chat/completions");
+        CHECK(cfgIn.model == "deepseek-reasoner");
+        CHECK(cfgIn.apiKey == "sk-test-1234567890abcd");
+        CHECK(cfgIn.allowCustomHost == false);
+        std::filesystem::remove_all(tmpDir, ec);
+    }
+
     testUpdateConfirmationAndRollback();
+
+    // Testy wykrywania skali na żywo (detectScales)
+    {
+        using gitara::theory::ScaleDetectionQuery;
+        using gitara::theory::detectScales;
+
+        // 1. Puste zapytanie
+        {
+            ScaleDetectionQuery q;
+            const auto r = detectScales(q);
+            CHECK(r.exact.empty());
+            CHECK(r.withAdded.empty());
+            CHECK(r.near.empty());
+            CHECK(r.topTonicPc == -1);
+            CHECK(!r.hasWeightedHints);
+        }
+
+        // 2. Pełna skala diatoniczna C/Am: bez wskazówek vs wskazówki toniki (A vs C)
+        {
+            ScaleDetectionQuery q;
+            for (int pc : {0, 2, 4, 5, 7, 9, 11}) q.present[pc] = true;
+            q.firstPc = 9;
+            q.lastPc = 9;
+            q.bassPc = 9;
+            q.weights[9] = 6.0;
+            q.weights[4] = 3.0;
+            const auto rAm = detectScales(q);
+            CHECK(!rAm.exact.empty());
+            CHECK(rAm.hasWeightedHints);
+            CHECK(rAm.exact.front().rootPc == 9);
+            CHECK(rAm.exact.front().definition->id == "natural_minor");
+            CHECK(rAm.topTonicPc == 9);
+            CHECK(rAm.exact.front().outside == 0);
+            CHECK(rAm.exact.front().extra == 0);
+            CHECK(rAm.exact.front().matchPct == 100);
+            CHECK(rAm.exact.front().confidencePct >= 90);
+            CHECK(!rAm.exact.front().tonicReasons.empty());
+
+            // Ten sam zbiór nut, ale zakotwiczony w C (start/finał/bas/waga)
+            ScaleDetectionQuery qC;
+            for (int pc : {0, 2, 4, 5, 7, 9, 11}) qC.present[pc] = true;
+            qC.firstPc = 0;
+            qC.lastPc = 0;
+            qC.bassPc = 0;
+            qC.weights[0] = 6.0;
+            qC.weights[7] = 3.0;
+            const auto rC = detectScales(qC);
+            CHECK(!rC.exact.empty());
+            CHECK(rC.exact.front().rootPc == 0);
+            CHECK(rC.exact.front().definition->id == "major");
+            CHECK(rC.topTonicPc == 0);
+        }
+
+        // 3. Brak duplikatów aliasowych ionian/aeolian i brak chromatic dla < 11 dźwięków
+        {
+            ScaleDetectionQuery q;
+            for (int pc : {0, 2, 4, 5, 7, 9, 11}) q.present[pc] = true;
+            const auto r = detectScales(q);
+            for (const auto& m : r.exact) {
+                CHECK(m.definition->id != "ionian");
+                CHECK(m.definition->id != "aeolian");
+                CHECK(m.definition->id != "chromatic");
+            }
+        }
+
+        // 4. Tolerancja 1 obcej nuty (nuta przejściowa / błąd mikrofonu)
+        {
+            ScaleDetectionQuery q;
+            // A molowa naturalna + pojedyncza obca nuta D# (3) o małej wadze
+            for (int pc : {9, 11, 0, 2, 4, 5, 7}) {
+                q.present[pc] = true;
+                q.weights[pc] = 4.0;
+            }
+            q.present[3] = true; // obcy dźwięk (glitched/passing tone)
+            q.weights[3] = 0.5;
+            q.firstPc = 9;
+            q.lastPc = 9;
+            q.bassPc = 9;
+            q.maxOutside = 1;
+
+            const auto rNear = detectScales(q);
+            CHECK(!rNear.near.empty());
+            bool foundAm = false;
+            for (const auto& m : rNear.near) {
+                if (m.rootPc == 9 && m.definition->id == "natural_minor") {
+                    foundAm = true;
+                    CHECK(m.outside == 1);
+                    CHECK(m.outsidePcs.size() == 1 && m.outsidePcs[0] == 3);
+                    CHECK(m.matchPct >= 95);
+                }
+            }
+            CHECK(foundAm);
+            CHECK(rNear.topTonicPc == 9);
+
+            // Ściśle (maxOutside = 0) nie powinno zwracać near
+            q.maxOutside = 0;
+            const auto rStrict = detectScales(q);
+            CHECK(rStrict.near.empty());
+        }
+
+        // 5. Filtry mode: pentatonic i modal oraz rootFilter
+        {
+            ScaleDetectionQuery q;
+            for (int pc : {9, 0, 2, 4, 7}) q.present[pc] = true; // A minor pentatonic
+            q.mode = "pentatonic";
+            q.rootFilter = 9;
+            const auto rPenta = detectScales(q);
+            CHECK(!rPenta.exact.empty());
+            CHECK(rPenta.exact.front().definition->id == "minor_pentatonic");
+            CHECK(rPenta.exact.front().rootPc == 9);
+
+            ScaleDetectionQuery qMod;
+            for (int pc : {2, 4, 5, 7, 9, 11, 0}) qMod.present[pc] = true;
+            qMod.mode = "modal";
+            qMod.rootFilter = 2;
+            const auto rMod = detectScales(qMod);
+            CHECK(!rMod.exact.empty());
+            CHECK(rMod.exact.front().definition->id == "dorian");
+            CHECK(rMod.exact.front().rootPc == 2);
+            CHECK(rMod.exact.front().scalePcs.size() == 7);
+        }
+
+        // 6. Niepełny zbiór -> withAdded zawiera missingPcs (brakujące nuty)
+        {
+            ScaleDetectionQuery q;
+            for (int pc : {9, 11, 0, 2, 4, 5}) q.present[pc] = true; // A-moll bez G (7)
+            q.rootFilter = 9;
+            q.mode = "minor";
+            const auto rInc = detectScales(q);
+            bool foundMissingG = false;
+            for (const auto& m : rInc.withAdded) {
+                if (m.rootPc == 9 && m.definition->id == "natural_minor") {
+                    foundMissingG = (m.missingPcs.size() == 1 && m.missingPcs[0] == 7);
+                }
+            }
+            CHECK(foundMissingG);
+        }
+    }
 
     std::cout << "========================================\n"
               << "Wynik testow: " << g_passed << " zaliczonych, "

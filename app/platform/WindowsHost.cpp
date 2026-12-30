@@ -10,8 +10,10 @@
 #endif
 #include <windows.h>
 #include <shellapi.h>
+#include <shlobj.h>
 
 #include <cstdio>
+#include <cstring>
 #include <cwchar>
 #include <filesystem>
 #include <ios>
@@ -317,17 +319,141 @@ void attachConsoleIfPresent() noexcept {
     }
 }
 
+ClipboardFileResult copyFileToSystemClipboard(const std::filesystem::path& filePath) {
+    ClipboardFileResult result{};
+    std::error_code ec;
+    if (filePath.empty() || !std::filesystem::exists(filePath, ec)) {
+        result.method = "win32_hdrop";
+        result.error = "Plik nie istnieje";
+        return result;
+    }
+
+    const std::filesystem::path absPath = std::filesystem::absolute(filePath, ec);
+    std::filesystem::path normPath = (ec ? filePath : absPath);
+    normPath.make_preferred();
+    const std::wstring widePath = normPath.wstring();
+    if (widePath.empty()) {
+        result.method = "win32_hdrop";
+        result.error = "Pusta sciezka pliku";
+        return result;
+    }
+
+    // CF_HDROP wymaga podwójnego zera kończącego listę ścieżek UTF-16.
+    const std::size_t pathBytes = (widePath.size() + 2) * sizeof(wchar_t);
+    const std::size_t totalBytes = sizeof(DROPFILES) + pathBytes;
+    HGLOBAL hDrop = ::GlobalAlloc(GMEM_MOVEABLE | GMEM_ZEROINIT, totalBytes);
+    if (hDrop == nullptr) {
+        result.method = "win32_hdrop";
+        result.error = "Blad alokacji pamieci schowka";
+        return result;
+    }
+
+    void* mem = ::GlobalLock(hDrop);
+    if (mem == nullptr) {
+        ::GlobalFree(hDrop);
+        result.method = "win32_hdrop";
+        result.error = "Blad blokowania pamieci schowka";
+        return result;
+    }
+    DROPFILES df{};
+    df.pFiles = static_cast<DWORD>(sizeof(DROPFILES));
+    df.fWide = TRUE;
+    std::memcpy(mem, &df, sizeof(DROPFILES));
+    std::memcpy(static_cast<unsigned char*>(mem) + sizeof(DROPFILES),
+                widePath.c_str(),
+                (widePath.size() + 1) * sizeof(wchar_t));
+    ::GlobalUnlock(hDrop);
+
+    bool opened = false;
+    for (int attempt = 0; attempt < 8; ++attempt) {
+        if (::OpenClipboard(nullptr)) {
+            opened = true;
+            break;
+        }
+        ::Sleep(15);
+    }
+    if (!opened) {
+        ::GlobalFree(hDrop);
+        result.method = "win32_hdrop";
+        result.error = "Schowek jest zajety przez inny proces";
+        return result;
+    }
+
+    if (!::EmptyClipboard()) {
+        ::CloseClipboard();
+        ::GlobalFree(hDrop);
+        result.method = "win32_hdrop";
+        result.error = "Nie udalo sie wyczyscic schowka";
+        return result;
+    }
+
+    if (::SetClipboardData(CF_HDROP, hDrop) == nullptr) {
+        ::CloseClipboard();
+        ::GlobalFree(hDrop);
+        result.method = "win32_hdrop";
+        result.error = "Nie udalo sie zapisac pliku do schowka";
+        return result;
+    }
+
+    // Opcjonalnie oznacz operację jako kopiowanie (DROPEFFECT_COPY = 1).
+    const UINT dropEffectFmt = ::RegisterClipboardFormatW(L"Preferred DropEffect");
+    if (dropEffectFmt != 0) {
+        HGLOBAL hEff = ::GlobalAlloc(GMEM_MOVEABLE | GMEM_ZEROINIT, sizeof(DWORD));
+        if (hEff != nullptr) {
+            void* effPtr = ::GlobalLock(hEff);
+            if (effPtr != nullptr) {
+                constexpr DWORD kDropEffectCopy = 1;
+                std::memcpy(effPtr, &kDropEffectCopy, sizeof(DWORD));
+                ::GlobalUnlock(hEff);
+                if (::SetClipboardData(dropEffectFmt, hEff) == nullptr) {
+                    ::GlobalFree(hEff);
+                }
+            } else {
+                ::GlobalFree(hEff);
+            }
+        }
+    }
+
+    ::CloseClipboard();
+    result.copied = true;
+    result.method = "win32_hdrop";
+    return result;
+}
+
 } // namespace gitara::platform
 
 #else
 
 #include <cstdlib>
 #include <filesystem>
+#include <fstream>
 #include <string>
 #include <system_error>
 
 namespace gitara::platform {
 namespace {
+
+std::string percentEncodeFilePathUri(const std::string& absPath) {
+    static constexpr char kHex[] = "0123456789ABCDEF";
+    std::string out = "file://";
+    out.reserve(absPath.size() + 16);
+    for (unsigned char c : absPath) {
+        const bool safe =
+            (c >= 'a' && c <= 'z') ||
+            (c >= 'A' && c <= 'Z') ||
+            (c >= '0' && c <= '9') ||
+            c == '/' || c == '-' || c == '_' || c == '.' || c == '~';
+        if (safe) {
+            out.push_back(static_cast<char>(c));
+        } else {
+            out.push_back('%');
+            out.push_back(kHex[(c >> 4) & 0x0f]);
+            out.push_back(kHex[c & 0x0f]);
+        }
+    }
+    out += "\r\n";
+    return out;
+}
 
 std::string shellSingleQuote(const std::string& s) {
     std::string out;
@@ -408,6 +534,66 @@ void closeBrowserHandle(BrowserLaunchResult& res) noexcept {
 }
 
 void attachConsoleIfPresent() noexcept {}
+
+ClipboardFileResult copyFileToSystemClipboard(const std::filesystem::path& filePath) {
+    ClipboardFileResult result{};
+    const char* wayland = std::getenv("WAYLAND_DISPLAY");
+    const char* x11 = std::getenv("DISPLAY");
+    const bool hasWayland = (wayland != nullptr && wayland[0] != '\0');
+    const bool hasX11 = (x11 != nullptr && x11[0] != '\0');
+    if (!hasWayland && !hasX11) {
+        result.method = "none";
+        result.error = "Brak sesji graficznej";
+        return result;
+    }
+
+    std::error_code ec;
+    if (filePath.empty() || !std::filesystem::exists(filePath, ec)) {
+        result.method = "none";
+        result.error = "Plik nie istnieje";
+        return result;
+    }
+
+    const std::filesystem::path absPath = std::filesystem::absolute(filePath, ec);
+    const std::string uriPayload = percentEncodeFilePathUri((ec ? filePath : absPath).string());
+    const std::filesystem::path uriFile = filePath.parent_path() / ".clip_uri_list.tmp";
+    {
+        std::ofstream ofs(uriFile, std::ios::binary | std::ios::trunc);
+        if (!ofs.is_open()) {
+            result.method = "none";
+            result.error = "Nie udalo sie przygotowac listy URI";
+            return result;
+        }
+        ofs.write(uriPayload.data(), static_cast<std::streamsize>(uriPayload.size()));
+    }
+
+    const std::string qUri = shellSingleQuote(uriFile.string());
+    if (hasWayland) {
+        const std::string cmd =
+            "command -v wl-copy >/dev/null 2>&1 && wl-copy --type text/uri-list < " + qUri + " >/dev/null 2>&1";
+        if (std::system(cmd.c_str()) == 0) {
+            std::filesystem::remove(uriFile, ec);
+            result.copied = true;
+            result.method = "wl-copy";
+            return result;
+        }
+    }
+    if (hasX11) {
+        const std::string cmd =
+            "command -v xclip >/dev/null 2>&1 && xclip -selection clipboard -t text/uri-list -i < " + qUri + " >/dev/null 2>&1";
+        if (std::system(cmd.c_str()) == 0) {
+            std::filesystem::remove(uriFile, ec);
+            result.copied = true;
+            result.method = "xclip";
+            return result;
+        }
+    }
+
+    std::filesystem::remove(uriFile, ec);
+    result.method = "none";
+    result.error = "Brak wl-copy/xclip";
+    return result;
+}
 
 } // namespace gitara::platform
 

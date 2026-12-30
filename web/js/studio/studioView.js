@@ -25,6 +25,7 @@ import {
   cloneSong,
   collectSelectedPhraseNotes,
   copyDrumGridToAllMeasures,
+  createBeat,
   createDemoSong,
   createEmptyMeasure,
   createEmptySong,
@@ -4717,6 +4718,58 @@ function importChordProgression(chords, opts = {}) {
     replaceSong: opts.replaceSong !== false
   });
 
+  const chordTrackRef = studioUi.song?.tracks?.[0];
+  const hasCompiledBeats = Array.isArray(chords) && chords.some(ch => Array.isArray(ch?.beats) && ch.beats.length > 0);
+  if (hasCompiledBeats && chordTrackRef && Array.isArray(chordTrackRef.measures)) {
+    const customMeasures = [];
+    (Array.isArray(chords) ? chords : []).forEach((ch, idx) => {
+      const m = createEmptyMeasure(num, den, '', false);
+      if (ch.sectionName) m.sectionMarker = ch.sectionName;
+      if (Array.isArray(ch.beats) && ch.beats.length > 0) {
+        m.beats = ch.beats.map(b => createBeat({
+          duration: b.duration ?? 0,
+          dotted: Boolean(b.dotted),
+          isRest: Boolean(b.rest || b.isRest),
+          chordSymbol: b.chordSymbol || '',
+          palmMute: Boolean(b.palmMute),
+          letRing: Boolean(b.letRing),
+          notes: Array.isArray(b.notes) ? b.notes.map(n => ({
+            string: n.string,
+            fret: n.fret,
+            tied: Boolean(n.tied),
+            palmMute: Boolean(n.palmMute || b.palmMute),
+            letRing: Boolean(n.letRing || b.letRing)
+          })) : []
+        }));
+      } else {
+        const notes = [];
+        if (Array.isArray(ch.frets)) {
+          ch.frets.forEach((f, sIdx) => {
+            if (Number.isFinite(f) && f >= 0) notes.push({ string: sIdx, fret: f });
+          });
+        }
+        m.beats = [createBeat({
+          duration: ch.duration ?? -2,
+          chordSymbol: ch.symbol || `Akord ${idx + 1}`,
+          notes
+        })];
+      }
+      customMeasures.push(m);
+    });
+    if (customMeasures.length > 0) {
+      chordTrackRef.measures = customMeasures;
+      studioUi.song.tracks.forEach(tr => {
+        if (!tr || tr === chordTrackRef) return;
+        const isDrum = tr.instrumentType === 'drums' || tr.isPercussion;
+        tr.measures = customMeasures.map(refM => {
+          const nm = createEmptyMeasure(num, den, isDrum ? (opts.drumBlockId || 'rock_8th') : '', isDrum);
+          if (refM.sectionMarker) nm.sectionMarker = refM.sectionMarker;
+          return nm;
+        });
+      });
+    }
+  }
+
   if (studioUi.song) {
     if (Number.isInteger(opts.keyRootPc)) {
       studioUi.song.keyRootPc = ((opts.keyRootPc % 12) + 12) % 12;
@@ -4730,7 +4783,45 @@ function importChordProgression(chords, opts = {}) {
         if (barSectionMarkers[mIdx]) m.sectionMarker = barSectionMarkers[mIdx];
       });
     }
-    if (opts.createLeadTrack && chordTrack && studioUi.song.tracks.length >= 2) {
+    if (opts.drumBlockId) {
+      const drumTrack = studioUi.song.tracks.find(t => t && (t.instrumentType === 'drums' || t.isPercussion));
+      if (drumTrack && Array.isArray(drumTrack.measures)) {
+        drumTrack.measures.forEach(m => { m.drumBlockId = opts.drumBlockId; });
+      }
+    }
+    if (opts.createBassTrack && chordTrack && studioUi.song.tracks.length < MAX_STUDIO_TRACKS) {
+      const mCount = Math.max(1, chordTrack.measures.length);
+      const bassTrack = createTrackPreset('bass', mCount, num, den);
+      const openG = Array.isArray(chordTrack.openStringMidis) && chordTrack.openStringMidis.length >= 4
+        ? chordTrack.openStringMidis
+        : [40, 45, 50, 55, 59, 64];
+      const openB = bassTrack.openStringMidis || [28, 33, 38, 43];
+      bassTrack.measures.forEach((bm, mIdx) => {
+        const refM = chordTrack.measures[mIdx];
+        if (refM?.sectionMarker) bm.sectionMarker = refM.sectionMarker;
+        const firstPlayed = refM?.beats?.find(b => b && !b.isRest && Array.isArray(b.notes) && b.notes.length > 0);
+        if (firstPlayed) {
+          const lowest = firstPlayed.notes.reduce((a, b) => (a.string <= b.string ? a : b));
+          let bassMidi = (openG[lowest.string] ?? 40) + (Number(lowest.fret) || 0) - 12;
+          while (bassMidi < openB[0]) bassMidi += 12;
+          let bestS = 0;
+          let bestF = 0;
+          let bestScore = 999;
+          for (let s = 0; s < openB.length; s++) {
+            const f = bassMidi - openB[s];
+            if (f >= 0 && f <= 12 && f < bestScore) { bestScore = f; bestS = s; bestF = f; }
+          }
+          bm.beats = refM.beats.map(b => createBeat({
+            duration: b.duration ?? 0,
+            dotted: Boolean(b.dotted),
+            isRest: Boolean(b.isRest),
+            notes: b.isRest ? [] : [{ string: bestS, fret: bestF, tied: Boolean(b.notes?.[0]?.tied) }]
+          }));
+        }
+      });
+      studioUi.song.tracks.push(bassTrack);
+    }
+    if (opts.createLeadTrack && chordTrack && studioUi.song.tracks.length >= 2 && studioUi.song.tracks.length < MAX_STUDIO_TRACKS) {
       chordTrack.name = 'Podkład (Akordy)';
       const mCount = Math.max(1, chordTrack.measures.length);
       const leadTrack = createTrackPreset('guitar2', mCount, num, den);
@@ -4762,6 +4853,9 @@ function importChordProgression(chords, opts = {}) {
     } else {
       studioUi.proBackup = null;
       if (studioUi.studioPrefs?.uiMode !== 'pro') enterSimpleModeProjection();
+      player.setActiveTrack(0);
+      reloadPlayerFromSong();
+      if (studioUi.lastStageEl && studioUi.lastStageEl.isConnected) renderAllStudio();
     }
   }
 }

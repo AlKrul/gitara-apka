@@ -6,12 +6,12 @@ Samodzielna aplikacja gitarowa na Windows i Linux, oparta na C++20, WebGL2 oraz 
 
 ## Najważniejsze funkcje
 
-- **Gryf i Teoria** — interaktywny gryf dla różnych strojów i liczby strun, skale z opcjonalnym wyróżnieniem szkieletu pentatoniki, koło kwintowe, akordy, przewroty oraz wybór zakresu progów.
+- **Gryf i Teoria** — interaktywny gryf dla różnych strojów i liczby strun, skale z opcjonalnym wyróżnieniem szkieletu pentatoniki, **wykrywanie skali na żywo** (ważone dopasowanie toniki i tolerancja nut przejściowych), koło kwintowe, akordy, przewroty oraz wybór zakresu progów.
 - **Trening** — Sweep Picking z całą kolejnością lub izolacją klikniętego taktu, arpeggia, flażolety oraz kształcenie słuchu.
-- **Kompozytor** — układanie progresji akordów z podpowiedziami harmonicznymi w trybach *Auto / Podtrzymaj / Domknij* oraz ścisłym lub z kolorem, Pulpit Biblioteki z folderami i bezpośredni eksport do Studio TAB.
-- **Studio TAB** — wielościeżkowy edytor tabulatury i nut z trybami `Edycja / Odsłuch`, pętlą A–B, bezpośrednim edytorem BPM, klockowym metronomem, sekwencerem perkusji, obsługą SoundFont2 `.sf2` oraz importem i eksportem GP5, MIDI i JSON.
-- **Wizualizer 3D** — gryf 3D WebGL2 zsynchronizowany z tabulaturą: 2 przełączane style widoku `Nuty` oraz `Progi Pro` i 5 modeli gitar: *Superstrat*, *Superstrat FR / Floyd Rose*, *Les Paul*, *Akustyk*, *Bas 4-str.* Za gitarą do wyboru scenerie 3D (ściana wzmacniaczy, scena, studio, klub, pustynia lub ciemne tło). Kamera: suwak kąta 0–75°, środkowy przycisk myszy + przeciągnięcie przesuwa wzdłuż gryfu, kółko przybliża, dwuklik resetuje
-- **Stroik DSP i Mikrofon na żywo** — stabilizowany stroik z kalibracją A4 w zakresie 432–448 Hz oraz polifoniczne rozpoznawanie dźwięków i akordów przez **PitchPlease WASM** i [dechorder](https://github.com/Airflame/dechorder).
+- **Kompozytor** — układanie progresji akordów z podpowiedziami harmonicznymi w trybach *Auto / Podtrzymaj / Domknij* oraz ścisłym lub z kolorem, przełączanie równoważnych pozycji i oktaw dla własnych chwytów, zintegrowany **Asystent AI** (opcjonalnie Google AI Studio, DeepSeek lub OpenAI-compatible przez lokalne proxy, 8 szablonów gatunkowych offline, kompilator rytmu i animowana maskotka gitarowa), **eksport i kopiowanie sekcji lub całego utworu do MP3** (128 kbps offline, kopiowanie gotowego pliku do schowka systemowego), Pulpit Biblioteki z folderami i bezpośredni eksport do Studio TAB.
+- **Studio TAB** — wielościeżkowy edytor tabulatury i nut z trybami `Edycja / Odsłuch`, pętlą A–B, bezpośrednim edytorem BPM, klockowym metronomem, sekwencerem perkusji, obsługą SoundFont2 `.sf2`, importem rytmiki i automatycznym generowaniem ścieżki basowej z Kompozytora/AI oraz importem **GP3–GP5, MIDI i JSON** i eksportem GP5, MIDI i JSON.
+- **Wizualizer 3D** — gryf 3D WebGL2 zsynchronizowany z tabulaturą: 2 przełączane style widoku `Nuty` oraz `Progi Pro`, szklana kulka 3D, mikser ścieżek, grupowany wybór źródła tabulatury i 5 modeli gitar: *Superstrat*, *Superstrat FR / Floyd Rose*, *Les Paul*, *Akustyk*, *Bas 4-str.* Za gitarą do wyboru 4 scenerie 3D: ciemne tło (domyślne), studio nagraniowe, klub z cegły i neonem lub pustynia o zachodzie. Kamera: suwak kąta 0–75°, środkowy przycisk myszy + przeciągnięcie przesuwa wzdłuż gryfu, kółko przybliża, dwuklik resetuje.
+- **Stroik DSP i Mikrofon na żywo** — stabilizowany stroik z kalibracją A4 w zakresie 432–448 Hz oraz polifoniczne rozpoznawanie dźwięków i akordów przez **PitchPlease WASM** i [dechorder](https://github.com/Airflame/dechorder), współpracujące z wykrywaniem skali na żywo.
 
 ---
 
@@ -108,8 +108,8 @@ Każdy push na gałąź `main` automatycznie uruchamia workflow `.github/workflo
 | `libs/score` | Model zapisu nutowego/TAB, kodek JSON oraz eksport GP5 i MIDI |
 | `libs/dsp` | Detekcja wysokości dźwięku, ataku i akordów, synteza Karplus-Strong |
 | `libs/engine` | Silnik ćwiczeń, metronom, kształcenie słuchu, progresje i sesje |
-| `app/` | Punkt wejścia `Main.cpp`, wbudowany interfejs `DesktopGuiHtml.h`, warstwa platformowa i auto-updater w `app/platform/` |
-| `web/` | Moduły JS: `chordComposer.js`, `studio/`, `guitar3d/`, `neckVisualizer3d.js`, `dsp/`, `PitchPlease` WASM, `dechorder` |
+| `app/` | Punkt wejścia `Main.cpp`, wbudowany interfejs `DesktopGuiHtml.h`, warstwa platformowa, auto-updater, klient/proxy AI (`AiHttpClient`) i natywna obsługa schowka systemowego w `app/platform/` |
+| `web/` | Moduły JS: `chordComposer.js`, `ai/` (Kompozytor AI, kompilator rytmu, wzorce gatunków, maskotka), `audio/` i `vendor/lamejs/` (eksport MP3 offline), `studio/`, `guitar3d/`, `neckVisualizer3d.js`, `dsp/`, `PitchPlease` WASM, `dechorder` |
 | `tools/` | Pakowanie zasobów `GITAPAK1` w `pack_assets.py`, ikony i manifesty wydań |
 | `tests/` | Testy C++ w `test_main.cpp` oraz testy jednostkowe i regresyjne JS |
 | `Makefile`, `CMakeLists.txt`, `build.bat` | Skrypty budowania i weryfikacji dla Linuxa, WSL i Windowsa |

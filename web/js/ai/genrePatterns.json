@@ -1,0 +1,273 @@
+{
+  "version": 1,
+  "description": "Lokalna baza abstrakcyjnych wzorcow gatunkowych (niezalezna od tonacji) dla Kompozytora AI i szablonow offline.",
+  "genres": [
+    {
+      "id": "classic_metal_nwobhm",
+      "namePl": "Classic Metal / NWOBHM",
+      "bpmRange": [128, 162],
+      "defaultBpm": 144,
+      "preferredScales": ["natural_minor", "phrygian", "harmonic_minor"],
+      "defaultScaleId": "natural_minor",
+      "defaultDrumBlockId": "hard_rock",
+      "defaultRhythmId": "gallop",
+      "techniquesPl": [
+        "Galop ósemka + dwie szesnastki na pustej strunie E/A",
+        "Harmonia drugiej gitary w tercjach równoległych",
+        "Przejście VI–VII–i z akcentem na końcu 4. taktu"
+      ],
+      "motifTipsPl": [
+        "Zwrotkę oprzyj na niskim tłumionym galopie i zostaw miejsce w 4. takcie na podciągnięcie lub przejście",
+        "W refrenie otwórz akordy z dłuższym sustainem (1+1+2 albo 2+2)"
+      ],
+      "sectionTemplates": {
+        "Intro": [
+          { "deg": 1, "chordType": "5", "rhythm": [0.5, 0.25, 0.25, 0.5, 0.25, 0.25, 0.5, 0.25, 0.25, 0.5, 0.25, 0.25], "style": "gallop", "octave": "near" },
+          { "deg": 6, "chordType": "5", "rhythm": [1, 1, 2], "style": "strum", "octave": "near" },
+          { "deg": 7, "chordType": "5", "rhythm": [1, 1, 2], "style": "strum", "octave": "near" },
+          { "deg": 1, "chordType": "5", "rhythm": [2, 2], "style": "palm_mute", "octave": "near" }
+        ],
+        "Zwrotka": [
+          { "deg": 1, "chordType": "5", "rhythm": [0.5, 0.25, 0.25, 0.5, 0.25, 0.25, 0.5, 0.25, 0.25, 0.5, 0.25, 0.25], "style": "gallop", "octave": "near" },
+          { "deg": 6, "chordType": "5", "rhythm": [0.5, 0.25, 0.25, 0.5, 0.25, 0.25, 0.5, 0.25, 0.25, 0.5, 0.25, 0.25], "style": "gallop", "octave": "near" },
+          { "deg": 7, "chordType": "5", "rhythm": [1.5, 1.5, 1], "style": "palm_mute", "octave": "near" },
+          { "deg": 6, "chordType": "5", "splitDeg": 7, "splitType": "5", "rhythm": [2, 2], "style": "strum", "octave": "near" }
+        ],
+        "Refren": [
+          { "deg": 1, "chordType": "minor", "rhythm": [1, 1, 2], "style": "strum", "octave": "near" },
+          { "deg": 6, "chordType": "major", "rhythm": [1, 1, 2], "style": "strum", "octave": "near" },
+          { "deg": 3, "chordType": "major", "rhythm": [1.5, 1.5, 1], "style": "strum", "octave": "up" },
+          { "deg": 7, "chordType": "major", "rhythm": [1, 1, 2], "style": "strum", "octave": "near" }
+        ],
+        "Bridge": [
+          { "deg": 4, "chordType": "5", "rhythm": [4], "style": "strum", "octave": "near" },
+          { "deg": 6, "chordType": "5", "rhythm": [2, 2], "style": "palm_mute", "octave": "near" },
+          { "deg": 5, "chordType": "5", "rhythm": [1, 1, 2], "style": "strum", "octave": "up" },
+          { "deg": 7, "chordType": "5", "rhythm": [1, 1, 1.5, 0.5], "style": "palm_mute", "octave": "near" }
+        ]
+      }
+    },
+    {
+      "id": "thrash_metal",
+      "namePl": "Thrash Metal",
+      "bpmRange": [160, 198],
+      "defaultBpm": 176,
+      "preferredScales": ["phrygian", "locrian", "natural_minor"],
+      "defaultScaleId": "phrygian",
+      "defaultDrumBlockId": "metal_double_kick",
+      "defaultRhythmId": "rock_8ths_pm",
+      "techniquesPl": [
+        "Agresywny pedał palm-mute na najniższej strunie",
+        "Napięcie półtonowe i–♭II (skala frygijska)",
+        "Urwane akcenty 3+3+2 bez długiego wybrzmiewania"
+      ],
+      "motifTipsPl": [
+        "Zbuduj kontrast między gęstym tłumionym biciem a pojedynczym otwartym power chordem",
+        "W 4. takcie wrzuć chromatyczne zejście lub tryton"
+      ],
+      "sectionTemplates": {
+        "Zwrotka": [
+          { "deg": 1, "chordType": "5", "rhythm": [0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5], "style": "palm_mute", "octave": "near" },
+          { "deg": 2, "chordType": "5", "rhythm": [1.5, 1.5, 1], "style": "palm_mute", "octave": "near" },
+          { "deg": 1, "chordType": "5", "rhythm": [0.5, 0.25, 0.25, 0.5, 0.25, 0.25, 0.5, 0.25, 0.25, 0.5, 0.25, 0.25], "style": "gallop", "octave": "near" },
+          { "deg": 3, "chordType": "5", "splitDeg": 2, "splitType": "5", "rhythm": [2, 2], "style": "strum", "octave": "near" }
+        ],
+        "Refren": [
+          { "deg": 1, "chordType": "5", "rhythm": [1, 1, 2], "style": "strum", "octave": "near" },
+          { "deg": 7, "chordType": "5", "rhythm": [1.5, 1.5, 1], "style": "strum", "octave": "near" },
+          { "deg": 6, "chordType": "5", "rhythm": [1, 1, 2], "style": "strum", "octave": "near" },
+          { "deg": 2, "chordType": "5", "rhythm": [1, 1, 1, 1], "style": "palm_mute", "octave": "near" }
+        ]
+      }
+    },
+    {
+      "id": "classic_rock",
+      "namePl": "Classic Rock / Hard Rock",
+      "bpmRange": [98, 134],
+      "defaultBpm": 116,
+      "preferredScales": ["natural_minor", "mixolydian", "major"],
+      "defaultScaleId": "natural_minor",
+      "defaultDrumBlockId": "hard_rock",
+      "defaultRhythmId": "three_sustain",
+      "techniquesPl": [
+        "Otwarte power chordy i trójdźwięki z biciem 1+1+2",
+        "Synkopa rockowa 3+3+2 w przejściach przed refrenem",
+        "Podział 4. taktu na 2+2 dla mocniejszego wejścia w kolejny takt"
+      ],
+      "motifTipsPl": [
+        "Nie graj 4 równych ćwierćnut w każdym takcie — użyj 1+1+2 albo 1.5+1.5+1",
+        "W refrenie przejdź na pełniejsze akordy durowe/molowe"
+      ],
+      "sectionTemplates": {
+        "Zwrotka": [
+          { "deg": 1, "chordType": "5", "rhythm": [1, 1, 2], "style": "strum", "octave": "near" },
+          { "deg": 7, "chordType": "5", "rhythm": [1.5, 1.5, 1], "style": "palm_mute", "octave": "near" },
+          { "deg": 6, "chordType": "5", "rhythm": [1, 1, 2], "style": "strum", "octave": "near" },
+          { "deg": 4, "chordType": "5", "splitDeg": 5, "splitType": "5", "rhythm": [2, 2], "style": "strum", "octave": "near" }
+        ],
+        "Refren": [
+          { "deg": 6, "chordType": "major", "rhythm": [1.5, 1.5, 1], "style": "strum", "octave": "near" },
+          { "deg": 7, "chordType": "major", "rhythm": [1, 1, 2], "style": "strum", "octave": "near" },
+          { "deg": 1, "chordType": "minor", "rhythm": [1, 1, 1.5, 0.5], "style": "strum", "octave": "up" },
+          { "deg": 3, "chordType": "major", "splitDeg": 7, "splitType": "major", "rhythm": [2, 2], "style": "strum", "octave": "near" }
+        ]
+      }
+    },
+    {
+      "id": "rock_ballad",
+      "namePl": "Ballada Rockowa",
+      "bpmRange": [66, 88],
+      "defaultBpm": 76,
+      "preferredScales": ["natural_minor", "major", "dorian"],
+      "defaultScaleId": "natural_minor",
+      "defaultDrumBlockId": "rock_8th",
+      "defaultRhythmId": "arpeggio_8th",
+      "techniquesPl": [
+        "Rozłożone arpeggio ósemkowe z let ring w zwrotce",
+        "Akordy add9 / sus2 / sus4 dla szerokiego brzmienia",
+        "Kulminacja refrenu na pełnych, długich uderzeniach 1+1+2"
+      ],
+      "motifTipsPl": [
+        "Zostaw przestrzeń w zwrotce na wokal lub melodyjny lead",
+        "W przedostatnim takcie bridge'a wrzuć V7 albo sus4 przed wejściem refrenu"
+      ],
+      "sectionTemplates": {
+        "Intro": [
+          { "deg": 1, "chordType": "minor", "rhythm": [0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5], "style": "arpeggio_8th", "octave": "near" },
+          { "deg": 6, "chordType": "major", "rhythm": [0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5], "style": "arpeggio_8th", "octave": "near" },
+          { "deg": 3, "chordType": "major", "rhythm": [0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5], "style": "arpeggio_8th", "octave": "near" },
+          { "deg": 7, "chordType": "major", "rhythm": [1, 1, 2], "style": "strum", "octave": "near" }
+        ],
+        "Zwrotka": [
+          { "deg": 1, "chordType": "minor", "rhythm": [0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5], "style": "arpeggio_8th", "octave": "near" },
+          { "deg": 4, "chordType": "minor", "rhythm": [0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5], "style": "arpeggio_8th", "octave": "near" },
+          { "deg": 6, "chordType": "major", "rhythm": [1, 1, 2], "style": "strum", "octave": "near" },
+          { "deg": 5, "chordType": "minor", "splitDeg": 7, "splitType": "major", "rhythm": [2, 2], "style": "strum", "octave": "near" }
+        ],
+        "Refren": [
+          { "deg": 6, "chordType": "major", "rhythm": [1, 1, 2], "style": "strum", "octave": "near" },
+          { "deg": 3, "chordType": "major", "rhythm": [1, 1, 2], "style": "strum", "octave": "up" },
+          { "deg": 7, "chordType": "major", "rhythm": [1.5, 1.5, 1], "style": "strum", "octave": "near" },
+          { "deg": 1, "chordType": "minor", "rhythm": [4], "style": "strum", "octave": "near" }
+        ]
+      }
+    },
+    {
+      "id": "neoclassical_shred",
+      "namePl": "Neoklasyczny Shred",
+      "bpmRange": [116, 152],
+      "defaultBpm": 130,
+      "preferredScales": ["harmonic_minor", "melodic_minor", "natural_minor"],
+      "defaultScaleId": "harmonic_minor",
+      "defaultDrumBlockId": "metal_double_kick",
+      "defaultRhythmId": "sweep",
+      "techniquesPl": [
+        "Sweepy 1/16 po trójdźwiękach w skali molowej harmonicznej",
+        "Mocna dominanta V7 (np. E7 w A moll) rozwiązująca na i",
+        "Kontrast oktawowy między tematem a wariacją"
+      ],
+      "motifTipsPl": [
+        "Używaj kadencji i–iv–V7–i lub i–VI–iv–V7",
+        "W solówce zmieniaj oktawę na górę przy V7 przed kulminacją"
+      ],
+      "sectionTemplates": {
+        "Solo": [
+          { "deg": 1, "chordType": "minor", "rhythm": [0.25, 0.25, 0.25, 0.25, 0.25, 0.25, 0.25, 0.25, 0.25, 0.25, 0.25, 0.25, 0.25, 0.25, 0.25, 0.25], "style": "sweep", "octave": "up" },
+          { "deg": 4, "chordType": "minor", "rhythm": [0.25, 0.25, 0.25, 0.25, 0.25, 0.25, 0.25, 0.25, 0.25, 0.25, 0.25, 0.25, 0.25, 0.25, 0.25, 0.25], "style": "sweep", "octave": "up" },
+          { "deg": 5, "chordType": "7", "rhythm": [0.25, 0.25, 0.25, 0.25, 0.25, 0.25, 0.25, 0.25, 0.25, 0.25, 0.25, 0.25, 0.25, 0.25, 0.25, 0.25], "style": "sweep", "octave": "up" },
+          { "deg": 1, "chordType": "minor", "rhythm": [2, 2], "style": "strum", "octave": "up" }
+        ],
+        "Zwrotka": [
+          { "deg": 1, "chordType": "minor", "rhythm": [0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5], "style": "arpeggio_8th", "octave": "near" },
+          { "deg": 6, "chordType": "major", "rhythm": [0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5], "style": "arpeggio_8th", "octave": "near" },
+          { "deg": 4, "chordType": "minor", "rhythm": [1, 1, 2], "style": "strum", "octave": "near" },
+          { "deg": 5, "chordType": "7", "rhythm": [1, 1, 1, 1], "style": "strum", "octave": "up" }
+        ]
+      }
+    },
+    {
+      "id": "blues_rock",
+      "namePl": "Blues Rock",
+      "bpmRange": [80, 122],
+      "defaultBpm": 96,
+      "preferredScales": ["mixolydian", "blues", "minor_pentatonic"],
+      "defaultScaleId": "mixolydian",
+      "defaultDrumBlockId": "rock_8th",
+      "defaultRhythmId": "syncopated_332",
+      "techniquesPl": [
+        "Akordy septymowe dominantowe I7–IV7–V7",
+        "Lekko synkopowane bicie 1.5+1.5+1 i pauzy oddechowe",
+        "Podział turn-around w 4. takcie (V7 / IV7)"
+      ],
+      "motifTipsPl": [
+        "W blues-rocku trzymaj prostotę i mocny groove zamiast gęstych zmian co pół taktu"
+      ],
+      "sectionTemplates": {
+        "Zwrotka": [
+          { "deg": 1, "chordType": "7", "rhythm": [1.5, 1.5, 1], "style": "strum", "octave": "near" },
+          { "deg": 4, "chordType": "7", "rhythm": [1, 1, 2], "style": "strum", "octave": "near" },
+          { "deg": 1, "chordType": "7", "rhythm": [1.5, 1.5, 1], "style": "palm_mute", "octave": "near" },
+          { "deg": 5, "chordType": "7", "splitDeg": 4, "splitType": "7", "rhythm": [2, 2], "style": "strum", "octave": "near" }
+        ]
+      }
+    },
+    {
+      "id": "prog_rock",
+      "namePl": "Prog Rock / Modern",
+      "bpmRange": [92, 138],
+      "defaultBpm": 112,
+      "preferredScales": ["dorian", "lydian", "natural_minor"],
+      "defaultScaleId": "dorian",
+      "defaultDrumBlockId": "hard_rock",
+      "defaultRhythmId": "push_bar",
+      "techniquesPl": [
+        "Kolory doryckie (i–IV) i lidyjskie (I–II)",
+        "Wyprzedzenia rytmiczne 1+1+1.5+0.5",
+        "Połączenie arpeggiów 1/8 z synkopowanymi akcentami"
+      ],
+      "motifTipsPl": [
+        "Zostaw 1 dźwięk wspólny (np. prymę albo septymę) między zmieniającymi się akordami"
+      ],
+      "sectionTemplates": {
+        "Zwrotka": [
+          { "deg": 1, "chordType": "m7", "rhythm": [1, 1, 1.5, 0.5], "style": "strum", "octave": "near" },
+          { "deg": 4, "chordType": "7", "rhythm": [1.5, 1.5, 1], "style": "arpeggio_8th", "octave": "up" },
+          { "deg": 6, "chordType": "maj7", "rhythm": [1, 1, 2], "style": "strum", "octave": "near" },
+          { "deg": 5, "chordType": "m7", "splitDeg": 7, "splitType": "major", "rhythm": [2, 2], "style": "strum", "octave": "up" }
+        ]
+      }
+    },
+    {
+      "id": "pop_punk",
+      "namePl": "Pop-Punk / Alt Rock",
+      "bpmRange": [142, 184],
+      "defaultBpm": 162,
+      "preferredScales": ["major", "natural_minor"],
+      "defaultScaleId": "major",
+      "defaultDrumBlockId": "hard_rock",
+      "defaultRhythmId": "rock_8ths_pm",
+      "techniquesPl": [
+        "Szybkie ósemki palm-mute w zwrotce i otwarte uderzenia w refrenie",
+        "Klasyczne progresje I–V–vi–IV oraz vi–IV–I–V",
+        "Krótkie zatrzymanie przed wejściem refrenu (1+1+2)"
+      ],
+      "motifTipsPl": [
+        "W przedrefrenie zwolnij gęstość bicia z ósemek na 1+1+2, żeby refren uderzył mocniej"
+      ],
+      "sectionTemplates": {
+        "Zwrotka": [
+          { "deg": 1, "chordType": "5", "rhythm": [0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5], "style": "palm_mute", "octave": "near" },
+          { "deg": 5, "chordType": "5", "rhythm": [0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5], "style": "palm_mute", "octave": "near" },
+          { "deg": 6, "chordType": "5", "rhythm": [0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5], "style": "palm_mute", "octave": "near" },
+          { "deg": 4, "chordType": "5", "rhythm": [1, 1, 2], "style": "strum", "octave": "near" }
+        ],
+        "Refren": [
+          { "deg": 1, "chordType": "5", "rhythm": [1.5, 1.5, 1], "style": "strum", "octave": "near" },
+          { "deg": 5, "chordType": "5", "rhythm": [1.5, 1.5, 1], "style": "strum", "octave": "near" },
+          { "deg": 6, "chordType": "5", "rhythm": [1.5, 1.5, 1], "style": "strum", "octave": "near" },
+          { "deg": 4, "chordType": "5", "rhythm": [1, 1, 2], "style": "strum", "octave": "near" }
+        ]
+      }
+    }
+  ]
+}

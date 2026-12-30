@@ -46,6 +46,24 @@ inline constexpr const char* kDesktopGuiHtml = R"HTML(<!DOCTYPE html>
   scrollbar-width: thin;
   scrollbar-color: #3a3028 #14100d;
 }
+input, textarea, code, pre,
+.cc-copyable,
+.cc-slot-symbol,
+.cc-next-chip strong,
+.cc-deg-card strong,
+.cc-sugg-card strong,
+.cc-pill-btn strong,
+#fretboardToolbar strong,
+#fretboardToolbar strong span,
+#detectChordPcsLabel,
+#detectScaleList strong,
+#aiLabChatList {
+  user-select: text;
+  -webkit-user-select: text;
+}
+.cc-copyable, .cc-slot-symbol {
+  cursor: text;
+}
 ::-webkit-scrollbar {
   width: 8px;
   height: 8px;
@@ -234,7 +252,7 @@ body {
 .right-inspector {
   width: var(--right-inspector-w, 320px);
   min-width: 240px;
-  max-width: 580px;
+  max-width: 680px;
   flex-shrink: 0;
   background: var(--bg-panel);
   border-left: 1px solid var(--border);
@@ -705,7 +723,34 @@ select, input[type="number"] {
 .cc-prog-slot.playing {
   border-color: #4ade80 !important;
   box-shadow: 0 0 0 2px #4ade80, 0 0 12px rgba(74, 222, 128, 0.32) !important;
-  background: rgba(74, 222, 128, 0.12) !important;
+}
+.cc-prog-slot.multi-selected {
+  border-color: #38bdf8 !important;
+  box-shadow: 0 0 0 1.5px #38bdf8, 0 0 12px rgba(56, 189, 248, 0.28) !important;
+  background: rgba(56, 189, 248, 0.12);
+}
+.fretboard-custom-edit {
+  outline: 2px solid rgba(243, 146, 55, 0.82);
+  outline-offset: 2px;
+  border-radius: 10px;
+  box-shadow: 0 0 18px rgba(243, 146, 55, 0.22);
+}
+.ai-ctx-chip.is-playing {
+  border-color: #4ade80 !important;
+  box-shadow: 0 0 0 1.5px #4ade80, 0 0 10px rgba(74, 222, 128, 0.35);
+}
+#composerAiInspectorHost {
+  flex: 1 1 260px;
+  min-height: 260px;
+  margin-bottom: 24px;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg-card);
+  border: 1px solid rgba(56, 189, 248, 0.32);
+  border-radius: 10px;
+  overflow: hidden;
+  box-sizing: border-box;
 }
 .cc-sugg-grid {
   display: grid;
@@ -1019,6 +1064,31 @@ select, input[type="number"] {
 .cc-sec-action-btn:hover {
   color: var(--accent);
 }
+.cc-sec-mp3-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  background: rgba(243, 146, 55, 0.14);
+  border: 1px solid rgba(243, 146, 55, 0.45);
+  color: var(--accent);
+  border-radius: 5px;
+  padding: 1px 5px;
+  font-size: 10px;
+  font-weight: 800;
+  line-height: 1.3;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: 0.12s;
+}
+.cc-sec-mp3-btn:hover {
+  background: rgba(243, 146, 55, 0.26);
+  border-color: var(--accent);
+  color: var(--text);
+}
+.cc-sec-mp3-btn:disabled {
+  opacity: 0.55;
+  cursor: wait;
+}
 .cc-deg-num {
   display: inline-flex;
   align-items: center;
@@ -1067,6 +1137,111 @@ select, input[type="number"] {
 .list-row.selected {
   border-color: var(--accent);
   background: rgba(243, 146, 55, 0.12);
+}
+.detect-scale-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  min-height: 28px;
+}
+.detect-note-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  border: 1px solid rgba(74, 222, 128, 0.45);
+  background: rgba(74, 222, 128, 0.12);
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: 0.12s;
+}
+.detect-note-chip:hover {
+  border-color: #ef4444;
+  background: rgba(239, 68, 68, 0.16);
+}
+.detect-note-chip.is-tonic {
+  border-color: var(--accent);
+  background: rgba(243, 146, 55, 0.22);
+  color: var(--text);
+}
+.detect-note-chip.is-outside {
+  border-color: rgba(239, 68, 68, 0.65);
+  background: rgba(239, 68, 68, 0.16);
+  color: var(--text);
+}
+.detect-note-chip .chip-x {
+  color: var(--text-muted);
+  font-weight: 800;
+  font-size: 11px;
+  line-height: 1;
+}
+.detect-note-chip:hover .chip-x {
+  color: #f87171;
+}
+.detect-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 700;
+  border: 1px solid var(--border);
+  background: var(--bg-panel);
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+.detect-badge-pct {
+  border-color: rgba(74, 222, 128, 0.45);
+  background: rgba(74, 222, 128, 0.12);
+  color: #4ade80;
+}
+.detect-badge-pct.mid {
+  border-color: rgba(243, 146, 55, 0.5);
+  background: rgba(243, 146, 55, 0.14);
+  color: var(--accent);
+}
+.detect-badge-reason {
+  border-color: rgba(243, 146, 55, 0.42);
+  background: rgba(243, 146, 55, 0.12);
+  color: var(--accent);
+}
+.detect-badge-out {
+  border-color: rgba(239, 68, 68, 0.55);
+  background: rgba(239, 68, 68, 0.14);
+  color: #f87171;
+  cursor: pointer;
+}
+.detect-badge-out:hover {
+  background: rgba(239, 68, 68, 0.24);
+}
+.detect-row-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+.detect-row-btn {
+  padding: 2px 7px;
+  font-size: 11px;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: var(--bg-panel);
+  color: var(--text);
+  cursor: pointer;
+  font-weight: 700;
+}
+.detect-row-btn:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.detect-row-btn.is-active {
+  border-color: var(--accent);
+  background: rgba(243, 146, 55, 0.18);
+  color: var(--accent);
 }
 
 /* Studio Kształcenia Słuchu (.et-*) – autorski, modularny układ na tokenach motywu */
@@ -4549,12 +4724,13 @@ const state = {
   chordProgPlaying: false,
   chordProgPlayIdx: -1,
   chordComposerToast: '',
+  chordComposerToastHasMp3: false,
   chordComposerScaleId: 'natural_minor',
   chordComposerKeyRootPc: null,
   chordComposerSevenths: false,
   chordComposerStyle: 'auto', // 'auto' | 'triad' | 'seventh' | 'no3' | 'power'
-  chordComposerDirection: 'auto', // 'auto' | 'sustain' | 'resolve'
-  chordComposerScaleFreedom: 'practical', // 'strict' | 'practical'
+  chordComposerDirection: 'sustain', // 'sustain' | 'resolve'
+  chordComposerScaleFreedom: 'strict', // 'strict'
   chordComposerDisplayMode: 'voicing', // 'voicing' | 'lead' | 'custom'
   chordComposerSubPanel: 'diatonic', // 'diatonic' | 'compare' | 'advanced'
   chordCompareGroup: 'all', // 'all' | 'basic' | 'seventh' | 'extended' | 'altered'
@@ -4562,6 +4738,8 @@ const state = {
   composerCustomFrets: [-1, -1, -1, -1, -1, -1],
   composerCustomRootPc: null,
   composerCustomIntent: 'edit_slot', // 'edit_slot' | 'add_new'
+  composerSelectedSlots: [],
+  composerLastClickSlotIdx: -1,
   chordShowSlotEditorPanel: false,
   chordComposerShowMoreTools: false,
   chordComposerShowExtraTweaks: false,
@@ -4580,10 +4758,17 @@ const state = {
   selectedSearchScaleIdx: -1, // -1 = pokazuj tylko dźwięki akordu; >=0 = koloruj wg roli (zielony/żółty/czerwony)
   selectedSearchChordIdx: -1,
   searchLabelType: 'notes', // 'notes' | 'intervals' | 'tensions'
-  detectScaleMode: 'all', // 'all' | 'major' | 'minor'
+  detectScaleMode: 'all', // 'all' | 'major' | 'minor' | 'pentatonic' | 'modal'
+  detectScaleWindowMode: 'accumulate', // 'accumulate' | 'rolling'
+  detectScalePaused: false,
+  detectScaleAllowOutside: true,
   detectRootFilter: -1, // -1 = dowolna pryma, 0..11 = filtr prymy
   detectScalePcs: [], // wykryte klasy wysokości (tryb Wykryj skalę)
   detectScaleData: null,
+  detectScaleStats: { events: [], manualPcs: [], firstPc: -1, lastPc: -1, lowestMidi: null, lastRecordedTsByPc: {} },
+  detectScaleSelectedKey: null,
+  detectScaleHoverCandidate: null,
+  _lastDetectScaleQueryKey: '',
   // Stan Stroika
   tunerMode: 'guitar', // 'guitar' | 'chromatic'
   tunerDisplay: 'needle', // 'needle' | 'strobe'
@@ -7055,6 +7240,7 @@ function getViewDisplayName(mainView, subtab) {
     return map[subtab] || t('Gryf i Teoria', 'Fretboard & Theory');
   }
   const mainMap = {
+    ai_lab: t('Kompozytor AI (Lab)', 'AI Composer (Lab)'),
     ear: t('Kształcenie słuchu', 'Ear Training'),
     changes: t('Zmiany akordów', 'Chord Changes'),
     workshop: t('Biblioteka', 'Library'),
@@ -8384,7 +8570,7 @@ function setUiScaleMode(mode) {
 function clampRightInspectorWidth(w) {
   const n = Number(w);
   if (!Number.isFinite(n)) return 320;
-  return Math.max(240, Math.min(580, Math.round(n)));
+  return Math.max(240, Math.min(680, Math.round(n)));
 }
 
 function applyRightInspectorWidth(widthPx) {
@@ -8395,6 +8581,7 @@ function applyRightInspectorWidth(widthPx) {
     document.documentElement.style.setProperty('--right-inspector-w', `${clamped}px`);
     document.documentElement.style.setProperty('--right-inspector-scale', `${inspScale}`);
   }
+  if (aiMascotBuddyApi) aiMascotBuddyApi.refresh();
   return clamped;
 }
 
@@ -8425,6 +8612,7 @@ function applyPanelCollapseStates() {
   const edgeArrow = document.getElementById('rightEdgeArrow');
   const viewHidesInsp = (state.mainView === 'ear') ||
     (state.mainView === 'lab_visualizer') ||
+    (state.mainView === 'ai_lab') ||
     (state.mainView === 'settings') ||
     (state.mainView === 'workshop' && state.workshopSubView !== 'add_exercise' && state.workshopSubView !== 'new_session') ||
     (state.mainView === 'studio' && state.studioSubtab === 'library') ||
@@ -8447,6 +8635,7 @@ function applyPanelCollapseStates() {
   if (edgeArrow) {
     edgeArrow.textContent = state.rightInspectorHidden ? '‹' : '›';
   }
+  if (aiMascotBuddyApi) aiMascotBuddyApi.refresh();
 }
 
 function toggleMidiKeyboardPanel() {
@@ -8577,6 +8766,825 @@ function scrollExerciseTabTo(where) {
   wrap.scrollTo({ top: targetTop, behavior: 'smooth' });
 }
 
+let aiLabLoadPromise = null;
+let aiLabLoadError = '';
+let aiDrawerOpen = false;
+let aiMascotBuddyApi = null;
+let aiDrawerMounted = false;
+let composerAiHostEl = null;
+let composerMascotRailEl = null;
+
+function isInComposerMainView() {
+  return state.mainView === 'practice' && state.subtab === 'chord' && state.chordViewMode === 'composer';
+}
+
+function ensureComposerAiHostEl() {
+  if (!composerAiHostEl) {
+    composerAiHostEl = document.createElement('div');
+    composerAiHostEl.id = 'composerAiInspectorHost';
+  }
+  return composerAiHostEl;
+}
+
+function ensureComposerMascotRailEl() {
+  if (!composerMascotRailEl) {
+    composerMascotRailEl = document.createElement('div');
+    composerMascotRailEl.id = 'composerMascotRail';
+    composerMascotRailEl.className = 'ai-buddy-rail';
+  }
+  return composerMascotRailEl;
+}
+
+function detachComposerPersistentInspectorNodes(insp) {
+  if (composerAiHostEl && composerAiHostEl.parentNode === insp) {
+    composerAiHostEl.remove();
+  }
+  if (composerMascotRailEl && composerMascotRailEl.parentNode === insp) {
+    composerMascotRailEl.remove();
+  }
+}
+
+async function ensureAiDrawerMounted() {
+  const hostEl = ensureComposerAiHostEl();
+  const mod = await ensureAiLabLoaded();
+  if (!mod) return null;
+  if (!aiDrawerMounted && typeof mod.mountDrawer === 'function') {
+    await mod.mountDrawer(hostEl, buildAiLabHostApi(), { isStandalone: false });
+    aiDrawerMounted = true;
+  }
+  return mod;
+}
+
+async function setAiDrawerOpen(open) {
+  aiDrawerOpen = Boolean(open);
+  if (aiDrawerOpen && !isInComposerMainView()) {
+    switchMainSection('composer');
+    return;
+  }
+  if (aiDrawerOpen && state.rightInspectorHidden) {
+    state.rightInspectorHidden = false;
+    applyPanelCollapseStates();
+  }
+  const insp = document.getElementById('rightInspector');
+  if (aiDrawerOpen && isInComposerMainView()) {
+    if (insp) {
+      if (composerMascotRailEl && composerMascotRailEl.parentNode === insp) {
+        composerMascotRailEl.remove();
+      }
+      if (insp.children.length === 0) {
+        renderStageAndInspector();
+        if (aiMascotBuddyApi) aiMascotBuddyApi.refresh();
+        return;
+      }
+      const hostEl = ensureComposerAiHostEl();
+      if (hostEl.parentNode !== insp) {
+        insp.appendChild(hostEl);
+      }
+    }
+    await ensureAiDrawerMounted();
+  } else if (!aiDrawerOpen) {
+    if (insp && composerAiHostEl && composerAiHostEl.parentNode === insp) {
+      composerAiHostEl.remove();
+    }
+    if (isInComposerMainView() && insp) {
+      if (insp.children.length === 0) {
+        renderStageAndInspector();
+      } else {
+        insp.appendChild(ensureComposerMascotRailEl());
+      }
+    }
+  }
+  if (aiMascotBuddyApi) aiMascotBuddyApi.refresh();
+}
+
+function toggleAiDrawer() {
+  setAiDrawerOpen(!aiDrawerOpen);
+}
+
+async function openAiDrawerWithComposer(onlySelected = false, customRawText = '') {
+  await setAiDrawerOpen(true);
+  const mod = await ensureAiDrawerMounted();
+  if (!mod || typeof mod.syncExternalProgression !== 'function') return;
+  const host = buildAiLabHostApi();
+  let snap = null;
+  if (customRawText && window.ChordComposer) {
+    const parsed = window.ChordComposer.parseProgressionText(customRawText, state.accMode);
+    if (parsed.chords.length > 0) {
+      snap = {
+        sections: [{
+          id: 'sec_inp_ai',
+          name: 'Wpisana progresja',
+          bars: parsed.chords.map(c => ({
+            chord: c.symbol,
+            splitChord: '',
+            rhythm: [1, 1, 2],
+            style: 'strum',
+            octave: 'near',
+            locked: false
+          }))
+        }],
+        activeSectionIdx: 0,
+        keyRootPc: state.chordComposerKeyRootPc ?? parsed.chords[0].rootPc,
+        scaleId: state.chordComposerScaleId || 'natural_minor',
+        bpm: state.chordProgBpm || 116,
+        toastMsg: `Wciągnięto ${parsed.chords.length} ak. z pola tekstowego`
+      };
+    }
+  }
+  if (!snap) {
+    snap = onlySelected ? host.getComposerSelectionOrAllSnapshot() : host.getComposerSectionsSnapshot();
+    if (snap) snap.toastMsg = onlySelected && snap.selectedSummary ? `Przekazano: ${snap.selectedSummary}` : 'Pobrano sekcję z Kompozytora';
+  }
+  if (snap) mod.syncExternalProgression(snap, { focusPrompt: true, toastMsg: snap.toastMsg || '' });
+}
+
+async function initAiMascotAndDrawer() {
+  try {
+    const buddyMod = await import('/web/js/ai/aiMascotBuddy.js');
+    if (buddyMod && typeof buddyMod.mountAiMascotBuddy === 'function') {
+      aiMascotBuddyApi = buddyMod.mountAiMascotBuddy({
+        hostEl: ensureComposerMascotRailEl(),
+        onToggleDrawer: () => toggleAiDrawer(),
+        isDrawerOpen: () => aiDrawerOpen,
+        isVisible: () => isInComposerMainView() && !aiDrawerOpen && !state.rightInspectorHidden,
+        isAiBusy: () => Boolean(window.AiLabView && typeof window.AiLabView.isAiBusy === 'function' && window.AiLabView.isAiBusy())
+      });
+      window.addEventListener('resize', () => { if (aiMascotBuddyApi) aiMascotBuddyApi.refresh(); });
+    }
+  } catch (e) {
+    console.warn('AiMascotBuddy init failed:', e);
+  }
+}
+
+const AI_SETTINGS_DEFAULTS = {
+  google_ai_studio: {
+    baseUrl: 'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions',
+    model: 'gemini-2.5-flash',
+    suggestions: ['gemini-2.5-flash', 'gemini-2.5-pro']
+  },
+  deepseek: {
+    baseUrl: 'https://api.deepseek.com/chat/completions',
+    model: 'deepseek-chat',
+    suggestions: ['deepseek-chat', 'deepseek-reasoner']
+  },
+  openai: {
+    baseUrl: 'https://api.openai.com/v1/chat/completions',
+    model: 'gpt-4o',
+    suggestions: ['gpt-4o', 'gpt-4.1', 'o4-mini']
+  },
+  openai_compat: {
+    baseUrl: 'https://openrouter.ai/api/v1/chat/completions',
+    model: 'google/gemini-2.5-flash',
+    suggestions: ['google/gemini-2.5-flash', 'openai/gpt-4o', 'deepseek/deepseek-chat']
+  }
+};
+
+let aiDiscoveredModels = [];
+let aiModelsDiscoverSeq = 0;
+let aiApiKeyDiscoverTimer = null;
+let aiCfgHasSavedKey = false;
+
+async function ensureAiLabLoaded(forceRetry = false) {
+  if (window.AiLabView && typeof window.AiLabView.mount === 'function') {
+    return window.AiLabView;
+  }
+  if (forceRetry) {
+    aiLabLoadPromise = null;
+    aiLabLoadError = '';
+  }
+  if (!aiLabLoadPromise) {
+    aiLabLoadError = '';
+    aiLabLoadPromise = import('/web/js/ai/aiLabView.js')
+      .then((mod) => {
+        if (mod && typeof mod.mount === 'function') {
+          window.AiLabView = mod;
+          return mod;
+        }
+        throw new Error('Brak eksportu mount() w /web/js/ai/aiLabView.js');
+      })
+      .catch((e) => {
+        aiLabLoadError = (e && e.message) ? String(e.message) : String(e || 'Nieznany błąd ładowania');
+        aiLabLoadPromise = null;
+        console.warn('AiLabView init failed:', e);
+        return null;
+      });
+  }
+  return aiLabLoadPromise;
+}
+
+function buildAiLabHostApi() {
+  const getOpenMidis = () => (state.customStringMidis || [40, 45, 50, 55, 59, 64]).slice(0, getActiveStringCount());
+  const getCapo = () => Math.max(0, Math.min(12, parseInt(state.chordCapoFret || 0, 10) || 0));
+  return {
+    apiFetch: (u, o) => apiFetch(u, o),
+    ensureAudioCtx: () => ensureAudioCtx(),
+    getMasterAudioOut: () => getMasterAudioOut(),
+    playDrumHit: (kind, vel = 1.0, whenSec = undefined) => playDrumHit(kind, vel, whenSec),
+    stopAllPreviewVoices: () => { stopPreviewVoices(0.03); stopAllSustainedVoices(); },
+    getGuitarContext: () => ({
+      tuningName: state.tuningId,
+      openStringMidis: getOpenMidis(),
+      capoFret: getCapo(),
+      bass4Mode: Boolean(state.bass4Mode),
+      a4Hz: Number(state.a4ReferenceHz) || 440
+    }),
+    getFretboardScaleSnapshot: () => {
+      const scalesList = (state.initData && Array.isArray(state.initData.scales)) ? state.initData.scales : [];
+      const findScaleName = (id) => {
+        const hit = scalesList.find(s => s && s.id === id);
+        return hit ? hit.name : id;
+      };
+      const detData = state.detectScaleData;
+      const previewCand = (typeof getActiveDetectScaleCandidate === 'function')
+        ? getActiveDetectScaleCandidate()
+        : null;
+      const nearFallback = (detData && Array.isArray(detData.near) && detData.near[0] && (detData.near[0].matchPct || 0) >= 75)
+        ? detData.near[0]
+        : null;
+      const topDet = previewCand || (detData
+        ? ((Array.isArray(detData.exact) && detData.exact[0])
+          || nearFallback
+          || (Array.isArray(detData.scales) && detData.scales[0])
+          || (Array.isArray(detData.withAdded) && detData.withAdded[0])
+          || null)
+        : null);
+      const detActive = Boolean(
+        topDet &&
+        (state.scaleViewMode === 'detect' || (Array.isArray(state.detectScalePcs) && state.detectScalePcs.length >= 2))
+      );
+      if (detActive) {
+        return {
+          rootPc: ((parseInt(topDet.rootPc, 10) || 0) % 12 + 12) % 12,
+          scaleId: String(topDet.scaleId || 'natural_minor'),
+          scaleName: String(topDet.scaleName || findScaleName(topDet.scaleId || 'natural_minor')),
+          source: 'detected'
+        };
+      }
+      const rootPc = ((parseInt(state.rootPc, 10) || 0) % 12 + 12) % 12;
+      const scaleId = String(state.scaleId || 'natural_minor');
+      return {
+        rootPc,
+        scaleId,
+        scaleName: String(findScaleName(scaleId)),
+        source: 'fretboard'
+      };
+    },
+    parseChordSymbol: (sym) => (window.ChordComposer && typeof window.ChordComposer.parseChordInput === 'function')
+      ? window.ChordComposer.parseChordInput(sym, state.accMode)
+      : null,
+    resolveChordVoicing: async (chordSym, octave = 'near') => {
+      const openMidis = getOpenMidis();
+      const parsed = (window.ChordComposer && typeof window.ChordComposer.parseChordInput === 'function')
+        ? window.ChordComposer.parseChordInput(chordSym, state.accMode)
+        : null;
+      if (!parsed || !Number.isInteger(parsed.rootPc)) return { frets: [], freqs: [] };
+      const chordId = normalizeChordId(parsed.chordId || 'major');
+      const capoFret = getCapo();
+      const apiSharpness = resolveApiSharpness(state.chordSharpness);
+      try {
+        const voicings = await fetchChordVoicingsCached(parsed.rootPc, chordId, apiSharpness, capoFret);
+        if (Array.isArray(voicings) && voicings.length > 0) {
+          const vIdx = pickComposerVoicingIdx(voicings, null, null, octave || 'near');
+          const v = voicings[vIdx] || voicings[0];
+          if (v && Array.isArray(v.frets) && v.frets.some(f => Number.isFinite(f) && f >= 0)) {
+            return { frets: v.frets.slice(), freqs: Array.isArray(v.freqs) ? v.freqs.slice() : [] };
+          }
+        }
+      } catch (_) {}
+      if (window.ChordComposer && typeof window.ChordComposer.buildFallbackFretsForChord === 'function') {
+        const fb = window.ChordComposer.buildFallbackFretsForChord(parsed.rootPc, chordId, openMidis, state.a4ReferenceHz || 440);
+        if (fb) return { frets: Array.isArray(fb.frets) ? fb.frets.slice() : [], freqs: Array.isArray(fb.freqs) ? fb.freqs.slice() : [] };
+      }
+      return { frets: [], freqs: [] };
+    },
+    pluckNote: (freq, durSec, gainScale = 0.85, opts = null) => {
+      pluckGuitarFrequency(freq, Math.max(0.10, durSec || 0.4), gainScale, true, opts || null);
+    },
+    strumFreqs: (freqs, durSec, gainScale = 0.82, opts = null) => {
+      if (!Array.isArray(freqs) || freqs.length === 0) return;
+      const perVoiceGain = (gainScale || 0.82) / Math.sqrt(Math.max(1, freqs.length));
+      const d = Math.max(0.10, durSec || 0.5);
+      const hasWhen = !!(opts && Number.isFinite(opts.whenSec));
+      const ctx = ensureAudioCtx();
+      const baseWhen = hasWhen ? Math.max(ctx.currentTime, opts.whenSec) : ctx.currentTime;
+      freqs.forEach((f, i) => {
+        const noteOpts = opts
+          ? { ...opts, whenSec: baseWhen + i * 0.012 }
+          : { whenSec: baseWhen + i * 0.012 };
+        pluckGuitarFrequency(f, d, perVoiceGain, true, noteOpts);
+      });
+    },
+    exportToStudioTab: (compiledBars, opts = {}) => {
+      if (!window.StudioTab || typeof window.StudioTab.importChordProgression !== 'function') return;
+      const openMidis = getOpenMidis();
+      window.StudioTab.importChordProgression(compiledBars, { ...opts, tuningMidis: openMidis });
+      state.studioSubtab = 'editor';
+      switchMainView('studio', document.getElementById('navStudioBtn'));
+    },
+    sendChordsToSweep: async (chordSyms, keyRootPc, scaleId, bpm) => {
+      if (!Array.isArray(chordSyms) || chordSyms.length === 0) return;
+      const slots = chordSyms.map(sym => {
+        const p = (window.ChordComposer && typeof window.ChordComposer.parseChordInput === 'function')
+          ? window.ChordComposer.parseChordInput(sym, state.accMode)
+          : null;
+        return p ? { rootPc: p.rootPc, chordId: normalizeChordId(p.chordId || 'major'), bassPc: p.bassPc ?? null } : null;
+      }).filter(Boolean);
+      if (slots.length > 0 && typeof sendComposerProgressionToSweepPicking === 'function') {
+        await sendComposerProgressionToSweepPicking(slots, keyRootPc, scaleId, bpm);
+      }
+    },
+    openAiSettings: () => {
+      state.settingsTab = 'ai';
+      switchMainView('settings', document.getElementById('navSettingsBtn'));
+    },
+    closeDrawer: () => setAiDrawerOpen(false),
+    onBusyChange: () => { if (aiMascotBuddyApi) aiMascotBuddyApi.refresh(); },
+    getComposerSelectionOrAllSnapshot: () => {
+      if (typeof ensureSongSectionsInitialized === 'function') ensureSongSectionsInitialized();
+      if (typeof syncActiveSectionFromState === 'function') syncActiveSectionFromState();
+      const sel = Array.isArray(state.composerSelectedSlots)
+        ? [...new Set(state.composerSelectedSlots)].filter(i => i >= 0 && i < (state.chordProgression || []).length).sort((a, b) => a - b)
+        : [];
+      if (sel.length > 0) {
+        const chosen = sel.map(i => state.chordProgression[i]).filter(Boolean);
+        const summary = chosen.map(sl => sl.customLabel || formatChordComposerSymbol(sl.rootPc, sl.chordId, sl.bassPc)).join(' ');
+        return {
+          sections: [{
+            id: `sec_sel_${Date.now()}`,
+            name: `Zaznaczone (${chosen.length})`,
+            bars: chosen.map(sl => ({
+              chord: sl.customLabel || formatChordComposerSymbol(sl.rootPc, sl.chordId, sl.bassPc),
+              splitChord: '',
+              rhythm: [1, 1, 2],
+              style: 'strum',
+              octave: sl.octaveMode || 'near',
+              locked: false
+            }))
+          }],
+          activeSectionIdx: 0,
+          keyRootPc: state.chordComposerKeyRootPc ?? 9,
+          scaleId: state.chordComposerScaleId || 'natural_minor',
+          bpm: state.chordProgBpm || 116,
+          selectedSummary: summary,
+          toastMsg: `Zaznaczone (${chosen.length}): ${summary}`
+        };
+      }
+      const rawSecs = Array.isArray(state.songSections) ? state.songSections : [];
+      const sections = rawSecs.map((sec, sIdx) => ({
+        id: sec.id || `sec_imp_${sIdx}`,
+        name: sec.name || `Sekcja ${sIdx + 1}`,
+        bars: (Array.isArray(sec.chords) ? sec.chords : []).map(sl => ({
+          chord: sl.customLabel || formatChordComposerSymbol(sl.rootPc, sl.chordId, sl.bassPc),
+          splitChord: '',
+          rhythm: [1, 1, 2],
+          style: 'strum',
+          octave: sl.octaveMode || 'near',
+          locked: false
+        }))
+      })).filter(s => s.bars.length > 0);
+      return {
+        sections,
+        activeSectionIdx: Math.max(0, Math.min(Math.max(0, sections.length - 1), state.activeSongSectionIdx || 0)),
+        keyRootPc: state.chordComposerKeyRootPc ?? 9,
+        scaleId: state.chordComposerScaleId || 'natural_minor',
+        bpm: state.chordProgBpm || 116
+      };
+    },
+    applySectionsToComposer: (sections, opts = {}) => {
+      if (!Array.isArray(sections) || sections.length === 0 || !window.ChordComposer) return false;
+      const converted = sections.map((sec, sIdx) => {
+        const chords = [];
+        (Array.isArray(sec?.bars) ? sec.bars : []).forEach(b => {
+          const p = window.ChordComposer.parseChordInput(b?.chord || '', state.accMode);
+          if (p) {
+            chords.push({
+              rootPc: p.rootPc,
+              chordId: normalizeChordId(p.chordId || 'major'),
+              bassPc: p.bassPc ?? null,
+              bars: 1,
+              octaveMode: ['near', 'down', 'up', 'any'].includes(b?.octave) ? b.octave : 'near',
+              voicingIdx: null
+            });
+          }
+        });
+        return {
+          id: sec.id || `sec_ai_${Date.now()}_${sIdx}`,
+          name: String(sec.name || `Sekcja ${sIdx + 1}`).slice(0, 32),
+          chords,
+          keyRootPc: Number.isInteger(opts.keyRootPc) ? ((opts.keyRootPc % 12) + 12) % 12 : (state.chordComposerKeyRootPc ?? 9),
+          scaleId: opts.scaleId || state.chordComposerScaleId || 'natural_minor',
+          sevenths: false,
+          phrasePreset: '4',
+          isComplete: false
+        };
+      }).filter(s => s.chords.length > 0);
+      if (converted.length === 0) return false;
+      const actIdx = Math.max(0, Math.min(converted.length - 1, Number(opts.activeSectionIdx) || 0));
+      state.songSections = converted;
+      state.activeSongSectionIdx = actIdx;
+      state.chordProgression = cloneProgressionChords(converted[actIdx].chords);
+      state.chordProgActiveIdx = 0;
+      state.composerSelectedSlots = [];
+      state.chordPreviewItem = null;
+      state.chordComposerDisplayMode = 'voicing';
+      if (Number.isInteger(opts.keyRootPc)) state.chordComposerKeyRootPc = ((opts.keyRootPc % 12) + 12) % 12;
+      if (opts.scaleId) state.chordComposerScaleId = String(opts.scaleId);
+      if (Number.isFinite(Number(opts.bpm))) state.chordProgBpm = Math.max(40, Math.min(200, Math.round(Number(opts.bpm))));
+      if (state.chordProgression[0]) {
+        state.rootPc = state.chordProgression[0].rootPc;
+        state.chordId = state.chordProgression[0].chordId;
+      }
+      saveSettings();
+      switchMainSection('composer');
+      showChordComposerToast('✓ Zastosowano progresję z Asystenta AI');
+      return true;
+    },
+    getComposerSectionsSnapshot: () => {
+      if (typeof ensureSongSectionsInitialized === 'function') ensureSongSectionsInitialized();
+      if (typeof syncActiveSectionFromState === 'function') syncActiveSectionFromState();
+      const rawSecs = Array.isArray(state.songSections) ? state.songSections : [];
+      const sections = rawSecs.map((sec, sIdx) => ({
+        id: sec.id || `sec_imp_${sIdx}`,
+        name: sec.name || `Sekcja ${sIdx + 1}`,
+        bars: (Array.isArray(sec.chords) ? sec.chords : []).map(sl => ({
+          chord: sl.customLabel || formatChordComposerSymbol(sl.rootPc, sl.chordId, sl.bassPc),
+          splitChord: '',
+          rhythm: [1, 1, 2],
+          style: 'strum',
+          octave: sl.octaveMode || 'near',
+          locked: false
+        }))
+      })).filter(s => s.bars.length > 0);
+      return {
+        sections,
+        keyRootPc: state.chordComposerKeyRootPc ?? 9,
+        scaleId: state.chordComposerScaleId || 'natural_minor',
+        bpm: state.chordProgBpm || 116
+      };
+    }
+  };
+}
+
+function detectAiProviderFromKey(apiKey, currentProvider = '') {
+  const k = String(apiKey || '').trim();
+  if (k.startsWith('AIza') && k.length >= 10) return 'google_ai_studio';
+  if (k.startsWith('sk-or-') && k.length >= 10) return 'openai_compat';
+  if (k.startsWith('sk-proj-') && k.length >= 12) return 'openai';
+  if (k.startsWith('sk-') && k.length >= 20) {
+    return currentProvider === 'google_ai_studio' ? 'deepseek' : null;
+  }
+  return null;
+}
+
+function renderAiModelChoices(modelsList = null) {
+  const provEl = document.getElementById('aiCfgProvider');
+  const modelEl = document.getElementById('aiCfgModel');
+  const selEl = document.getElementById('aiCfgModelSelect');
+  const chipsEl = document.getElementById('aiCfgModelChips');
+  const curModel = modelEl ? modelEl.value.trim() : '';
+  const curProv = provEl ? provEl.value : 'google_ai_studio';
+  const def = AI_SETTINGS_DEFAULTS[curProv] || AI_SETTINGS_DEFAULTS.google_ai_studio;
+  const activeList = Array.isArray(modelsList) ? modelsList : aiDiscoveredModels;
+
+  if (selEl) {
+    if (activeList.length > 0) {
+      selEl.innerHTML = '';
+      activeList.forEach((m) => {
+        const opt = document.createElement('option');
+        opt.value = m;
+        opt.textContent = m;
+        if (m === curModel) opt.selected = true;
+        selEl.appendChild(opt);
+      });
+      if (curModel && !activeList.includes(curModel)) {
+        const customOpt = document.createElement('option');
+        customOpt.value = curModel;
+        customOpt.textContent = `${curModel} (${t('własny', 'custom')})`;
+        customOpt.selected = true;
+        selEl.insertBefore(customOpt, selEl.firstChild);
+      }
+      selEl.style.display = '';
+    } else {
+      selEl.style.display = 'none';
+      selEl.innerHTML = '';
+    }
+  }
+
+  if (chipsEl) {
+    chipsEl.innerHTML = '';
+    const chipModels = (activeList.length > 0 ? activeList : (def.suggestions || [])).slice(0, 6);
+    chipModels.forEach((m) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'chip-btn' + (m === curModel ? ' active' : '');
+      btn.style.padding = '4px 8px';
+      btn.style.fontSize = '11px';
+      btn.textContent = m;
+      btn.onclick = () => {
+        if (modelEl) modelEl.value = m;
+        renderAiModelChoices();
+      };
+      chipsEl.appendChild(btn);
+    });
+  }
+}
+
+function onSettingsAiModelSelectChange(val) {
+  const modelEl = document.getElementById('aiCfgModel');
+  if (modelEl && val) modelEl.value = val;
+  renderAiModelChoices();
+}
+
+function onSettingsAiModelInput() {
+  renderAiModelChoices();
+}
+
+function onSettingsAiApiKeyInput(val) {
+  const provEl = document.getElementById('aiCfgProvider');
+  const urlEl = document.getElementById('aiCfgBaseUrl');
+  const metaEl = document.getElementById('aiCfgModelsMeta');
+  const curProv = provEl ? provEl.value : 'google_ai_studio';
+  const detected = detectAiProviderFromKey(val, curProv);
+  if (detected && detected !== curProv && AI_SETTINGS_DEFAULTS[detected]) {
+    if (provEl) provEl.value = detected;
+    if (urlEl) urlEl.value = AI_SETTINGS_DEFAULTS[detected].baseUrl;
+    aiDiscoveredModels = [];
+    renderAiModelChoices([]);
+    if (metaEl) {
+      metaEl.style.color = 'var(--accent)';
+      metaEl.textContent = t(`Rozpoznano dostawcę z klucza: ${detected}. Wykrywam modele...`, `Detected provider from key: ${detected}. Discovering models...`);
+    }
+  }
+  if (aiApiKeyDiscoverTimer) {
+    clearTimeout(aiApiKeyDiscoverTimer);
+    aiApiKeyDiscoverTimer = null;
+  }
+  const trimmed = String(val || '').trim();
+  if (trimmed.length >= 20) {
+    aiApiKeyDiscoverTimer = setTimeout(() => {
+      aiApiKeyDiscoverTimer = null;
+      discoverSettingsAiModels({ autoSelect: true, silent: false });
+    }, 450);
+  }
+}
+
+async function discoverSettingsAiModels({ autoSelect = true, persistIfChanged = false, silent = false } = {}) {
+  const btn = document.getElementById('aiCfgDiscoverBtn');
+  const metaEl = document.getElementById('aiCfgModelsMeta');
+  const urlEl = document.getElementById('aiCfgBaseUrl');
+  const customEl = document.getElementById('aiCfgAllowCustomHost');
+  const keyEl = document.getElementById('aiCfgApiKey');
+  const modelEl = document.getElementById('aiCfgModel');
+  const provEl = document.getElementById('aiCfgProvider');
+  if (!modelEl && !metaEl) return false;
+
+  const typedKey = keyEl ? keyEl.value.trim() : '';
+  if (!typedKey && !aiCfgHasSavedKey) {
+    if (!silent && metaEl) {
+      metaEl.style.color = 'var(--text-muted)';
+      metaEl.textContent = t('Wklej klucz API, aby automatycznie pobrać listę modeli.', 'Paste an API key to auto-discover available models.');
+    }
+    return false;
+  }
+
+  const mySeq = ++aiModelsDiscoverSeq;
+  if (btn) btn.disabled = true;
+  if (!silent && metaEl) {
+    metaEl.style.color = 'var(--accent)';
+    metaEl.textContent = t('Wykrywam dostępne modele z API...', 'Discovering available models from API...');
+  }
+
+  try {
+    const reqBody = {
+      baseUrl: urlEl ? urlEl.value.trim() : '',
+      allowCustomHost: customEl ? Boolean(customEl.checked) : false
+    };
+    if (typedKey) reqBody.apiKey = typedKey;
+
+    const res = await apiFetch('/api/ai/models', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(reqBody)
+    });
+    const data = await res.json().catch(() => ({}));
+    if (mySeq !== aiModelsDiscoverSeq) return false;
+
+    if (!res.ok || !data || !data.ok) {
+      if (!silent && metaEl) {
+        metaEl.style.color = '#f87171';
+        metaEl.textContent = (data && data.errorPl) || t('Nie udało się pobrać listy modeli z API.', 'Failed to fetch model list from API.');
+      }
+      return false;
+    }
+
+    const models = Array.isArray(data.models) ? data.models : [];
+    aiDiscoveredModels = models;
+    const prevModel = modelEl ? modelEl.value.trim() : '';
+    let nextModel = prevModel;
+    let changed = false;
+
+    if (models.length > 0 && autoSelect && (!prevModel || !models.includes(prevModel))) {
+      nextModel = data.recommendedModel || models[0];
+      if (modelEl) modelEl.value = nextModel;
+      changed = (nextModel !== prevModel);
+    }
+
+    renderAiModelChoices(models);
+
+    if (metaEl) {
+      if (models.length > 0) {
+        metaEl.style.color = '#4ade80';
+        const rec = data.recommendedModel || models[0];
+        metaEl.textContent = t(
+          `Wykryto ${models.length} modeli z API · rekomendowany: ${rec}`,
+          `Found ${models.length} models from API · recommended: ${rec}`
+        );
+      } else {
+        metaEl.style.color = 'var(--text-muted)';
+        metaEl.textContent = t('Endpoint nie zwrócił listy modeli — wpisz nazwę ręcznie.', 'Endpoint returned no models — enter model name manually.');
+      }
+    }
+
+    if (persistIfChanged && changed && nextModel) {
+      await apiFetch('/api/ai/config/save', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          provider: provEl ? provEl.value : 'google_ai_studio',
+          baseUrl: urlEl ? urlEl.value.trim() : '',
+          model: nextModel,
+          allowCustomHost: customEl ? Boolean(customEl.checked) : false,
+          clearApiKey: false
+        })
+      }).catch(() => {});
+    }
+    return true;
+  } catch (e) {
+    if (mySeq === aiModelsDiscoverSeq && !silent && metaEl) {
+      metaEl.style.color = '#f87171';
+      metaEl.textContent = t('Błąd pobierania listy modeli z /api/ai/models.', 'Error calling local /api/ai/models proxy.');
+    }
+    return false;
+  } finally {
+    if (mySeq === aiModelsDiscoverSeq && btn) btn.disabled = false;
+  }
+}
+
+async function loadSettingsAiConfig({ skipAutoDiscover = false } = {}) {
+  const statusEl = document.getElementById('aiCfgKeyStatus');
+  if (!statusEl) return;
+  try {
+    const res = await apiFetch('/api/ai/config');
+    const data = await res.json();
+    if (!data || !data.ok) {
+      statusEl.textContent = t('Nie udało się odczytać konfiguracji AI.', 'Failed to read AI configuration.');
+      return;
+    }
+    const provEl = document.getElementById('aiCfgProvider');
+    const modelEl = document.getElementById('aiCfgModel');
+    const urlEl = document.getElementById('aiCfgBaseUrl');
+    const customEl = document.getElementById('aiCfgAllowCustomHost');
+    if (provEl && data.provider) provEl.value = data.provider;
+    if (modelEl && data.model) modelEl.value = data.model;
+    if (urlEl && data.baseUrl) urlEl.value = data.baseUrl;
+    if (customEl) customEl.checked = Boolean(data.allowCustomHost);
+    aiCfgHasSavedKey = Boolean(data.hasApiKey);
+    if (data.hasApiKey) {
+      statusEl.style.color = '#4ade80';
+      statusEl.textContent = t(`Zapisany klucz: ${data.maskedKey || '****'}`, `Saved key: ${data.maskedKey || '****'}`);
+    } else {
+      aiDiscoveredModels = [];
+      statusEl.style.color = 'var(--text-muted)';
+      statusEl.textContent = t('Brak zapisanego klucza API.', 'No API key saved.');
+    }
+    renderAiModelChoices(data.hasApiKey ? aiDiscoveredModels : []);
+    if (data.hasApiKey && !skipAutoDiscover) {
+      discoverSettingsAiModels({ autoSelect: false, silent: true });
+    }
+  } catch (e) {
+    statusEl.style.color = '#f87171';
+    statusEl.textContent = t('Błąd pobierania konfiguracji AI.', 'Error loading AI configuration.');
+  }
+}
+
+function onSettingsAiProviderChange(provider) {
+  const def = AI_SETTINGS_DEFAULTS[provider] || AI_SETTINGS_DEFAULTS.google_ai_studio;
+  const urlEl = document.getElementById('aiCfgBaseUrl');
+  const modelEl = document.getElementById('aiCfgModel');
+  const metaEl = document.getElementById('aiCfgModelsMeta');
+  if (urlEl) urlEl.value = def.baseUrl;
+  if (modelEl) modelEl.value = def.model;
+  aiDiscoveredModels = [];
+  renderAiModelChoices([]);
+  if (metaEl) metaEl.textContent = '';
+  const keyEl = document.getElementById('aiCfgApiKey');
+  if ((keyEl && keyEl.value.trim().length >= 16) || aiCfgHasSavedKey) {
+    discoverSettingsAiModels({ autoSelect: true, silent: true });
+  }
+}
+
+async function saveSettingsAiConfig(clearApiKey = false) {
+  const fb = document.getElementById('aiCfgFeedback');
+  const provEl = document.getElementById('aiCfgProvider');
+  const modelEl = document.getElementById('aiCfgModel');
+  const urlEl = document.getElementById('aiCfgBaseUrl');
+  const customEl = document.getElementById('aiCfgAllowCustomHost');
+  const keyEl = document.getElementById('aiCfgApiKey');
+  const metaEl = document.getElementById('aiCfgModelsMeta');
+  if (aiApiKeyDiscoverTimer) {
+    clearTimeout(aiApiKeyDiscoverTimer);
+    aiApiKeyDiscoverTimer = null;
+  }
+  const body = {
+    provider: provEl ? provEl.value : 'google_ai_studio',
+    model: modelEl ? modelEl.value.trim() : 'gemini-2.5-flash',
+    baseUrl: urlEl ? urlEl.value.trim() : '',
+    allowCustomHost: customEl ? Boolean(customEl.checked) : false,
+    clearApiKey: Boolean(clearApiKey)
+  };
+  if (!clearApiKey && keyEl && keyEl.value.trim()) {
+    body.apiKey = keyEl.value.trim();
+  }
+  if (fb) {
+    fb.style.color = 'var(--text-muted)';
+    fb.textContent = t('Zapisywanie...', 'Saving...');
+  }
+  try {
+    const res = await apiFetch('/api/ai/config/save', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body)
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data.ok) {
+      if (fb) {
+        fb.style.color = '#f87171';
+        fb.textContent = data.errorPl || t('Nie udało się zapisać konfiguracji.', 'Failed to save configuration.');
+      }
+      return;
+    }
+    if (keyEl) keyEl.value = '';
+    if (clearApiKey) {
+      aiDiscoveredModels = [];
+      aiCfgHasSavedKey = false;
+      if (metaEl) metaEl.textContent = '';
+    }
+    if (fb) {
+      fb.style.color = '#4ade80';
+      fb.textContent = clearApiKey
+        ? t('Usunięto klucz API.', 'API key removed.')
+        : t('Zapisano konfigurację AI w lokalnym pliku ai_config.json.', 'Saved AI configuration to local ai_config.json.');
+    }
+    await loadSettingsAiConfig({ skipAutoDiscover: true });
+    if (!clearApiKey && data.hasApiKey) {
+      await discoverSettingsAiModels({ autoSelect: true, persistIfChanged: true });
+    }
+    if (window.AiLabView && typeof window.AiLabView.refreshAiDrawerConfig === 'function') {
+      window.AiLabView.refreshAiDrawerConfig();
+    }
+  } catch (e) {
+    if (fb) {
+      fb.style.color = '#f87171';
+      fb.textContent = t('Błąd zapisu konfiguracji AI.', 'Error saving AI configuration.');
+    }
+  }
+}
+
+async function testSettingsAiConnection() {
+  const fb = document.getElementById('aiCfgFeedback');
+  const btn = document.getElementById('aiCfgTestBtn');
+  if (btn) btn.disabled = true;
+  if (fb) {
+    fb.style.color = 'var(--accent)';
+    fb.textContent = t('Testowanie połączenia HTTPS...', 'Testing HTTPS connection...');
+  }
+  try {
+    const res = await apiFetch('/api/ai/test', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: '{}'
+    });
+    const data = await res.json().catch(() => ({}));
+    if (fb) {
+      if (data && data.ok) {
+        fb.style.color = '#4ade80';
+        const lat = Number.isFinite(data.latencyMs) ? ` (${data.latencyMs} ms)` : '';
+        fb.textContent = `${data.messagePl || 'Połączenie działa poprawnie!'}${lat}`;
+      } else {
+        fb.style.color = '#f87171';
+        fb.textContent = (data && data.messagePl) || t('Test połączenia nie powiódł się.', 'Connection test failed.');
+      }
+    }
+  } catch (e) {
+    if (fb) {
+      fb.style.color = '#f87171';
+      fb.textContent = t('Błąd połączenia z lokalnym proxy /api/ai/test.', 'Error contacting local /api/ai/test proxy.');
+    }
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
+
 let labVisualizerLoadPromise = null;
 let labVisualizerLoadError = '';
 
@@ -8649,6 +9657,7 @@ async function initApp() {
     console.warn('TunerFilter init failed:', e);
   }
   await ensureLabVisualizerLoaded();
+  initAiMascotAndDrawer();
   try {
     window.UserLibrary = await import('/web/js/userLibrary.js');
     window.userLibraryStore = window.UserLibrary.createUserLibraryStore({ fetchFn: apiFetch, storage: localStorage });
@@ -9290,9 +10299,13 @@ function renderFretboardToolbarForActiveTab() {
           <strong style="color:var(--text);font-size:14px;">${uiIcon('mic')} Wykrywanie skali na żywo</strong>
           ${buildDetectModeSliderHtml('scale')}
         </div>
-        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+        <div style="display:flex;gap:8px;align-items:center;font-size:11.5px;flex-wrap:wrap;">
           ${zoomCtrl}
           ${buildFretMaskToolbarControlsHtml()}
+          <span><b style="color:#fb923c">●</b> Pryma</span>
+          <span><b style="color:#4ade80">●</b> Trafiona</span>
+          <span><b style="color:#ef4444">●</b> Spoza skali</span>
+          <span><b style="color:#94a3b8">◌</b> Brakująca</span>
         </div>`;
     } else {
       bar.innerHTML = `
@@ -9340,7 +10353,7 @@ function renderFretboardToolbarForActiveTab() {
       const scaleCtx = getComposerActiveScaleContext();
       bar.innerHTML = `
         <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-          <strong style="color:var(--text);font-size:14px;">${uiIcon('guitar')} ${state.chordPreviewItem ? 'Podgląd' : 'Akord'}: <span style="color:var(--accent);">${escapeHtmlText(vTitle)}</span></strong>
+          <strong style="color:var(--text);font-size:14px;">${uiIcon('guitar')} ${state.chordPreviewItem ? 'Podgląd' : 'Akord'}: <span class="cc-copyable" style="color:var(--accent);">${escapeHtmlText(vTitle)}</span></strong>
           <div style="display:inline-flex;border:1px solid var(--border);border-radius:7px;overflow:hidden;">
             <button class="chip-btn ${dispMode==='voicing'?'active':''}" style="border:none;border-radius:0;padding:4px 9px;font-size:11.5px;"
                     onclick="setComposerDisplayMode('voicing')">Chwyt</button>
@@ -9657,7 +10670,7 @@ function syncActiveSlotPositionFromMask(clearVoicing = true) {
     state.chordProgression.forEach(sl => {
       if (!sl) return;
       captureCurrentMaskIntoSlot(sl);
-      if (clearVoicing) {
+      if (clearVoicing && !Array.isArray(sl.customFrets)) {
         sl.voicingIdx = null;
         sl.savedFrets = null;
       }
@@ -9667,7 +10680,7 @@ function syncActiveSlotPositionFromMask(clearVoicing = true) {
     const sl = state.chordProgression[idx];
     if (sl) {
       captureCurrentMaskIntoSlot(sl);
-      if (clearVoicing) {
+      if (clearVoicing && !Array.isArray(sl.customFrets)) {
         sl.voicingIdx = null;
         sl.savedFrets = null;
       }
@@ -10053,6 +11066,7 @@ function drawFretboard(skipStudioRefresh = false) {
   //   natomiast przy zmniejszaniu okna NIGDY nie ściska się poniżej 1260px (działa przewijanie prawo-lewo!).
   // - Dodatkowo suwakiem „Skaluj gryf” (-5 .. +10) lub Ctrl+kółkiem myszy można dowolnie powiększać/pomniejszać gryf!
   const wrap = document.getElementById('fretboardWrap');
+  if (wrap) wrap.classList.toggle('fretboard-custom-edit', Boolean(isComposerCustomActive));
   const availW = (wrap && wrap.clientWidth > 100) ? (wrap.clientWidth - 6) : 1280;
   const zoomFactor = 1.0 + (state.fretboardZoom || 0) * 0.09;
   const isFhdMode = (state.resolvedUiProfile === 'fhd');
@@ -10526,6 +11540,18 @@ function drawFretboard(skipStudioRefresh = false) {
   const detectPcsSet = isDetectScaleView
     ? new Set(Array.isArray(state.detectScalePcs) ? state.detectScalePcs : [])
     : null;
+  const activeDetScaleCand = (isDetectScaleView && typeof getActiveDetectScaleCandidate === 'function')
+    ? getActiveDetectScaleCandidate()
+    : null;
+  const detectCandRootPc = (activeDetScaleCand && Number.isFinite(Number(activeDetScaleCand.rootPc)))
+    ? (((Number(activeDetScaleCand.rootPc) % 12) + 12) % 12)
+    : -1;
+  const detectCandMissingSet = (activeDetScaleCand && Array.isArray(activeDetScaleCand.missingPcs))
+    ? new Set(activeDetScaleCand.missingPcs.map(p => ((Number(p) % 12) + 12) % 12))
+    : null;
+  const detectCandOutsideSet = (activeDetScaleCand && Array.isArray(activeDetScaleCand.outsidePcs))
+    ? new Set(activeDetScaleCand.outsidePcs.map(p => ((Number(p) % 12) + 12) % 12))
+    : null;
   const detectChordPcsSet = isDetectChordView
     ? new Set(Array.isArray(state.detectChordPcs) ? state.detectChordPcs : [])
     : null;
@@ -10591,6 +11617,7 @@ function drawFretboard(skipStudioRefresh = false) {
     const baseMaskOp = parseFloat(nodeOpacity);
     let isChordFgVoicing = false;
     let isChordBgScale = false;
+    let isDetectDashNode = false;
     let isPentaKeyNode = false;
     let isPentaColorNode = false;
 
@@ -10667,6 +11694,9 @@ function drawFretboard(skipStudioRefresh = false) {
       } else if (isVoicingNote) {
         shouldDrawCircle = true;
         isChordFgVoicing = true;
+        if (isComposerCustomActive || (activeChordVoicing && activeChordVoicing.isCustom)) {
+          customNodeOpacity = '1.0';
+        }
         chordVoicingPoints.push({ s, cx, cy, isTapped: isVoicingTapped });
         if (isVoicingTapped) {
           isTappedVoicingNode = true;
@@ -10826,9 +11856,34 @@ function drawFretboard(skipStudioRefresh = false) {
       const clickHit = (detectPcsSet && detectPcsSet.has(pc));
       if (micHit || clickHit) {
         shouldDrawCircle = true;
-        fillAttr = 'url(#chordRoleGrad)';
-        strokeAttr = '#4ade80';
-        textColor = '#08170e';
+        if (detectCandOutsideSet && detectCandOutsideSet.has(pc)) {
+          fillAttr = '#991b1b';
+          strokeAttr = '#f87171';
+          textColor = '#fee2e2';
+          isDetectDashNode = true;
+        } else if (detectCandRootPc >= 0 && pc === detectCandRootPc) {
+          fillAttr = 'url(#rootGrad)';
+          strokeAttr = '#fff7ed';
+          textColor = '#fff5eb';
+        } else {
+          fillAttr = 'url(#chordRoleGrad)';
+          strokeAttr = '#4ade80';
+          textColor = '#08170e';
+        }
+      } else if (detectCandMissingSet && detectCandMissingSet.has(pc)) {
+        shouldDrawCircle = true;
+        isChordBgScale = true;
+        isDetectDashNode = true;
+        customNodeOpacity = (0.50 * baseMaskOp).toFixed(2);
+        if (detectCandRootPc >= 0 && pc === detectCandRootPc) {
+          fillAttr = 'url(#rootGrad)';
+          strokeAttr = '#fdba74';
+          textColor = '#fff5eb';
+        } else {
+          fillAttr = lightMode ? '#e2e8f0' : '#1e293b';
+          strokeAttr = lightMode ? '#64748b' : '#94a3b8';
+          textColor = lightMode ? '#1e293b' : '#e2e8f0';
+        }
       }
     } else if (isDetectChordView) {
       if (detectSelectedVoicing) {
@@ -11065,7 +12120,8 @@ function drawFretboard(skipStudioRefresh = false) {
     const baseRadius = (isDetected && detectedOverlayAlpha <= 0.03) ? drawRadius : nodeRadius;
     const nodeStrokeW = isChordFgVoicing ? '2.3' : (arpIsCurPlay ? '2.5' : (isPentaKeyNode ? '1.9' : '1.5'));
     const nodeFilter = isChordFgVoicing ? ' filter="url(#chordVoicingShadow)"' : '';
-    nodeSvg += `<circle class="fb-note-dot" cx="${cx}" cy="${cy}" r="${baseRadius}" fill="${fillAttr}" stroke="${strokeAttr}" stroke-width="${nodeStrokeW}"${nodeFilter}/>`;
+    const nodeDash = isDetectDashNode ? ' stroke-dasharray="3,2"' : '';
+    nodeSvg += `<circle class="fb-note-dot" cx="${cx}" cy="${cy}" r="${baseRadius}" fill="${fillAttr}" stroke="${strokeAttr}" stroke-width="${nodeStrokeW}"${nodeDash}${nodeFilter}/>`;
     const isOctAnchorText = (octOverlay && octCtx && pc === octCtx.anchorPc && state.subtab === 'scale' && activeLblType !== 'intervals' && !isTappedVoicingNode);
     const curFontSize = isChordBgScale
       ? Math.max(8.5, +(noteFontSize * 0.78).toFixed(1))
@@ -11443,20 +12499,11 @@ function onFretCellMouseDown(e, s, f) {
       const pc = ((found.midi % 12) + 12) % 12;
       const cur = new Set(Array.isArray(state.detectScalePcs) ? state.detectScalePcs : []);
       if (cur.has(pc)) {
-        cur.delete(pc);
-        if (state.detectedMidi !== null && (((Math.round(state.detectedMidi) % 12) + 12) % 12) === pc) {
-          state.detectedMidi = null;
-        }
-        if (Array.isArray(state.detectedMidis)) {
-          state.detectedMidis = state.detectedMidis.filter(m => (((Math.round(m) % 12) + 12) % 12) !== pc);
-        }
+        removeDetectScalePc(pc);
       } else {
-        cur.add(pc);
         pluckGuitarFrequency(found.freq, 0.9);
+        addDetectScaleManualPc(pc);
       }
-      state.detectScalePcs = [...cur].sort((a, b) => a - b);
-      drawFretboard();
-      refreshDetectScale();
       return;
     }
     if (isDetectChordView) {
@@ -11777,6 +12824,7 @@ function syncNavigationChrome() {
 
   const isStudio = state.mainView === 'studio';
   const isLabViz = (state.mainView === 'lab_visualizer');
+  const isAiLab = false;
   const theoryBar = document.getElementById('theorySubtabs');
   const composerBar = document.getElementById('composerSubtabs');
   const trainingBar = document.getElementById('trainingSubtabs');
@@ -11790,8 +12838,8 @@ function syncNavigationChrome() {
   if (trainingBar) trainingBar.style.display = isTraining ? 'flex' : 'none';
   if (studioBar) studioBar.style.display = isStudio ? 'flex' : 'none';
   if (vizBar) vizBar.style.display = isLabViz ? 'flex' : 'none';
-  if (topToneEl) topToneEl.style.display = (isStudio || isLabViz) ? 'none' : '';
-  if (topPrevEl) topPrevEl.style.display = (isStudio || isLabViz || isComposer) ? 'none' : '';
+  if (topToneEl) topToneEl.style.display = (isStudio || isLabViz || isAiLab) ? 'none' : '';
+  if (topPrevEl) topPrevEl.style.display = (isStudio || isLabViz || isComposer || isAiLab) ? 'none' : '';
 
   document.querySelectorAll('#theorySubtabs .subtab-btn').forEach(b => {
     b.classList.toggle('active', isTheory && b.getAttribute('data-subtab') === state.subtab);
@@ -11821,12 +12869,13 @@ function syncNavigationChrome() {
   });
 
   if (title) {
-    if (isComposer || isTheory || isTraining || isStudio || isLabViz) {
+    if (isComposer || isTheory || isTraining || isStudio || isLabViz || isAiLab) {
       title.style.display = 'none';
     } else {
       title.style.display = 'block';
       const titles = {
         lab_visualizer: t('Wizualizer 3D', '3D Visualizer'),
+        ai_lab: t('Kompozytor AI (Lab)', 'AI Composer (Lab)'),
         tuner: t('← Stroik (Tuner)', '← Tuner'),
         settings: t('Ustawienia', 'Settings')
       };
@@ -11927,9 +12976,17 @@ function switchMainView(view, btn) {
       stageEl.innerHTML = '';
     }
     const inspEl = document.getElementById('rightInspector');
-    if (inspEl && inspEl.querySelector('.studio-insp-wrap')) {
-      inspEl.innerHTML = '';
+    if (inspEl) {
+      detachComposerPersistentInspectorNodes(inspEl);
+      if (inspEl.querySelector('.studio-insp-wrap')) {
+        inspEl.innerHTML = '';
+      }
     }
+  }
+  if (view === 'ai_lab') {
+    switchMainSection('composer');
+    setAiDrawerOpen(true);
+    return;
   }
   if (view !== 'lab_visualizer' && window.LocalNeckVisualizer3D && typeof window.LocalNeckVisualizer3D.unmount === 'function') {
     window.LocalNeckVisualizer3D.unmount();
@@ -11971,6 +13028,9 @@ function switchPracticeSubtab(sub, btn) {
   }
   if (typeof stopArpeggioPlayback === 'function') {
     stopArpeggioPlayback(false);
+  }
+  if (window.AiLabView && typeof window.AiLabView.unmount === 'function') {
+    window.AiLabView.unmount();
   }
   if (sub === 'search') {
     state.subtab = 'scale';
@@ -12101,6 +13161,11 @@ function updateDetectedNoteFadeMeta(activeMidis, onsetMidis, nowMs) {
     if (activeSet.has(m)) {
       state.detectedNoteMeta.set(m, { triggerMs: nowMs, supersededAtMs: null });
     }
+  }
+  if (typeof recordLiveScaleDetectNotes === 'function' &&
+      state.mainView === 'practice' && state.subtab === 'scale' && state.scaleViewMode === 'detect' &&
+      !state.detectScalePaused) {
+    recordLiveScaleDetectNotes(activeMidis || [], onsetMidis || [], Date.now());
   }
 
   let newestTriggerMs = -Infinity;
@@ -12911,12 +13976,23 @@ async function renderStageAndInspector() {
   const insp = document.getElementById('rightInspector');
   if (!state.initData) return;
 
+  if (insp && !isInComposerMainView()) {
+    detachComposerPersistentInspectorNodes(insp);
+  }
+  if (aiMascotBuddyApi) aiMascotBuddyApi.refresh();
+
   if (state.mainView === 'studio') {
     if (window.StudioTab && typeof window.StudioTab.render === 'function') {
       window.StudioTab.render(stage, insp);
     } else {
       stage.innerHTML = '<div style="padding:24px;color:var(--text-muted);">Ładowanie modułu ' + uiIcon('score') + ' Studio TAB...</div>';
     }
+    return;
+  }
+
+  if (state.mainView === 'ai_lab') {
+    switchMainSection('composer');
+    setAiDrawerOpen(true);
     return;
   }
 
@@ -13575,7 +14651,7 @@ async function renderStageAndInspector() {
   if (state.mainView === 'settings') {
     const retView = state.settingsReturnView;
     const retLabel = retView ? getViewDisplayName(retView.mainView, retView.subtab) : t('Praktyka', 'Practice');
-    const activeSettingsTab = ['appearance', 'audio', 'fretboard', 'theory'].includes(state.settingsTab)
+    const activeSettingsTab = ['appearance', 'audio', 'fretboard', 'theory', 'ai'].includes(state.settingsTab)
       ? state.settingsTab
       : 'appearance';
     const curTheme = state.themeMode || 'dark';
@@ -13594,7 +14670,8 @@ async function renderStageAndInspector() {
       { id: 'appearance', label: t('Wygląd i Układ', 'Appearance & Layout') },
       { id: 'audio', label: t('Audio i Mikrofon', 'Audio & Mic') },
       { id: 'fretboard', label: t('Gryf i Notacja', 'Fretboard & Notation') },
-      { id: 'theory', label: t('Stroik i Teoria', 'Tuner & Theory') }
+      { id: 'theory', label: t('Stroik i Teoria', 'Tuner & Theory') },
+      { id: 'ai', label: t('Asystent AI', 'AI Assistant') }
     ];
 
     let tabBodyHtml = '';
@@ -13840,6 +14917,58 @@ async function renderStageAndInspector() {
             </div>
           </div>
         </div>`;
+    } else if (activeSettingsTab === 'ai') {
+      tabBodyHtml = `
+        <div class="settings-grid-2">
+          <div class="settings-group-card">
+            <div class="settings-group-title">${t('Dostawca i Model API', 'API Provider & Model')}</div>
+            <div>
+              <div class="section-label">${t('Dostawca AI (OpenAI-compatible)', 'AI Provider (OpenAI-compatible)')}</div>
+              <select id="aiCfgProvider" onchange="onSettingsAiProviderChange(this.value)" style="width:100%;">
+                <option value="google_ai_studio">Google AI Studio (Gemini)</option>
+                <option value="deepseek">DeepSeek API</option>
+                <option value="openai">OpenAI API</option>
+                <option value="openai_compat">${t('Własny endpoint HTTPS', 'Custom HTTPS endpoint')}</option>
+              </select>
+            </div>
+            <div>
+              <div class="section-label">${t('Model (auto-wykrywany z API)', 'Model (auto-discovered from API)')}</div>
+              <div style="display:flex;gap:6px;align-items:center;">
+                <input id="aiCfgModel" type="text" value="gemini-2.5-flash" placeholder="gemini-2.5-flash" oninput="onSettingsAiModelInput()" style="flex:1;min-width:0;">
+                <button id="aiCfgDiscoverBtn" type="button" class="chip-btn" style="padding:7px 10px;font-size:11.5px;white-space:nowrap;" onclick="discoverSettingsAiModels({ autoSelect: true })">↻ ${t('Wykryj modele', 'Detect models')}</button>
+              </div>
+              <select id="aiCfgModelSelect" onchange="onSettingsAiModelSelectChange(this.value)" style="display:none;width:100%;margin-top:6px;"></select>
+              <div id="aiCfgModelChips" style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px;"></div>
+              <div id="aiCfgModelsMeta" style="font-size:11px;color:var(--text-muted);margin-top:5px;min-height:14px;"></div>
+            </div>
+            <div>
+              <div class="section-label">${t('Adres endpointu HTTPS', 'HTTPS Endpoint URL')}</div>
+              <input id="aiCfgBaseUrl" type="text" value="https://generativelanguage.googleapis.com/v1beta/openai/chat/completions" style="width:100%;font-size:12px;">
+            </div>
+            <label style="display:flex;align-items:center;gap:8px;font-size:12px;color:var(--text-muted);cursor:pointer;">
+              <input id="aiCfgAllowCustomHost" type="checkbox">
+              ${t('Zezwól na własny host HTTPS (localhost i sieci prywatne zawsze zablokowane)', 'Allow custom HTTPS host (localhost & private LAN always blocked)')}
+            </label>
+          </div>
+
+          <div class="settings-group-card">
+            <div class="settings-group-title">${t('Klucz API i Połączenie', 'API Key & Connection')}</div>
+            <div id="aiCfgKeyStatus" style="font-size:12px;font-weight:700;color:var(--text-muted);">${t('Ładowanie stanu klucza...', 'Loading key status...')}</div>
+            <div>
+              <div class="section-label">${t('Nowy klucz API (zostaw puste, aby nie zmieniać)', 'New API key (leave empty to keep current)')}</div>
+              <input id="aiCfgApiKey" type="password" autocomplete="off" placeholder="AIza... / sk-..." oninput="onSettingsAiApiKeyInput(this.value)" style="width:100%;">
+              <div style="font-size:11px;color:var(--text-muted);margin-top:5px;line-height:1.45;">
+                ${t('Klucz jest zapisywany lokalnie wyłącznie w osobnym pliku ai_config.json (nigdy w settings.json ani w eksportach biblioteki).', 'The key is stored locally only in a separate ai_config.json file (never in settings.json or library exports).')}
+              </div>
+            </div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:4px;">
+              <button type="button" class="chip-btn active" style="padding:7px 14px;font-size:12px;font-weight:700;" onclick="saveSettingsAiConfig(false)">${t('Zapisz konfigurację', 'Save configuration')}</button>
+              <button id="aiCfgTestBtn" type="button" class="chip-btn" style="padding:7px 14px;font-size:12px;" onclick="testSettingsAiConnection()">${t('Testuj połączenie', 'Test connection')}</button>
+              <button type="button" class="chip-btn" style="padding:7px 12px;font-size:12px;color:#f87171;" onclick="saveSettingsAiConfig(true)">${t('Usuń klucz', 'Remove key')}</button>
+            </div>
+            <div id="aiCfgFeedback" style="font-size:12px;min-height:18px;color:var(--text-muted);"></div>
+          </div>
+        </div>`;
     } else {
       tabBodyHtml = `
         <div class="settings-grid-2">
@@ -13930,6 +15059,7 @@ async function renderStageAndInspector() {
 
     insp.innerHTML = '';
     if (activeSettingsTab === 'audio') populateAudioSelectElements();
+    if (activeSettingsTab === 'ai') loadSettingsAiConfig();
     return;
   }
 
@@ -13944,44 +15074,73 @@ async function renderStageAndInspector() {
         <div class="btn-grid-3">
           <button class="chip-btn ${scMode==='explore'?'active':''}" onclick="state.scaleViewMode='explore';renderAll()">${uiIcon('music')} Przegląd</button>
           <button class="chip-btn ${scMode==='from_chord'?'active':''}" onclick="state.scaleViewMode='from_chord';state.selectedSearchScaleIdx=-1;renderAll()">${uiIcon('search')} Z akordu</button>
-          <button class="chip-btn ${scMode==='detect'?'active':''}" onclick="state.scaleViewMode='detect';state.detectRootFilter=-1;state.detectedMidi=null;state.detectedMidis=[];state.detectScalePcs=[];state.detectScaleData=null;renderAll()">${uiIcon('mic')} Wykryj</button>
+          <button class="chip-btn ${scMode==='detect'?'active':''}" onclick="state.scaleViewMode='detect';state.detectRootFilter=-1;resetDetectScaleSession();renderAll()">${uiIcon('mic')} Wykryj</button>
         </div>
       </div>`;
 
     if (scMode === 'detect') {
       ensureDetectScalePolling();
+      const detWinMode = (state.detectScaleWindowMode === 'rolling') ? 'rolling' : 'accumulate';
+      const detPaused = !!state.detectScalePaused;
+      const detAllowOut = (state.detectScaleAllowOutside !== false);
+      const detMode = state.detectScaleMode || 'all';
       stage.innerHTML = `
-        <div style="display:flex;justify-content:space-between;align-items:center;padding:8px 4px;font-size:13px;">
+        <div style="display:flex;justify-content:space-between;align-items:center;padding:8px 4px;font-size:13px;flex-wrap:wrap;gap:8px;">
           <div style="color:var(--text-muted);">
-            ${uiIcon('mic')} <b style="color:var(--accent)">Wykrywanie skali</b> — kliknij dźwięki na gryfie lub zagraj przez mikrofon, a lista pokaże pasujące skale
+            ${uiIcon('mic')} <b style="color:var(--accent)">Wykrywanie skali na żywo</b> — graj przez mikrofon/MIDI lub klikaj na gryfie; najedź wynik, aby podejrzeć brakujące i obce dźwięki
+          </div>
+          <div style="display:flex;gap:6px;align-items:center;">
+            <span id="detectScaleHintBar" style="font-size:11.5px;color:var(--text-muted);"></span>
+            <button class="chip-btn" style="padding:4px 10px;font-size:11.5px;" onclick="toggleDetectScalePaused()">${detPaused ? '▶ Wznów' : '⏸ Pauza'}</button>
+            <button class="chip-btn" style="padding:4px 10px;font-size:11.5px;" onclick="clearDetectScalePcs()">${uiIcon('eraser')} Wyczyść</button>
           </div>
         </div>
         <div style="background:var(--bg-card);border:1px solid var(--border);border-radius:10px;padding:14px;display:flex;flex-direction:column;gap:10px;">
-          <div style="font-size:12px;">
-            <span style="color:var(--text-muted);">Wykryte dźwięki (<span id="detectScaleCount">0</span>/12):</span>
-            <strong id="detectScalePcsLabel" style="color:var(--accent);font-size:15px;">—</strong>
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
+            <div style="font-size:12px;">
+              <span style="color:var(--text-muted);">Wykryte dźwięki (<span id="detectScaleCount">0</span>/12):</span>
+              <span id="detectScaleStatusLabel" style="margin-left:8px;font-size:11px;color:${detPaused ? '#f87171' : 'var(--accent)'};font-weight:700;">${detPaused ? 'WSTRZYMANE' : (detWinMode === 'rolling' ? 'Okno 12 s' : 'Zbieranie frazy')}</span>
+            </div>
+            <div id="detectScalePcsLabel" class="detect-scale-chips" style="flex:1;min-width:180px;">—</div>
           </div>
-          <div id="detectScaleList" style="display:flex;flex-direction:column;gap:8px;max-height:52vh;overflow-y:auto;"></div>
+          <div id="detectScaleList" style="display:flex;flex-direction:column;gap:8px;max-height:54vh;overflow-y:auto;"></div>
         </div>`;
       const detRootLabels = getRootLabels();
       insp.innerHTML = `
         ${scaleModeHeader}
         <div>
-          <div class="section-label">TYP SKALI</div>
+          <div class="section-label">ZBIERANIE NA ŻYWO</div>
           <div class="btn-grid-3">
-            <button class="chip-btn ${state.detectScaleMode==='all'?'active':''}" onclick="state.detectScaleMode='all';refreshDetectScale()">Wszystkie</button>
-            <button class="chip-btn ${state.detectScaleMode==='major'?'active':''}" onclick="state.detectScaleMode='major';refreshDetectScale()">Dur</button>
-            <button class="chip-btn ${state.detectScaleMode==='minor'?'active':''}" onclick="state.detectScaleMode='minor';refreshDetectScale()">Moll</button>
+            <button class="chip-btn ${!detPaused && detWinMode==='accumulate'?'active':''}" onclick="setDetectScaleWindowMode('accumulate')">Zbieraj</button>
+            <button class="chip-btn ${!detPaused && detWinMode==='rolling'?'active':''}" onclick="setDetectScaleWindowMode('rolling')">Ostatnie 12s</button>
+            <button class="chip-btn ${detPaused?'active':''}" onclick="toggleDetectScalePaused()">${detPaused ? 'Wznów' : 'Pauza'}</button>
+          </div>
+        </div>
+        <div>
+          <div class="section-label">TYP SKALI</div>
+          <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;">
+            <button class="chip-btn ${detMode==='all'?'active':''}" onclick="setDetectScaleModeFilter('all')">Wszystkie</button>
+            <button class="chip-btn ${detMode==='major'?'active':''}" onclick="setDetectScaleModeFilter('major')">Dur</button>
+            <button class="chip-btn ${detMode==='minor'?'active':''}" onclick="setDetectScaleModeFilter('minor')">Moll</button>
+            <button class="chip-btn ${detMode==='pentatonic'?'active':''}" style="grid-column:span 2;" onclick="setDetectScaleModeFilter('pentatonic')">Pentatoniki / Blues</button>
+            <button class="chip-btn ${detMode==='modal'?'active':''}" onclick="setDetectScaleModeFilter('modal')">Modalne</button>
+          </div>
+        </div>
+        <div>
+          <div class="section-label">NUTY PRZEJŚCIOWE / ARTEFAKTY</div>
+          <div class="btn-grid-2">
+            <button class="chip-btn ${!detAllowOut?'active':''}" onclick="setDetectScaleAllowOutside(false)">Ściśle (0)</button>
+            <button class="chip-btn ${detAllowOut?'active':''}" onclick="setDetectScaleAllowOutside(true)">Toleruj 1 obcą</button>
           </div>
         </div>
         <div>
           <div class="section-label">PRYMA (OPCJONALNIE)</div>
           <button class="chip-btn ${(state.detectRootFilter ?? -1) === -1 ? 'active' : ''}" style="width:100%;margin-bottom:6px;font-size:11.5px;"
-                  onclick="state.detectRootFilter=-1;refreshDetectScale();renderStageAndInspector()">Dowolna (wszystkie stopnie)</button>
+                  onclick="state.detectRootFilter=-1;state._lastDetectScaleQueryKey='';refreshDetectScale(true);renderStageAndInspector()">Dowolna (wszystkie stopnie)</button>
           <div class="btn-grid-6">
             ${detRootLabels.map((lbl, pc) => `
               <button class="chip-btn ${state.detectRootFilter === pc ? 'active' : ''}"
-                      onclick="state.detectRootFilter=${pc};refreshDetectScale();renderStageAndInspector()">${lbl}</button>
+                      onclick="state.detectRootFilter=${pc};state._lastDetectScaleQueryKey='';refreshDetectScale(true);renderStageAndInspector()">${lbl}</button>
             `).join('')}
           </div>
         </div>
@@ -13989,9 +15148,9 @@ async function renderStageAndInspector() {
           <button class="chip-btn" style="width:100%;" onclick="clearDetectScalePcs()">${uiIcon('eraser')} Wyczyść wykryte dźwięki</button>
         </div>
         <div style="font-size:11.5px;color:var(--text-muted);line-height:1.5;">
-          ${t('Klikaj dźwięki na gryfie (ponowne kliknięcie odznacza) lub włącz mikrofon. Górna lista pokazuje dokładne dopasowania, a dolna — jakie inne skale uzyskasz po dodaniu konkretnego dźwięku.', 'Click notes on the fretboard (click again to unselect) or turn the microphone on. Top list shows exact matches; bottom shows other scales reached by adding one more note.')}
+          ${t('Kliknij chip nuty, aby ją usunąć. Przy zagraniu nuty przejściowej lub błędu mikrofonu tryb „Toleruj 1 obcą” dalej pokaże najbliższą skalę z oznaczeniem obcego dźwięku.', 'Click any note chip to remove it. With passing notes or mic glitches, “Tolerate 1 outside” still finds the closest scale and flags the outlier.')}
         </div>`;
-      refreshDetectScale();
+      refreshDetectScale(true);
       drawFretboard();
     } else if (scMode === 'from_chord') {
       stopDetectScalePolling();
@@ -14221,15 +15380,22 @@ async function renderStageAndInspector() {
       ensureChordComposerSeeded();
       ensureSongSectionsInitialized();
       const targetChord = getComposerPreviewOrActiveChord();
+      const dispMode = (state.chordComposerDisplayMode === 'lead' || state.chordComposerDisplayMode === 'custom')
+        ? state.chordComposerDisplayMode
+        : 'voicing';
+      const customAnalysis = (dispMode === 'custom') ? getComposerCustomAnalysis() : null;
+      const voicingQueryChord = (dispMode === 'custom' && customAnalysis && customAnalysis.clickedCount >= 2 && customAnalysis.topMatch)
+        ? { rootPc: customAnalysis.topMatch.rootPc, chordId: normalizeChordId(customAnalysis.topMatch.chordId || 'major'), bassPc: customAnalysis.topMatch.bassPc ?? null }
+        : targetChord;
       const capoFret = Math.max(0, Math.min(12, parseInt(state.chordCapoFret || 0, 10) || 0));
       const effSharpness = resolveApiSharpness(state.chordSharpness);
       const apiSharpness = effSharpness;
-      const fetchedVoicings = await fetchChordVoicingsCached(targetChord.rootPc, targetChord.chordId, apiSharpness, capoFret);
+      const fetchedVoicings = await fetchChordVoicingsCached(voicingQueryChord.rootPc, voicingQueryChord.chordId, apiSharpness, capoFret);
       if (mySeq !== stageRenderSeq) return;
-      const customSlotV = (!state.chordPreviewItem && targetChord && Array.isArray(targetChord.customFrets))
+      const customSlotV = (dispMode !== 'custom' && !state.chordPreviewItem && targetChord && Array.isArray(targetChord.customFrets))
         ? buildCustomVoicingFromSlot(targetChord)
         : null;
-      const savedSlotV = (!state.chordPreviewItem && !customSlotV && targetChord && Array.isArray(targetChord.savedFrets))
+      const savedSlotV = (dispMode !== 'custom' && !state.chordPreviewItem && !customSlotV && targetChord && Array.isArray(targetChord.savedFrets))
         ? buildVoicingFromFrets(targetChord, targetChord.savedFrets, 'zapisany chwyt')
         : null;
       let targetVoicings = fetchedVoicings.slice();
@@ -14237,14 +15403,12 @@ async function renderStageAndInspector() {
       if (customSlotV) {
         const dupIdx = targetVoicings.findIndex(v => Array.isArray(v.frets) && v.frets.length === customSlotV.frets.length && v.frets.every((fv, i) => fv === customSlotV.frets[i]));
         if (dupIdx >= 0) {
-          if (targetChord.voicingIdx === null || targetChord.voicingIdx === undefined) {
-            targetChord.voicingIdx = dupIdx;
-          }
+          forcedSavedIdx = dupIdx;
+          targetChord.voicingIdx = dupIdx;
         } else {
           targetVoicings.unshift(customSlotV);
-          if (targetChord.voicingIdx === null || targetChord.voicingIdx === undefined) {
-            targetChord.voicingIdx = 0;
-          }
+          forcedSavedIdx = 0;
+          targetChord.voicingIdx = 0;
         }
       } else if (savedSlotV) {
         const dupIdx = targetVoicings.findIndex(v => Array.isArray(v.frets) && v.frets.length === savedSlotV.frets.length && v.frets.every((fv, i) => fv === savedSlotV.frets[i]));
@@ -14259,21 +15423,20 @@ async function renderStageAndInspector() {
       }
       const prevAnchorFret = getComposerAnchorFretForActiveSlot();
       const prevVoicing = getComposerPrevVoicingForActiveSlot();
-      const selVoicingIdx = state.chordPreviewItem
-        ? pickComposerVoicingIdx(targetVoicings, prevAnchorFret, prevVoicing, 'near')
-        : (forcedSavedIdx >= 0
-            ? forcedSavedIdx
-            : ((targetChord.voicingIdx === undefined || targetChord.voicingIdx === null)
-                ? pickComposerVoicingIdx(targetVoicings, prevAnchorFret, prevVoicing, targetChord.octaveMode || 'near')
-                : Math.max(0, Math.min(targetVoicings.length - 1, targetChord.voicingIdx))));
+      const selVoicingIdx = (dispMode === 'custom')
+        ? targetVoicings.findIndex(v => Array.isArray(v.frets) && v.frets.every((fv, i) => fv === (Number.isFinite(Number(state.composerCustomFrets?.[i])) ? Math.round(Number(state.composerCustomFrets[i])) : -1)))
+        : (state.chordPreviewItem
+            ? pickComposerVoicingIdx(targetVoicings, prevAnchorFret, prevVoicing, 'near')
+            : (forcedSavedIdx >= 0
+                ? forcedSavedIdx
+                : ((targetChord.voicingIdx === undefined || targetChord.voicingIdx === null)
+                    ? pickComposerVoicingIdx(targetVoicings, prevAnchorFret, prevVoicing, targetChord.octaveMode || 'near')
+                    : Math.max(0, Math.min(targetVoicings.length - 1, targetChord.voicingIdx)))));
       state.chordComposerCurrentVoicings = targetVoicings;
-      state.chordComposerCurrentVoicingIdx = selVoicingIdx;
+      state.chordComposerCurrentVoicingIdx = selVoicingIdx >= 0 ? selVoicingIdx : 0;
 
       const sugg = getComposerSuggestions();
       const scaleDegData = getComposerScaleDegreesData();
-      const dispMode = (state.chordComposerDisplayMode === 'lead' || state.chordComposerDisplayMode === 'custom')
-        ? state.chordComposerDisplayMode
-        : 'voicing';
       const effStyle = getEffectiveComposerStyle();
       const configuredStyle = state.chordComposerStyle || 'auto';
       const styleOptions = [
@@ -14298,13 +15461,15 @@ async function renderStageAndInspector() {
       const activeIdx = Math.max(0, Math.min(prog.length - 1, state.chordProgActiveIdx || 0));
       const activeSlot = prog[activeIdx];
       const activeSlotSymbol = formatChordComposerSymbol(activeSlot.rootPc, activeSlot.chordId, activeSlot.bassPc);
-      const targetSymbol = formatChordComposerSymbol(targetChord.rootPc, targetChord.chordId, targetChord.bassPc);
+      const targetSymbol = (dispMode === 'custom' && customAnalysis && customAnalysis.topMatch)
+        ? customAnalysis.topMatch.symbol
+        : formatChordComposerSymbol(targetChord.rootPc, targetChord.chordId, targetChord.bassPc);
       const songSections = Array.isArray(state.songSections) ? state.songSections : [];
       const activeSecIdx = Math.max(0, Math.min(songSections.length - 1, state.activeSongSectionIdx || 0));
       const activeSection = songSections[activeSecIdx] || { name: 'Zwrotka', chords: prog, phrasePreset: '4', isComplete: false };
       const targetInfo = getSectionPhraseTargetInfo(activeSection, prog);
-      const dirMode = ['auto', 'sustain', 'resolve'].includes(state.chordComposerDirection) ? state.chordComposerDirection : 'auto';
-      const scaleMode = (state.chordComposerScaleFreedom === 'strict') ? 'strict' : 'practical';
+      const dirMode = (state.chordComposerDirection === 'resolve') ? 'resolve' : 'sustain';
+      const scaleMode = 'strict';
       const nextRec = (window.ChordComposer && typeof window.ChordComposer.suggestNextInScale === 'function')
         ? window.ChordComposer.suggestNextInScale({
             baseChord: activeSlot,
@@ -14345,7 +15510,6 @@ async function renderStageAndInspector() {
       const zoneRecQualitySet = new Set(zoneGuidance?.recommendedQualityIds || []);
       const diatonicRootSet = new Set(zoneGuidance?.diatonicRootPcs || []);
       const secPresetNames = ['Intro', 'Zwrotka', 'Pre-chorus', 'Refren', 'Bridge', 'Solo', 'Outro'];
-      const customAnalysis = (dispMode === 'custom') ? getComposerCustomAnalysis() : null;
       const tonicAnchor = getComposerTonicAnchor();
       const isAddNewCustom = (state.composerCustomIntent === 'add_new');
 
@@ -14365,46 +15529,7 @@ async function renderStageAndInspector() {
       ];
 
       stage.innerHTML = `
-        ${dispMode === 'custom' ? `
-          <div class="cc-card" style="border-color:var(--accent);background:var(--accent-glow);">
-            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
-              <div>
-                <span class="section-label" style="margin:0;color:var(--accent);">✎ ${isAddNewCustom ? `NOWY WŁASNY AKORD (#${prog.length + 1})` : `EDYCJA CHWYTU W SLOCIE #${activeIdx + 1} (${escapeHtmlText(activeSlotSymbol)})`}</span>
-                <span style="font-size:11.5px;color:var(--text-muted);margin-left:8px;">Klikaj progi bezpośrednio na gryfie powyżej, potem zatwierdź przyciskiem lub klawiszem <b>Enter</b></span>
-              </div>
-              <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
-                <button type="button" class="chip-btn" style="padding:5px 10px;font-size:11.5px;border-color:var(--accent);color:var(--accent);" onclick="playComposerCustomChord()" ${customAnalysis && customAnalysis.clickedCount >= 1 ? '' : 'disabled'}>${uiIcon('play')} Posłuchaj</button>
-                <button type="button" class="chip-btn active" style="padding:6px 14px;font-size:12px;background:#22c55e;border-color:#22c55e;color:#052e16;font-weight:800;"
-                        onclick="commitComposerCustomChord('${isAddNewCustom ? 'append' : 'replace'}')"
-                        ${customAnalysis && customAnalysis.clickedCount >= 2 ? '' : 'disabled'}>
-                  ${isAddNewCustom ? `✓ Dodaj jako akord #${prog.length + 1}` : `✓ Zapisz w slocie #${activeIdx + 1}`}
-                </button>
-                <button type="button" class="chip-btn" style="padding:5px 10px;font-size:11px;"
-                        onclick="commitComposerCustomChord('${isAddNewCustom ? 'replace' : 'append'}')"
-                        ${customAnalysis && customAnalysis.clickedCount >= 2 ? '' : 'disabled'}>
-                  ${isAddNewCustom ? `↻ Zastąp slot #${activeIdx + 1}` : `+ Dodaj jako nowy akord`}
-                </button>
-                <button type="button" class="chip-btn" style="padding:5px 9px;font-size:11px;" onclick="clearComposerCustomFrets()">Wyczyść progi</button>
-                <button type="button" class="chip-btn" style="padding:5px 9px;font-size:11px;" onclick="setComposerDisplayMode('voicing')">Anuluj</button>
-              </div>
-            </div>
-            <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;font-size:12px;">
-              <div>
-                <span style="color:var(--text-muted);">Zaznaczone progi (${customAnalysis ? customAnalysis.clickedCount : 0}):</span>
-                <strong style="color:var(--text);margin-left:5px;">${customAnalysis && customAnalysis.notesSummary ? escapeHtmlText(customAnalysis.notesSummary) : 'Kliknij min. 2 dźwięki na gryfie'}</strong>
-                ${customAnalysis && customAnalysis.topMatch ? ` · Rozpoznany akord: <b style="color:#4ade80;font-size:14px;">${escapeHtmlText(customAnalysis.topMatch.symbol)}</b> (${escapeHtmlText(customAnalysis.topMatch.intervals.join('-'))})` : ''}
-              </div>
-              ${customAnalysis && customAnalysis.pcs.length > 0 ? `
-                <div style="display:flex;align-items:center;gap:4px;flex-wrap:wrap;">
-                  <span style="font-size:11px;color:var(--text-muted);">Pryma:</span>
-                  <button type="button" class="chip-btn ${state.composerCustomRootPc===null?'active':''}" style="padding:2px 7px;font-size:10.5px;" onclick="setComposerCustomRootPc(null)">Auto</button>
-                  ${customAnalysis.pcs.map(pc => `
-                    <button type="button" class="chip-btn ${state.composerCustomRootPc===pc?'active':''}" style="padding:2px 7px;font-size:10.5px;" onclick="setComposerCustomRootPc(${pc})">${escapeHtmlText(rootLabels[pc])}</button>
-                  `).join('')}
-                </div>` : ''}
-            </div>
-          </div>
-        ` : ''}
+        <div id="ccCustomChordBar">${dispMode === 'custom' ? buildComposerCustomBarHtml(prog, activeIdx, rootLabels) : ''}</div>
         <div class="cc-card cc-card-primary">
           <div class="cc-sections-bar">
             <span class="section-label" style="margin:0 4px 0 0;">SEKCJE:</span>
@@ -14424,11 +15549,13 @@ async function renderStageAndInspector() {
               }
               return `
                 <div class="cc-sec-tab ${isActSec?'active':''} ${isPlaySec?'playing':''}"
+                     data-cc-sec-idx="${sIdx}"
                      onclick="selectSongSection(${sIdx})">
                   ${sec.isComplete ? `<span style="color:#4ade80;font-weight:900;" title="Sekcja oznaczona jako gotowy fragment">✓</span>` : ''}
                   <span>${escapeHtmlText(sec.name)}</span>
                   <span style="font-size:10px;opacity:0.7;">(${secBars}t)</span>
                   ${isActSec ? `
+                    <button type="button" class="cc-sec-mp3-btn" data-cc-copy-sec-mp3="${sIdx}" onclick="event.stopPropagation();exportComposerAudioClip('section', ${sIdx}, 'clipboard')" title="Skopiuj sekcję „${escapeHtmlText(sec.name)}” jako MP3 do schowka (wklej Ctrl+V w Messengerze)">${uiIcon('copy', { size: 11 })} MP3</button>
                     <button type="button" class="cc-sec-action-btn" onclick="event.stopPropagation();startRenameSongSection(${sIdx})" title="Zmień nazwę sekcji">✎</button>
                     <button type="button" class="cc-sec-action-btn" onclick="event.stopPropagation();addSongSection('${escapeHtmlText(sec.name)} (2)', true)" title="Duplikuj sekcję">⧉</button>
                     ${sIdx > 0 ? `<button type="button" class="cc-sec-action-btn" onclick="event.stopPropagation();moveSongSection(${sIdx}, -1)" title="Przesuń sekcję w lewo">◀</button>` : ''}
@@ -14448,8 +15575,9 @@ async function renderStageAndInspector() {
           <div class="cc-transport-bar">
             <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
               <button type="button" class="cc-play-primary ${state.chordProgPlaying && state.chordProgPlayScope!=='song'?'is-playing':''}"
-                      onclick="toggleChordComposerPlayback('section')">
-                ${state.chordProgPlaying && state.chordProgPlayScope!=='song' ? `${uiIcon('stop')} Stop` : `${uiIcon('play')} Odtwórz sekcję`}
+                      onclick="toggleChordComposerPlayback('section')"
+                      title="Szybki odsłuch wszystkich klocków akordów po kolei (4× szybciej — 1 uderzenie na akord)">
+                ${state.chordProgPlaying && state.chordProgPlayScope!=='song' ? `${uiIcon('stop')} Stop` : `${uiIcon('play')} Odtwórz akordy`}
               </button>
               ${songSections.length > 1 ? `
                 <button type="button" class="cc-play-secondary ${state.chordProgPlaying && state.chordProgPlayScope==='song'?'is-playing':''}"
@@ -14468,8 +15596,13 @@ async function renderStageAndInspector() {
               <span style="font-size:11.5px;color:var(--text-muted);font-weight:600;padding-left:4px;">${prog.length} ak. · ${targetInfo.totalBars}${targetInfo.targetBars > 0 ? '/' + targetInfo.targetBars : ''}t</span>
               ${activeSection.isComplete ? `<button type="button" class="chip-btn" style="padding:2px 8px;font-size:10.5px;border-color:rgba(74,222,128,0.5);color:#4ade80;background:rgba(74,222,128,0.10);" onclick="toggleSongSectionComplete(false)" title="Sekcja oznaczona jako gotowy fragment — kliknij, aby cofnąć">✓ Gotowy</button>` : ''}
               ${state.chordComposerToast ? `<span style="font-size:11.5px;color:#4ade80;font-weight:700;">${escapeHtmlText(state.chordComposerToast)}</span>` : ''}
+              ${state.chordComposerToast && state.chordComposerToastHasMp3 && lastExportedComposerMp3 ? `<button type="button" class="cc-quiet-btn" style="padding:2px 7px;font-size:10.5px;border-color:rgba(74,222,128,0.45);color:#86efac;" onclick="downloadLastExportedComposerMp3()" title="Pobierz ostatnio wygenerowany plik MP3">${uiIcon('download', { size: 11 })} Zapisz plik</button>` : ''}
             </div>
             <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+              <button type="button" class="chip-btn" style="padding:5px 11px;font-size:11.5px;border-color:#38bdf8;color:#7dd3fc;font-weight:700;"
+                      onclick="openAiDrawerWithComposer(false)" title="Otwórz Asystenta AI i prześlij bieżącą sekcję (bez przepisywania)">
+                ✦ Do AI
+              </button>
               <button type="button" class="chip-btn" style="padding:5px 11px;font-size:11.5px;border-color:var(--accent);color:var(--accent);font-weight:700;"
                       onclick="sendChordComposerProgressionToStudioTab(false, true)" title="Wyślij aktywną sekcję do Studio TAB z automatycznym podkładem akordowym i osobną ścieżką Lead">
                 ${uiIcon('score')} → Studio TAB
@@ -14478,6 +15611,10 @@ async function renderStageAndInspector() {
                 <button type="button" class="cc-quiet-btn"
                         onclick="sendChordComposerProgressionToStudioTab(true, true)" title="Wyślij wszystkie sekcje całego utworu do Studio TAB (Podkład + ścieżka Lead)">
                   Cały utwór → TAB
+                </button>
+                <button type="button" class="cc-quiet-btn" data-cc-copy-song-mp3="1"
+                        onclick="exportComposerAudioClip('song', null, 'clipboard')" title="Skopiuj wszystkie sekcje całego utworu jako jedno MP3 do schowka (Ctrl+V w Messengerze)">
+                  ${uiIcon('copy', { size: 13 })} Cały utwór MP3
                 </button>` : ''}
               <button type="button" class="cc-quiet-btn"
                       onclick="openItemInVisualizer3D('composer_prog')" title="Podgląd tej progresji w Wizualizerze 3D">
@@ -14517,6 +15654,15 @@ async function renderStageAndInspector() {
                 ${activeSection.isComplete ? '✓ Gotowy fragment' : (targetInfo.isReached ? '✓ Oznacz jako gotowy' : 'Oznacz koniec')}
               </button>
               <button type="button" class="cc-quiet-btn"
+                      onclick="exportComposerAudioClip('section', ${activeSecIdx}, 'download')" title="Pobierz aktywną sekcję jako plik .mp3 (np. do wrzucenia na Messengera)">
+                ${uiIcon('download', { size: 13 })} Zapisz sekcję .mp3
+              </button>
+              ${songSections.length > 1 ? `
+                <button type="button" class="cc-quiet-btn"
+                        onclick="exportComposerAudioClip('song', null, 'download')" title="Pobierz wszystkie sekcje całego utworu jako plik .mp3">
+                  ${uiIcon('download', { size: 13 })} Zapisz utwór .mp3
+                </button>` : ''}
+              <button type="button" class="cc-quiet-btn"
                       onclick="sendComposerProgressionToSweepPicking()" title="Wygeneruj dopasowane kształty Sweep Picking dla tej progresji">
                 ${uiIcon('bolt')} → Sweep
               </button>
@@ -14540,6 +15686,17 @@ async function renderStageAndInspector() {
                       onclick="submitChordComposerInput('append')">+ Dodaj</button>
               <button class="chip-btn" style="padding:6px 10px;font-size:12px;"
                       onclick="submitChordComposerInput('replace')" title="Zastąp progresję tej sekcji wpisanym ciągiem">Zastąp</button>
+              <button type="button" class="chip-btn" style="padding:6px 10px;font-size:12px;border-color:#38bdf8;color:#7dd3fc;"
+                      onclick="openAiDrawerWithComposer(false, document.getElementById('ccQuickProgInput')?.value || '')" title="Przerzuć wpisaną progresję prosto do Asystenta AI">✦ Do AI</button>
+            </div>
+          ` : ''}
+
+          ${Array.isArray(state.composerSelectedSlots) && state.composerSelectedSlots.length > 0 ? `
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:5px 10px;border:1px solid rgba(56,189,248,0.45);border-radius:8px;background:rgba(56,189,248,0.09);font-size:11.5px;">
+              <strong style="color:#7dd3fc;">Zaznaczono ${state.composerSelectedSlots.length}</strong>
+              <button type="button" class="chip-btn" style="padding:3px 9px;font-size:11px;" onclick="copyComposerSlotsToClipboard(true)">📋 Kopiuj (Ctrl+C)</button>
+              <button type="button" class="chip-btn" style="padding:3px 9px;font-size:11px;border-color:#38bdf8;color:#7dd3fc;font-weight:700;" onclick="openAiDrawerWithComposer(true)">✦ Wyślij zaznaczone do AI</button>
+              <button type="button" class="chip-btn" style="padding:2px 7px;font-size:11px;margin-left:auto;" onclick="clearComposerSlotSelection()" title="Odznacz (Esc)">✕</button>
             </div>
           ` : ''}
 
@@ -14551,6 +15708,7 @@ async function renderStageAndInspector() {
                 : '';
               const isAct = (idx === activeIdx && !state.chordPreviewItem);
               const isPlay = (state.chordProgPlaying && state.chordProgPlayIdx === idx);
+              const isMultiSel = Array.isArray(state.composerSelectedSlots) && state.composerSelectedSlots.includes(idx);
               const slotBars = (sl.bars === 2) ? 2 : 1;
               const posBadge = formatSlotPositionBadge(sl);
               const octLblMap = { down: '↓ okt.', up: '↑ okt.', any: 'dow. okt.' };
@@ -14560,14 +15718,16 @@ async function renderStageAndInspector() {
                 : (sl.voicingIdx !== undefined && sl.voicingIdx !== null ? `Chwyt #${sl.voicingIdx + 1}` : 'Auto-chwyt');
               const subTxt = [posBadge, octTag, baseSub].filter(Boolean).join(' · ');
               return `
-                <div class="cc-prog-slot ${isAct?'active':''} ${isPlay?'playing':''}"
+                <div class="cc-prog-slot ${isAct?'active':''} ${isPlay?'playing':''} ${isMultiSel?'multi-selected':''}"
+                     data-cc-slot-idx="${idx}"
                      draggable="true"
                      ondragstart="onComposerSlotDragStart(event, ${idx})"
                      ondragover="onComposerSlotDragOver(event, ${idx})"
                      ondragleave="onComposerSlotDragLeave(event)"
                      ondrop="onComposerSlotDrop(event, ${idx})"
                      ondragend="onComposerSlotDragEnd(event)"
-                     onclick="selectComposerSlot(${idx})">
+                     onclick="onComposerSlotClick(event, ${idx})"
+                     title="Klik = wybierz · Ctrl+Klik = zaznacz kilka · Ctrl+C/V = kopiuj/wklej">
                   <div style="display:flex;justify-content:space-between;align-items:center;gap:4px;">
                     <span style="font-size:10px;font-weight:800;color:var(--accent);background:var(--accent-glow);padding:1px 5px;border-radius:4px;">${escapeHtmlText(roman || String(idx + 1))}</span>
                     <button type="button" style="font-size:9.5px;font-weight:800;padding:1px 5px;border-radius:4px;cursor:pointer;border:1px solid ${slotBars===2?'rgba(74,222,128,0.55)':'var(--border)'};background:${slotBars===2?'rgba(74,222,128,0.16)':'transparent'};color:${slotBars===2?'#4ade80':'var(--text-muted)'};"
@@ -14579,7 +15739,7 @@ async function renderStageAndInspector() {
                       ${prog.length > 1 ? `<button type="button" style="background:none;border:none;color:#ef4444;cursor:pointer;font-size:11px;padding:0 2px;" onclick="event.stopPropagation();removeComposerSlot(${idx})" title="Usuń akord">✕</button>` : ''}
                     </div>
                   </div>
-                  <div style="font-size:17px;font-weight:800;color:var(--text);">${escapeHtmlText(sym)}</div>
+                  <div style="font-size:17px;font-weight:800;color:var(--text);"><span class="cc-slot-symbol cc-copyable" draggable="false" onmousedown="event.stopPropagation()" ondragstart="event.preventDefault();event.stopPropagation();">${escapeHtmlText(sym)}</span></div>
                   <div style="font-size:10px;color:var(--text-muted);">${subTxt}${slotBars===2 ? ' · ×2' : ''}</div>
                 </div>`;
             }).join('')}
@@ -14668,7 +15828,7 @@ async function renderStageAndInspector() {
                             onclick="state.chordCompareGroup='${g.id}';renderStageAndInspector();">${escapeHtmlText(g.label)}</button>
                   `).join('')}
                 </div>
-                <span style="font-size:11px;color:var(--text-muted);">Kliknij kartę lub <b>▶ Posłuchaj</b>, aby usłyszeć odmianę i zobaczyć chwyt na gryfie · <b>Zastosuj</b> podmienia bieżący slot.</span>
+                <span style="font-size:11px;color:var(--text-muted);">Kliknij kartę, aby posłuchać i zobaczyć chwyt · <b>Zastosuj</b> podmienia slot.</span>
               </div>
 
               <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding:6px 8px;background:var(--bg-hover);border:1px solid var(--border);border-radius:8px;">
@@ -14682,25 +15842,24 @@ async function renderStageAndInspector() {
                 `).join('')}
               </div>
 
-              <div class="cc-sugg-grid" style="grid-template-columns:repeat(auto-fill,minmax(200px,1fr));max-height:360px;overflow-y:auto;padding-right:2px;">
+              <div class="cc-sugg-grid" style="grid-template-columns:repeat(auto-fill,minmax(205px,1fr));max-height:360px;overflow-y:auto;padding-right:2px;">
                 ${cmpItems.map(it => {
                   const isPrevItem = state.chordPreviewItem && state.chordPreviewItem.rootPc === activeSlot.rootPc && state.chordPreviewItem.chordId === it.chordId;
+                  const notesTip = `Składniki: ${it.notes.join(' · ')}${it.voiceLinks > 0 ? ` (${it.voiceLinks} wsp. dźwięki)` : ''}`;
                   return `<div class="cc-sugg-card ${isPrevItem?'previewing':''} ${it.isSameQuality?'selected':''}"
-                               style="${it.isSameQuality ? 'border-color:var(--accent);background:rgba(243,146,55,0.09);' : ''}"
+                               style="padding:9px 10px;gap:6px;${it.isSameQuality ? 'border-color:var(--accent);background:rgba(243,146,55,0.09);' : ''}"
+                               title="${escapeHtmlText(notesTip)}"
                                onclick="previewComposerSuggestion(${activeSlot.rootPc}, '${it.chordId}', ${activeSlot.bassPc ?? 'null'})">
                     <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
-                      <strong style="font-size:15px;color:var(--text);">${escapeHtmlText(it.plainSymbol)}</strong>
+                      <strong class="cc-copyable" style="font-size:15px;color:var(--text);">${escapeHtmlText(it.plainSymbol)}</strong>
                       <span class="cc-role-pill" style="${it.isDiatonic ? '' : 'background:rgba(56,189,248,0.14);border-color:rgba(56,189,248,0.4);color:#7dd3fc;'}">
-                        ${it.isDiatonic ? 'W skali' : `Kolor +${it.outsideCount}`}
+                        ${it.isDiatonic ? 'W skali' : `+${it.outsideCount}`}
                       </span>
                     </div>
-                    <div style="font-size:11px;color:var(--text-muted);">${escapeHtmlText(it.namePl)}</div>
-                    <div style="font-size:10px;color:var(--text-muted);">${escapeHtmlText(it.notes.join(' · '))}${it.voiceLinks > 0 ? ` · ${it.voiceLinks} wsp.` : ''}</div>
-                    <div style="display:flex;gap:4px;margin-top:4px;">
-                      <button type="button" class="chip-btn" style="flex:1;padding:3px 6px;font-size:10.5px;border-color:var(--accent);color:var(--accent);"
-                              onclick="event.stopPropagation();auditionChordInContext(${activeSlot.rootPc}, '${it.chordId}', ${activeSlot.bassPc ?? 'null'}, 'replace')">▶ Posłuchaj</button>
-                      <button type="button" class="cc-sugg-add" style="padding:3px 8px;font-size:10.5px;"
-                              onclick="event.stopPropagation();replaceComposerSlotChord(${activeIdx}, ${activeSlot.rootPc}, '${it.chordId}', ${activeSlot.bassPc ?? 'null'})">${it.isSameQuality ? 'Aktywny ✓' : 'Zastosuj'}</button>
+                    <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
+                      <span style="font-size:10.5px;color:var(--text-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtmlText(it.namePl)}${it.voiceLinks > 0 ? ` · ${it.voiceLinks} wsp.` : ''}</span>
+                      <button type="button" class="cc-sugg-add" style="padding:3px 9px;font-size:10.5px;flex-shrink:0;"
+                              onclick="event.stopPropagation();replaceComposerSlotChord(${activeIdx}, ${activeSlot.rootPc}, '${it.chordId}', ${activeSlot.bassPc ?? 'null'})">${it.isSameQuality ? '✓ Aktywny' : 'Zastosuj'}</button>
                     </div>
                   </div>`;
                 }).join('')}
@@ -14720,7 +15879,7 @@ async function renderStageAndInspector() {
                                  onclick="previewComposerSuggestion(${it.rootPc}, '${it.chordId}', ${bArg})">
                       <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
                         <div>
-                          <strong style="font-size:15px;color:var(--text);">${escapeHtmlText(it.symbol)}</strong>
+                          <strong class="cc-copyable" style="font-size:15px;color:var(--text);">${escapeHtmlText(it.symbol)}</strong>
                           <span style="font-size:10.5px;font-weight:800;color:${accentCol};margin-left:4px;">${escapeHtmlText(it.roman)}</span>
                         </div>
                         <span style="font-size:10px;color:var(--text-muted);">${it.sharedCount} wsp.</span>
@@ -14742,6 +15901,33 @@ async function renderStageAndInspector() {
             return `<div class="cc-card">
               ${subTabsHtml}
               <div style="display:flex;flex-direction:column;gap:12px;max-height:460px;overflow-y:auto;padding-right:3px;">
+                ${progTwists && progTwists.length > 0 ? `
+                  <div>
+                    <div style="font-size:11px;font-weight:800;color:#c4b5fd;margin-bottom:5px;">✦ UROZMAIĆ PROGRESJĘ (LEKKIE UDZIWNIENIE / WARIANT B)</div>
+                    <div style="display:flex;flex-wrap:wrap;gap:6px;">
+                      ${progTwists.map(tw => {
+                        const isPrev = state.chordPreviewItem && state.chordPreviewItem.rootPc === tw.rootPc && state.chordPreviewItem.chordId === tw.chordId;
+                        const outLbl = (tw.isOutsideScale && Array.isArray(tw.outsideNotes) && tw.outsideNotes.length > 0)
+                          ? `Poza skalą: ${tw.outsideNotes.join(', ')}`
+                          : '';
+                        return `
+                          <div class="cc-pill-btn ${isPrev?'previewing':''}"
+                               onclick="previewComposerSuggestion(${tw.rootPc}, '${tw.chordId}')"
+                               title="${escapeHtmlText(tw.roman)} · ${escapeHtmlText(tw.feelPl)}${outLbl ? ` (${escapeHtmlText(outLbl)})` : ''}">
+                            <strong class="cc-copyable">${escapeHtmlText(tw.symbol)}</strong>
+                            <span style="font-size:10px;font-weight:800;color:#c4b5fd;">${escapeHtmlText(tw.roman)}</span>
+                            <span style="font-size:10.5px;color:var(--text-muted);">${escapeHtmlText(tw.labelPl)}${outLbl ? ` · ${escapeHtmlText(outLbl)}` : ''}</span>
+                            <button type="button" class="cc-deg-mini-btn" style="padding:1px 6px;font-size:10px;"
+                                    onclick="event.stopPropagation();applyComposerTwist(${tw.rootPc}, '${tw.chordId}', null, 'replace_last')"
+                                    title="Podmień końcowy takt tej sekcji na ${escapeHtmlText(tw.symbol)}">↻</button>
+                            <button type="button" class="cc-sugg-add" style="padding:1px 7px;font-size:10px;"
+                                    onclick="event.stopPropagation();applyComposerTwist(${tw.rootPc}, '${tw.chordId}', null, 'variant_b')"
+                                    title="Utwórz drugą sekcję (Wariant B) z tym zwrotem">+ War. B</button>
+                          </div>`;
+                      }).join('')}
+                    </div>
+                  </div>
+                ` : ''}
                 ${renderAdvSection('DOMINANTY WTÓRNE (V7/x — ciągnące w akordy skali)', '#f59e0b', advData.secondaryDominants)}
                 ${renderAdvSection('POŻYCZKI MODALNE (Modal Interchange z równoległych skal)', '#38bdf8', advData.modalInterchange)}
                 ${renderAdvSection('SUBSTYTUTY TRYTONOWE I PRZEJŚCIOWE (subV7 / ♯dim7 / aug)', '#c084fc', advData.tritoneAndPassing)}
@@ -14766,63 +15952,7 @@ async function renderStageAndInspector() {
 
           return `<div class="cc-card cc-card-secondary">
             ${subTabsHtml}
-            ${nextRec.recommendedNext && nextRec.recommendedNext.length > 0 ? `
-              <div>
-                <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px;margin-bottom:6px;">
-                  <div style="display:flex;align-items:center;flex-wrap:wrap;gap:6px;">
-                    <span class="section-label" style="margin:0;color:var(--text);">Pasujące następne po <b style="color:var(--accent);">${escapeHtmlText(activeSlotSymbol)}</b></span>
-                    ${nextRec.phraseHintPl ? `<span class="cc-phrase-hint ${dirMode === 'resolve' ? 'resolve' : ''}">${escapeHtmlText(nextRec.phraseHintPl)}</span>` : ''}
-                  </div>
-                  <div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap;">
-                    <div style="display:inline-flex;align-items:center;gap:3px;padding:2px 4px;border:1px solid var(--border);border-radius:7px;background:rgba(255,255,255,0.02);">
-                      <span style="font-size:10px;color:var(--text-muted);font-weight:700;padding:0 3px;">Kierunek:</span>
-                      <button type="button" class="chip-btn cc-dir-btn ${dirMode==='auto'?'active':''}" style="padding:2px 7px;font-size:10.5px;"
-                              onclick="setComposerDirectionMode('auto')" title="Automatyczne prowadzenie względem taktu 1–4">Auto</button>
-                      <button type="button" class="chip-btn cc-dir-btn ${dirMode==='sustain'?'active-sustain':''}" style="padding:2px 7px;font-size:10.5px;"
-                              onclick="setComposerDirectionMode('sustain')" title="Podtrzymuj nastrój i płynnie rozwijaj progresję bez zamykania na tonice">Podtrzymaj nastrój</button>
-                      <button type="button" class="chip-btn cc-dir-btn ${dirMode==='resolve'?'active-resolve':''}" style="padding:2px 7px;font-size:10.5px;"
-                              onclick="setComposerDirectionMode('resolve')" title="Zakończ progresję — silne rozwiązanie na 1 lub kadencja zamykająca">Zakończ / domknij</button>
-                    </div>
-                    <div style="display:inline-flex;align-items:center;gap:3px;padding:2px 4px;border:1px solid var(--border);border-radius:7px;background:rgba(255,255,255,0.02);">
-                      <span style="font-size:10px;color:var(--text-muted);font-weight:700;padding:0 3px;">Skala:</span>
-                      <button type="button" class="chip-btn cc-dir-btn ${scaleMode==='strict'?'active':''}" style="padding:2px 7px;font-size:10.5px;"
-                              onclick="setComposerScaleFreedom('strict')" title="Ściśle w dźwiękach skali (np. ii° jako tryton 5♭5)">Ściśle</button>
-                      <button type="button" class="chip-btn cc-dir-btn ${scaleMode==='practical'?'active-practical':''}" style="padding:2px 7px;font-size:10.5px;"
-                              onclick="setComposerScaleFreedom('practical')" title="Praktycznie: czyste power chordy 1–5 na każdym stopniu + muzyczne kolory spoza skali">Praktycznie +kolor</button>
-                    </div>
-                  </div>
-                </div>
-                <div style="font-size:10.5px;color:var(--text-muted);margin-bottom:5px;">Kliknij kartę, żeby posłuchać i zobaczyć na gryfie · <b>+</b> dodaje do progresji</div>
-                <div class="cc-next-strip">
-                  ${nextRec.recommendedNext.map(item => {
-                    const isPrevNext = state.chordPreviewItem && state.chordPreviewItem.rootPc === item.rootPc && state.chordPreviewItem.chordId === item.chordId;
-                    const pillCls = (item.isClosedEnding || dirMode === 'resolve') ? 'resolve' : (dirMode === 'sustain' ? 'sustain' : '');
-                    return `
-                      <div class="cc-next-chip ${isPrevNext?'previewing':''} ${item.alreadyUsed?'used-already':''}" onclick="previewComposerSuggestion(${item.rootPc}, '${item.chordId}')" title="Kliknij, aby posłuchać i zobaczyć ${escapeHtmlText(item.symbol)} na gryfie">
-                        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
-                          <div>
-                            <strong style="font-size:15px;color:var(--text);">${escapeHtmlText(item.symbol)}</strong>
-                            <span style="font-size:10.5px;font-weight:800;color:${item.alreadyUsed?'#f5b971':'#4ade80'};margin-left:4px;">${escapeHtmlText(item.roman)}</span>
-                          </div>
-                          <button type="button" class="cc-deg-add-btn" onclick="event.stopPropagation();addComposerChord(${item.rootPc}, '${item.chordId}')" title="Dodaj ${escapeHtmlText(item.symbol)} do progresji">+</button>
-                        </div>
-                        <div style="display:flex;gap:4px;flex-wrap:wrap;align-items:center;">
-                          ${item.roleTagPl ? `<span class="cc-role-pill ${pillCls}">${escapeHtmlText(item.roleTagPl)}</span>` : ''}
-                          ${item.isOutsideScale && Array.isArray(item.outsideNotes) && item.outsideNotes.length > 0 ? `<span class="cc-role-pill outside">Poza skalą: ${escapeHtmlText(item.outsideNotes.join(', '))}</span>` : ''}
-                          ${item.alreadyUsed ? `<span class="cc-role-pill used">${item.usedCount > 1 ? `Już użyty ×${item.usedCount}` : 'Już użyty'}</span>` : ''}
-                        </div>
-                        <span style="font-size:10.5px;color:var(--text-muted);">${escapeHtmlText(item.reasonPl)}</span>
-                      </div>`;
-                  }).join('')}
-                </div>
-              </div>
-            ` : ''}
-
-            <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px;">
-              <div>
-                <span class="section-label" style="margin:0;">STOPNIE 1–7 (<b style="color:var(--accent);">${escapeHtmlText(scaleDegData.keyLabel)}</b>)</span>
-                <span style="font-size:11px;color:var(--text-muted);margin-left:8px;">Klik = odsłuch · <b>+</b> dodaj · <b>↻</b> zamień slot</span>
-              </div>
+            <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
               <div style="display:flex;gap:4px;align-items:center;flex-wrap:wrap;">
                 ${styleOptions.map(so => {
                   const isActStyle = configuredStyle === so.id;
@@ -14831,7 +15961,19 @@ async function renderStageAndInspector() {
                     : so.label;
                   return `<button class="chip-btn ${isActStyle?'active':''}" style="padding:3px 8px;font-size:11px;" onclick="setComposerStyle('${so.id}')">${escapeHtmlText(badgeTxt)}</button>`;
                 }).join('')}
-                ${state.chordPreviewItem ? `<button class="chip-btn" style="padding:2px 8px;font-size:11px;" onclick="clearComposerPreview()">Wróć do ${escapeHtmlText(activeSlotSymbol)}</button>` : ''}
+                ${state.chordPreviewItem ? `<button class="chip-btn" style="padding:3px 8px;font-size:11px;" onclick="clearComposerPreview()">Wróć do ${escapeHtmlText(activeSlotSymbol)}</button>` : ''}
+              </div>
+              <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+                <div style="display:inline-flex;align-items:center;gap:3px;padding:2px 4px;border:1px solid var(--border);border-radius:7px;background:rgba(255,255,255,0.02);">
+                  <span style="font-size:10px;color:var(--text-muted);font-weight:700;padding:0 3px;">Kierunek:</span>
+                  <button type="button" class="chip-btn cc-dir-btn ${dirMode==='sustain'?'active-sustain':''}" style="padding:3px 9px;font-size:11px;"
+                          onclick="setComposerDirectionMode('sustain')" title="Rozwijaj progresję dalej (środek frazy, płynny ruch w skali)">Rozwijaj dalej</button>
+                  <button type="button" class="chip-btn cc-dir-btn ${dirMode==='resolve'?'active-resolve':''}" style="padding:3px 9px;font-size:11px;"
+                          onclick="setComposerDirectionMode('resolve')" title="Domknij progresję (powrót do toniki 1 lub kadencja zamykająca)">Zakończ / domknij</button>
+                </div>
+                <button type="button" class="chip-btn" style="padding:3px 9px;font-size:11px;border-color:rgba(243,146,55,0.45);color:#f5b971;"
+                        onclick="addComposerChord(${activeSlot.rootPc}, '${activeSlot.chordId}')"
+                        title="Powtórz bieżący akord ${escapeHtmlText(activeSlotSymbol)} na kolejny takt (przedłużenie/pedał)">×2 Przedłuż</button>
               </div>
             </div>
 
@@ -14843,10 +15985,11 @@ async function renderStageAndInspector() {
                 const usedDegCount = (nextRec && nextRec.usedDegreeCounts && nextRec.usedDegreeCounts[d.degree])
                   ? nextRec.usedDegreeCounts[d.degree]
                   : (isInProg ? 1 : 0);
+                const notesTip = `${d.symbol} (${d.roman}) · Składniki: ${d.notes.join(' · ')} · Klik = odsłuch, + = dodaj, ↻ = zamień slot`;
                 return `
                   <div class="cc-deg-card ${isPrev?'previewing':''} ${isInProg || usedDegCount > 0 ? 'in-prog' : ''} ${recRank?'recommended':''}"
                        onclick="previewComposerDegree(${dIdx})"
-                       title="Kliknij, aby posłuchać i zobaczyć ${escapeHtmlText(d.symbol)} (${escapeHtmlText(d.notes.join('-'))}) na gryfie">
+                       title="${escapeHtmlText(notesTip)}">
                     <div style="display:flex;justify-content:space-between;align-items:center;gap:4px;">
                       <span class="cc-deg-num">${d.degree}</span>
                       <span style="font-size:10.5px;font-weight:800;color:var(--accent);">${escapeHtmlText(d.roman)}</span>
@@ -14855,93 +15998,16 @@ async function renderStageAndInspector() {
                         <button type="button" class="cc-deg-mini-btn" style="height:28px;min-width:24px;font-size:12px;" onclick="event.stopPropagation();replaceComposerWithDegree(${dIdx})" title="Zamień bieżący akord na ${escapeHtmlText(d.symbol)}">↻</button>
                       </div>
                     </div>
-                    <div style="font-size:16px;font-weight:800;color:var(--text);line-height:1.15;">${escapeHtmlText(d.symbol)}</div>
-                    ${(recRank || usedDegCount > 0 || d.isOutsideScale) ? `
+                    <div class="cc-copyable" style="font-size:16px;font-weight:800;color:var(--text);line-height:1.15;">${escapeHtmlText(d.symbol)}</div>
+                    ${(recRank || usedDegCount > 0) ? `
                       <div style="display:flex;gap:4px;flex-wrap:wrap;align-items:center;">
-                        ${recRank ? `<span class="cc-deg-rec-badge">${recRank === 1 ? '★ #1 Dalej' : '★ Pasuje dalej'}</span>` : ''}
-                        ${d.isOutsideScale && Array.isArray(d.outsideNotes) && d.outsideNotes.length > 0 ? `<span class="cc-role-pill outside">Poza skalą: ${escapeHtmlText(d.outsideNotes.join(', '))}</span>` : ''}
+                        ${recRank ? `<span class="cc-deg-rec-badge">${recRank === 1 ? '★ #1 Dalej' : '★ Polecany'}</span>` : ''}
                         ${usedDegCount > 0 ? `<span class="cc-deg-used-badge">${usedDegCount > 1 ? `W progresji ×${usedDegCount}` : 'W progresji'}</span>` : ''}
                       </div>` : ''}
-                    <div style="font-size:10px;color:var(--text-muted);">${escapeHtmlText(d.feelPl)}</div>
-                    <div style="font-size:10px;color:var(--text-muted);opacity:0.8;">${escapeHtmlText(d.notes.join(' · '))}</div>
+                    <div style="font-size:10.5px;color:var(--text-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtmlText(d.feelPl)}</div>
                   </div>`;
               }).join('')}
             </div>
-
-            <button type="button" class="cc-extra-toggle ${state.chordComposerShowExtraTweaks?'open':''}"
-                    onclick="state.chordComposerShowExtraTweaks=!state.chordComposerShowExtraTweaks;renderStageAndInspector();">
-              <span>✦ Podrasuj akord (${escapeHtmlText(activeSlotSymbol)}), Kolor i Wariant B</span>
-              <span>${state.chordComposerShowExtraTweaks ? 'Zwiń ▴' : 'Rozwiń ▾'}</span>
-            </button>
-
-            ${state.chordComposerShowExtraTweaks ? `
-              <div style="display:flex;flex-direction:column;gap:10px;padding:10px 11px;border:1px solid var(--border);border-radius:9px;background:var(--bg-card);">
-                <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
-                  <button type="button" class="chip-btn" style="padding:3px 9px;font-size:11px;border-color:rgba(243,146,55,0.45);color:#f5b971;"
-                          onclick="addComposerChord(${activeSlot.rootPc}, '${activeSlot.chordId}')"
-                          title="Powtórz bieżący akord ${escapeHtmlText(activeSlotSymbol)} na kolejny takt (np. przedłużenie/pedał)">×2 Przedłuż ${escapeHtmlText(activeSlotSymbol)}</button>
-                  ${nextRec.colorNext && nextRec.colorNext.length > 0 ? `
-                    <span style="font-size:10.5px;color:var(--text-muted);margin-left:4px;">Kolor spoza skali:</span>
-                    ${nextRec.colorNext.map(col => {
-                      const isColPrev = state.chordPreviewItem && state.chordPreviewItem.rootPc === col.rootPc && state.chordPreviewItem.chordId === col.chordId;
-                      return `
-                        <span class="chip-btn ${isColPrev?'active':''}" style="display:inline-flex;align-items:center;gap:5px;padding:2px 4px 2px 8px;font-size:11px;border-color:rgba(250,204,21,0.45);color:#fde047;"
-                              onclick="previewComposerSuggestion(${col.rootPc}, '${col.chordId}')" title="${escapeHtmlText(col.roman)} · ${escapeHtmlText(col.feelPl)} (kliknij, aby posłuchać)">
-                          <b>${escapeHtmlText(col.symbol)}</b>
-                          <button type="button" class="cc-deg-add-btn" style="min-width:20px;height:20px;font-size:13px;padding:0 4px;border-radius:5px;"
-                                  onclick="event.stopPropagation();addComposerChord(${col.rootPc}, '${col.chordId}')" title="Dodaj ${escapeHtmlText(col.symbol)} do progresji">+</button>
-                        </span>`;
-                    }).join('')}
-                  ` : ''}
-                </div>
-
-                <div>
-                  <div style="font-size:11px;font-weight:700;color:#38bdf8;margin-bottom:5px;">PODRASUJ BIEŻĄCY AKORD (${escapeHtmlText(activeSlotSymbol)})</div>
-                  <div style="display:flex;flex-wrap:wrap;gap:6px;">
-                    ${sugg.enrichments.map(item => {
-                      const isPrev = state.chordPreviewItem && state.chordPreviewItem.rootPc === item.rootPc && state.chordPreviewItem.chordId === item.chordId;
-                      return `
-                        <div class="cc-pill-btn ${isPrev?'previewing':''}"
-                             onclick="previewComposerSuggestion(${item.rootPc}, '${item.chordId}')"
-                             title="${escapeHtmlText(item.feelPl)}">
-                          <strong>${escapeHtmlText(item.symbol)}</strong>
-                          <span style="font-size:10.5px;color:var(--text-muted);">${escapeHtmlText(item.feelPl)}</span>
-                          <button type="button" class="cc-sugg-add" style="padding:1px 6px;font-size:10px;"
-                                  onclick="event.stopPropagation();replaceComposerSlotChord(${activeIdx}, ${item.rootPc}, '${item.chordId}')">Zamień</button>
-                        </div>`;
-                    }).join('')}
-                  </div>
-                </div>
-
-                ${progTwists && progTwists.length > 0 ? `
-                  <div>
-                    <div style="font-size:11px;font-weight:800;color:#c4b5fd;margin-bottom:5px;">✦ UROZMAIĆ PROGRESJĘ (LEKKIE UDZIWNIENIE / WARIANT B)</div>
-                    <div style="display:flex;flex-wrap:wrap;gap:6px;">
-                      ${progTwists.map(tw => {
-                        const isPrev = state.chordPreviewItem && state.chordPreviewItem.rootPc === tw.rootPc && state.chordPreviewItem.chordId === tw.chordId;
-                        const outLbl = (tw.isOutsideScale && Array.isArray(tw.outsideNotes) && tw.outsideNotes.length > 0)
-                          ? `Poza skalą: ${tw.outsideNotes.join(', ')}`
-                          : '';
-                        return `
-                          <div class="cc-pill-btn ${isPrev?'previewing':''}"
-                               onclick="previewComposerSuggestion(${tw.rootPc}, '${tw.chordId}')"
-                               title="${escapeHtmlText(tw.roman)} · ${escapeHtmlText(tw.feelPl)}${outLbl ? ` (${escapeHtmlText(outLbl)})` : ''}">
-                            <strong>${escapeHtmlText(tw.symbol)}</strong>
-                            <span style="font-size:10px;font-weight:800;color:#c4b5fd;">${escapeHtmlText(tw.roman)}</span>
-                            <span style="font-size:10.5px;color:var(--text-muted);">${escapeHtmlText(tw.labelPl)}${outLbl ? ` · ${escapeHtmlText(outLbl)}` : ''}</span>
-                            <button type="button" class="cc-deg-mini-btn" style="padding:1px 6px;font-size:10px;"
-                                    onclick="event.stopPropagation();applyComposerTwist(${tw.rootPc}, '${tw.chordId}', null, 'replace_last')"
-                                    title="Podmień końcowy takt tej sekcji na ${escapeHtmlText(tw.symbol)}">↻</button>
-                            <button type="button" class="cc-sugg-add" style="padding:1px 7px;font-size:10px;"
-                                    onclick="event.stopPropagation();applyComposerTwist(${tw.rootPc}, '${tw.chordId}', null, 'variant_b')"
-                                    title="Utwórz drugą sekcję (Wariant B) z tym zwrotem">+ War. B</button>
-                          </div>`;
-                      }).join('')}
-                    </div>
-                  </div>
-                ` : ''}
-              </div>
-            ` : ''}
           </div>`;
         })()}
 
@@ -14953,19 +16019,6 @@ async function renderStageAndInspector() {
               ${isChordFretMaskActive() ? `<span style="display:inline-flex;align-items:center;gap:4px;font-size:11px;font-weight:700;padding:2px 7px;border-radius:6px;background:var(--accent-glow);border:1px solid var(--accent);color:var(--accent);">Obszar: ${activeMaskSpan.minF}–${activeMaskSpan.maxF}${disabledStrCount > 0 ? ` · Wyłączone struny: ${disabledStrCount}` : ''} <button type="button" style="background:none;border:none;color:var(--accent);cursor:pointer;font-weight:800;padding:0 2px;" onclick="resetFretMask()">✕</button></span>` : ''}
             </div>
             <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
-              ${(() => {
-                const slotOct = activeSlot?.octaveMode || 'near';
-                const octBtns = [
-                  { id: 'near', lbl: 'Blisko' },
-                  { id: 'down', lbl: '↓ Okt.' },
-                  { id: 'up', lbl: '↑ Okt.' },
-                  { id: 'any', lbl: 'Wszystkie' }
-                ];
-                return `<div style="display:inline-flex;gap:3px;align-items:center;">
-                  <span style="font-size:10.5px;color:var(--text-muted);margin-right:2px;">Oktawa:</span>
-                  ${octBtns.map(ob => `<button type="button" class="chip-btn ${slotOct===ob.id?'active':''}" style="padding:2px 8px;font-size:10.5px;" onclick="setComposerSlotOctaveMode('${ob.id}')">${ob.lbl}</button>`).join('')}
-                </div>`;
-              })()}
               <span style="font-size:11px;color:var(--text-muted);">
                 ${dispMode === 'lead'
                   ? 'Pryma (1) · Składniki akordu na tle skali'
@@ -15016,6 +16069,28 @@ async function renderStageAndInspector() {
         : 'Cały gryf';
       const activeOctMode = activeSlot?.octaveMode || 'near';
 
+      const curActiveFrets = (targetVoicings[selVoicingIdx] && Array.isArray(targetVoicings[selVoicingIdx].frets))
+        ? targetVoicings[selVoicingIdx].frets
+        : getComposerActiveSlotFrets(activeIdx);
+      const disabledStrArrInsp = disabledStrCsv ? disabledStrCsv.split(',').map(Number).filter(Number.isFinite) : [];
+      const exactPosList = (curActiveFrets && window.ChordComposer && typeof window.ChordComposer.findExactPitchVoicingPositions === 'function')
+        ? window.ChordComposer.findExactPitchVoicingPositions(curActiveFrets, openMidisInsp, {
+            capoFret,
+            disabledStrings: disabledStrArrInsp,
+            minFret: 0,
+            maxFret: maxDispInsp,
+            a4Hz: state.a4ReferenceHz || 440
+          })
+        : [];
+      const curFretsSig = Array.isArray(curActiveFrets) ? curActiveFrets.map(f => (Number.isFinite(Number(f)) && Number(f) >= 0) ? Math.round(Number(f)) : -1).join(',') : '';
+      const exactPosIdxRaw = exactPosList.findIndex(p => p.frets.join(',') === curFretsSig);
+      const exactPosIdx = exactPosIdxRaw >= 0 ? exactPosIdxRaw : 0;
+      const exactPosCur = exactPosList[exactPosIdx] || null;
+      const exactPosSpanLbl = exactPosCur ? `pr. ${exactPosCur.minFret}–${exactPosCur.maxFret}` : '—';
+      const exactPosMulti = exactPosList.length > 1;
+
+      const prevChatScroll = composerAiHostEl?.querySelector?.('#aiLabChatList')?.scrollTop ?? null;
+      detachComposerPersistentInspectorNodes(insp);
       insp.innerHTML = `
         <div class="insp-section-card">
           <div class="insp-head">
@@ -15035,7 +16110,7 @@ async function renderStageAndInspector() {
 
         <div class="insp-section-card">
           <div class="insp-head">
-            <span class="section-label" style="margin:0;">POZYCJA, OKTAWA I FILTR</span>
+            <span class="section-label" style="margin:0;">CHWYTY I OKTAWA</span>
             <span class="insp-badge">${escapeHtmlText(posBadgeInsp)}${disabledStrCount > 0 ? ` · ${nStrInsp - disabledStrCount}/${nStrInsp} str.` : ''}</span>
           </div>
           <div class="btn-grid-2">
@@ -15047,87 +16122,53 @@ async function renderStageAndInspector() {
                     title="Zmiana progów, strun lub oktawy zastosuje się do wszystkich akordów w sekcji">Cała sekcja</button>
           </div>
           <div>
-            <div style="font-size:10.5px;color:var(--text-muted);font-weight:700;margin-bottom:4px;">Oktawa względem poprzedniego / toniki (${escapeHtmlText(tonicAnchor.tonicNoteLabel)})</div>
-            <div style="display:grid;grid-template-columns:repeat(4, 1fr);gap:4px;">
-              <button type="button" class="chip-btn ${activeOctMode==='near'?'active':''}" style="padding:4px 3px;font-size:10.5px;" onclick="setComposerSlotOctaveMode('near')">Blisko</button>
-              <button type="button" class="chip-btn ${activeOctMode==='down'?'active':''}" style="padding:4px 3px;font-size:10.5px;" onclick="setComposerSlotOctaveMode('down')">↓ Okt.</button>
-              <button type="button" class="chip-btn ${activeOctMode==='up'?'active':''}" style="padding:4px 3px;font-size:10.5px;" onclick="setComposerSlotOctaveMode('up')">↑ Okt.</button>
-              <button type="button" class="chip-btn ${activeOctMode==='any'?'active':''}" style="padding:4px 3px;font-size:10.5px;" onclick="setComposerSlotOctaveMode('any')">Wszystkie</button>
+            <div style="font-size:10.5px;color:var(--text-muted);font-weight:700;margin-bottom:4px;">Przenieś akord o oktawę (±12 półtonów)</div>
+            <div class="btn-grid-3">
+              <button type="button" class="chip-btn ${activeOctMode==='down'?'active':''}" style="padding:5px 4px;font-size:10.5px;"
+                      onclick="shiftComposerChordOctave(-1)" title="Przesuń wszystkie dźwięki akordu dokładnie o 1 oktawę w dół (-12 półtonów)">↓ -1 okt.</button>
+              <button type="button" class="chip-btn ${activeOctMode==='near'?'active':''}" style="padding:5px 4px;font-size:10.5px;"
+                      onclick="shiftComposerChordOctave(0)" title="Przywróć automatyczne dopasowanie pozycji blisko poprzedniego akordu">Auto</button>
+              <button type="button" class="chip-btn ${activeOctMode==='up'?'active':''}" style="padding:5px 4px;font-size:10.5px;"
+                      onclick="shiftComposerChordOctave(1)" title="Przesuń wszystkie dźwięki akordu dokładnie o 1 oktawę w górę (+12 półtonów)">↑ +1 okt.</button>
             </div>
           </div>
-          ${buildChordPositionPresetsHtml()}
           <div>
-            <div style="font-size:10.5px;color:var(--text-muted);font-weight:700;margin-bottom:4px;">Filtr chwytów (rozpiętość)</div>
+            <div style="font-size:10.5px;color:var(--text-muted);font-weight:700;margin-bottom:4px;">Inna pozycja (to samo brzmienie)</div>
+            <div style="display:flex;align-items:center;gap:4px;">
+              <button type="button" class="chip-btn" style="padding:4px 9px;font-size:11px;${exactPosMulti ? '' : 'opacity:0.45;'}"
+                      ${exactPosMulti ? '' : 'disabled'}
+                      onclick="cycleComposerExactPosition(-1)"
+                      title="${exactPosMulti ? 'Poprzednia pozycja na gryfie o dokładnie tych samych dźwiękach i oktawach' : 'Brak innej pozycji o identycznych wysokościach MIDI'}">◀</button>
+              <div style="flex:1;text-align:center;font-size:10.5px;font-weight:700;color:${exactPosMulti ? 'var(--text)' : 'var(--text-muted)'};padding:4px 6px;background:var(--bg-hover);border:1px solid var(--border);border-radius:6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;"
+                   title="Wszystkie przełączane pozycje mają dokładnie te same wysokości MIDI (identyczne brzmienie)">
+                ${exactPosList.length > 0 ? `Poz. ${exactPosIdx + 1}/${exactPosList.length} (${escapeHtmlText(exactPosSpanLbl)})` : '—'}
+              </div>
+              <button type="button" class="chip-btn" style="padding:4px 9px;font-size:11px;${exactPosMulti ? '' : 'opacity:0.45;'}"
+                      ${exactPosMulti ? '' : 'disabled'}
+                      onclick="cycleComposerExactPosition(1)"
+                      title="${exactPosMulti ? 'Następna pozycja na gryfie o dokładnie tych samych dźwiękach i oktawach' : 'Brak innej pozycji o identycznych wysokościach MIDI'}">▶</button>
+            </div>
+          </div>
+          <div>
+            <div style="font-size:10.5px;color:var(--text-muted);font-weight:700;margin-bottom:4px;">Rozpiętość chwytów</div>
             <div class="btn-grid-3">
               <button type="button" class="chip-btn ${effSharpness==='mild'?'active':''}" style="padding:5px 4px;font-size:10.5px;" onclick="setChordSharpnessFilter('mild')">Wygodne</button>
               <button type="button" class="chip-btn ${effSharpness==='all'?'active':''}" style="padding:5px 4px;font-size:10.5px;" onclick="setChordSharpnessFilter('all')">Wszystkie</button>
               <button type="button" class="chip-btn ${effSharpness==='sharp'?'active':''}" style="padding:5px 4px;font-size:10.5px;" onclick="setChordSharpnessFilter('sharp')">Rozciągnięte</button>
             </div>
           </div>
-        </div>
-
-        <div class="insp-section-card">
-          <div class="insp-head">
-            <span class="section-label" style="margin:0;">EDYTUJ SLOT #${activeIdx + 1}</span>
-            <span class="insp-badge" style="color:var(--accent);">${escapeHtmlText(activeSlotSymbol)}</span>
-          </div>
-          <button type="button" class="chip-btn ${dispMode==='custom'?'active':''}" style="width:100%;padding:6px 10px;font-size:11.5px;font-weight:700;"
-                  onclick="openComposerCustomEditor('edit_slot')">
-            ✎ Zaznacz własny chwyt na gryfie
-          </button>
-          <button type="button" class="chip-btn ${state.chordShowSlotEditorPanel?'active':''}" style="width:100%;padding:5px 8px;font-size:11px;"
-                  onclick="state.chordShowSlotEditorPanel=!state.chordShowSlotEditorPanel;renderStageAndInspector();">
-            ${state.chordShowSlotEditorPanel ? 'Ukryj prymy i typy akordów ▴' : 'Pokaż prymy i typy akordów ▾'}
-          </button>
-          ${state.chordShowSlotEditorPanel ? `
-            <div style="display:flex;justify-content:space-between;align-items:center;font-size:10.5px;color:var(--text-muted);margin-top:2px;">
-              <span>Pryma (${activeSlotSymbol})</span>
-              <span style="color:#4ade80;">● w skali</span>
-            </div>
-            <div class="btn-grid-6">
-              ${rootLabels.map((lbl, pc) => {
-                const inScaleRoot = diatonicRootSet.has(pc);
-                const isActRoot = (activeSlot.rootPc === pc);
-                return `
-                <button class="chip-btn ${isActRoot?'active':''}" style="padding:5px 2px;font-size:11.5px;position:relative;"
-                        title="${inScaleRoot ? 'Dźwięk w wybranej skali' : 'Dźwięk spoza wybranej skali'}"
-                        onclick="replaceComposerSlotChord(${activeIdx}, ${pc}, '${activeSlot.chordId}')">${lbl}${!isActRoot && inScaleRoot ? '<span style="display:inline-block;width:4px;height:4px;border-radius:50%;background:#4ade80;margin-left:2px;vertical-align:super;"></span>' : ''}</button>`;
-              }).join('')}
-            </div>
-            <div style="display:flex;flex-wrap:wrap;gap:4px;">
-              ${quickQualities.map(q => {
-                const isZoneRec = zoneRecQualitySet.has(q.id);
-                const isActQ = (activeSlot.chordId === q.id);
-                return `
-                <button class="chip-btn ${isActQ?'active':''}" style="padding:4px 8px;font-size:11px;${!isActQ && isZoneRec ? 'border-color:var(--accent);color:var(--text);' : ''}"
-                        onclick="replaceComposerSlotChord(${activeIdx}, ${activeSlot.rootPc}, '${q.id}', ${activeSlot.bassPc ?? 'null'})">${q.label}</button>`;
-              }).join('')}
-              <button type="button" class="chip-btn ${state.chordShowMoreSidebarTypes?'active':''}" style="padding:4px 8px;font-size:11px;border-style:dashed;"
-                      onclick="state.chordShowMoreSidebarTypes=!state.chordShowMoreSidebarTypes;renderStageAndInspector();">
-                ${state.chordShowMoreSidebarTypes ? 'Mniej ▴' : '+ Więcej (9/11/13/alt) ▾'}
-              </button>
-            </div>
-            ${state.chordShowMoreSidebarTypes ? `
-              <div style="display:flex;flex-wrap:wrap;gap:4px;padding-top:6px;border-top:1px dashed var(--border);">
-                ${[
-                  { id: '6', label: '6' }, { id: 'm6', label: 'm6' },
-                  { id: '9', label: '9' }, { id: 'maj9', label: 'maj9' }, { id: 'm9', label: 'm9' },
-                  { id: '11', label: '11' }, { id: 'm11', label: 'm11' }, { id: '13', label: '13' },
-                  { id: 'mMaj7', label: 'm(maj7)' }, { id: 'm7b5', label: 'm7b5' },
-                  { id: 'dim', label: 'dim' }, { id: 'dim7', label: 'dim7' },
-                  { id: 'aug', label: 'aug' }, { id: 'aug7', label: 'aug7' }, { id: '7sus4', label: '7sus4' },
-                  { id: '7b9', label: '7b9' }, { id: '7#9', label: '7#9' }, { id: '7alt', label: '7alt' }
-                ].map(q => {
-                  const isZoneRec = zoneRecQualitySet.has(q.id);
-                  const isActQ = (activeSlot.chordId === q.id);
-                  return `
-                  <button class="chip-btn ${isActQ?'active':''}" style="padding:3px 7px;font-size:10.5px;${!isActQ && isZoneRec ? 'border-color:var(--accent);color:var(--text);' : ''}"
-                          onclick="replaceComposerSlotChord(${activeIdx}, ${activeSlot.rootPc}, '${q.id}', ${activeSlot.bassPc ?? 'null'})">${q.label}</button>`;
-                }).join('')}
-              </div>
-            ` : ''}
-          ` : ''}
         </div>`;
+      if (aiDrawerOpen) {
+        insp.appendChild(ensureComposerAiHostEl());
+        ensureAiDrawerMounted();
+        if (prevChatScroll !== null) {
+          const chatEl = composerAiHostEl?.querySelector?.('#aiLabChatList');
+          if (chatEl) chatEl.scrollTop = prevChatScroll;
+        }
+      } else {
+        insp.appendChild(ensureComposerMascotRailEl());
+      }
+      if (aiMascotBuddyApi) aiMascotBuddyApi.refresh();
 
       renderFretboardToolbarForActiveTab();
       drawFretboard();
@@ -17920,47 +18961,488 @@ function setSearchRootPc(pc) {
 }
 
 // =========================================================================
-// TRYB „WYKRYJ SKALĘ" — zbiera grane klasy wysokości i znajduje pasujące skale
+// TRYB „WYKRYJ SKALĘ" — zbiera grane klasy wysokości (mikrofon/MIDI/gryf)
+// z wagami, wskazówkami toniki, oknem 12 s i tolerancją nut przejściowych.
 // =========================================================================
+const DETECT_SCALE_ROLLING_MS = 12000;
+const DETECT_SCALE_MAX_EVENTS = 220;
+const DETECT_SCALE_SUSTAIN_THROTTLE_MS = 220;
 let detectScalePollTimer = null;
+let detectScaleDebounceTimer = null;
+let detectScalePreviewTimers = [];
+
+function stopDetectScalePreviewAudio() {
+  if (Array.isArray(detectScalePreviewTimers)) {
+    detectScalePreviewTimers.forEach(t => clearTimeout(t));
+  }
+  detectScalePreviewTimers = [];
+}
+
+function ensureDetectScaleStats() {
+  if (!state.detectScaleStats || typeof state.detectScaleStats !== 'object') {
+    state.detectScaleStats = {
+      events: [],
+      manualPcs: [],
+      firstPc: -1,
+      lastPc: -1,
+      lowestMidi: null,
+      lastRecordedTsByPc: {}
+    };
+  }
+  if (!Array.isArray(state.detectScaleStats.events)) state.detectScaleStats.events = [];
+  if (!Array.isArray(state.detectScaleStats.manualPcs)) state.detectScaleStats.manualPcs = [];
+  if (!state.detectScaleStats.lastRecordedTsByPc || typeof state.detectScaleStats.lastRecordedTsByPc !== 'object') {
+    state.detectScaleStats.lastRecordedTsByPc = {};
+  }
+  return state.detectScaleStats;
+}
+
+function resetDetectScaleSession() {
+  stopDetectScalePreviewAudio();
+  state.detectedMidi = null;
+  state.detectedMidis = [];
+  state.detectScalePcs = [];
+  state.detectScaleData = null;
+  state.detectScaleSelectedKey = null;
+  state.detectScaleHoverCandidate = null;
+  state._lastDetectScaleQueryKey = '';
+  state.detectScaleStats = {
+    events: [],
+    manualPcs: [],
+    firstPc: -1,
+    lastPc: -1,
+    lowestMidi: null,
+    lastRecordedTsByPc: {}
+  };
+}
 
 function stopDetectScalePolling() {
   if (detectScalePollTimer) { clearInterval(detectScalePollTimer); detectScalePollTimer = null; }
+  if (detectScaleDebounceTimer) { clearTimeout(detectScaleDebounceTimer); detectScaleDebounceTimer = null; }
+  stopDetectScalePreviewAudio();
 }
 
 function ensureDetectScalePolling() {
   if (detectScalePollTimer) return;
-  refreshDetectScale();
-  detectScalePollTimer = setInterval(refreshDetectScale, 800);
+  refreshDetectScale(true);
+  detectScalePollTimer = setInterval(() => refreshDetectScale(false), 500);
+}
+
+function scheduleDetectScaleRefresh(delayMs = 80) {
+  if (state.mainView !== 'practice' || state.subtab !== 'scale' || state.scaleViewMode !== 'detect') return;
+  if (detectScaleDebounceTimer) clearTimeout(detectScaleDebounceTimer);
+  detectScaleDebounceTimer = setTimeout(() => {
+    detectScaleDebounceTimer = null;
+    refreshDetectScale(false);
+  }, Math.max(0, delayMs));
+}
+
+function pruneDetectScaleEvents(nowEpochMs = Date.now()) {
+  const stats = ensureDetectScaleStats();
+  if (state.detectScaleWindowMode === 'rolling') {
+    const cutoff = nowEpochMs - DETECT_SCALE_ROLLING_MS;
+    stats.events = stats.events.filter(ev => ev && ev.ts >= cutoff);
+  }
+  if (stats.events.length > DETECT_SCALE_MAX_EVENTS) {
+    stats.events = stats.events.slice(stats.events.length - DETECT_SCALE_MAX_EVENTS);
+  }
+  if (stats.events.length > 0) {
+    stats.firstPc = stats.events[0].pc;
+    stats.lastPc = stats.events[stats.events.length - 1].pc;
+    let lowest = Infinity;
+    for (const ev of stats.events) {
+      if (Number.isFinite(ev.midi) && ev.midi < lowest) lowest = ev.midi;
+    }
+    stats.lowestMidi = Number.isFinite(lowest) ? lowest : null;
+  } else if (stats.manualPcs.length === 0) {
+    stats.firstPc = -1;
+    stats.lastPc = -1;
+    stats.lowestMidi = null;
+  }
+}
+
+function computeDetectScaleSnapshot(nowEpochMs = Date.now()) {
+  const stats = ensureDetectScaleStats();
+  pruneDetectScaleEvents(nowEpochMs);
+  const weightMap = new Map();
+  const manualSet = new Set(stats.manualPcs.map(p => ((Number(p) % 12) + 12) % 12));
+  for (const pc of manualSet) {
+    weightMap.set(pc, (weightMap.get(pc) || 0) + 1.0);
+  }
+  for (const ev of stats.events) {
+    const pc = ((Number(ev.pc) % 12) + 12) % 12;
+    const w = (Number.isFinite(ev.weight) && ev.weight > 0) ? ev.weight : 1.0;
+    weightMap.set(pc, (weightMap.get(pc) || 0) + w);
+  }
+  const pcs = [...weightMap.keys()].sort((a, b) => a - b);
+  const weights = pcs.map(pc => `${pc}:${weightMap.get(pc).toFixed(2)}`);
+  const hasEvents = stats.events.length > 0;
+  const firstPc = hasEvents ? stats.events[0].pc : -1;
+  const lastPc = hasEvents ? stats.events[stats.events.length - 1].pc : -1;
+  const bassPc = (hasEvents && Number.isFinite(stats.lowestMidi))
+    ? (((Math.round(stats.lowestMidi) % 12) + 12) % 12)
+    : -1;
+  return {
+    pcs,
+    weightMap,
+    weightsParam: weights.join(','),
+    firstPc,
+    lastPc,
+    bassPc,
+    eventCount: stats.events.length
+  };
+}
+
+function recordLiveScaleDetectNotes(activeMidis, onsetMidis, nowEpochMs = Date.now()) {
+  if (state.detectScalePaused) return false;
+  const stats = ensureDetectScaleStats();
+  const onsetSet = new Set((onsetMidis || []).filter(m => Number.isFinite(m)).map(m => Math.round(m)));
+  const activeArr = (activeMidis || []).filter(m => Number.isFinite(m)).map(m => Math.round(m));
+  let added = false;
+
+  for (const midi of activeArr) {
+    const pc = ((midi % 12) + 12) % 12;
+    const isOnset = onsetSet.has(midi);
+    const lastTs = Number(stats.lastRecordedTsByPc[pc] || 0);
+    if (!isOnset && (nowEpochMs - lastTs) < DETECT_SCALE_SUSTAIN_THROTTLE_MS) continue;
+    stats.lastRecordedTsByPc[pc] = nowEpochMs;
+    stats.events.push({
+      midi,
+      pc,
+      ts: nowEpochMs,
+      weight: isOnset ? 1.5 : 0.45
+    });
+    added = true;
+  }
+
+  if (added) {
+    const snap = computeDetectScaleSnapshot(nowEpochMs);
+    const prevKey = (Array.isArray(state.detectScalePcs) ? state.detectScalePcs : []).join(',');
+    state.detectScalePcs = snap.pcs;
+    if (snap.pcs.join(',') !== prevKey && typeof drawFretboard === 'function') {
+      drawFretboard();
+    }
+    if (typeof scheduleDetectScaleRefresh === 'function') {
+      scheduleDetectScaleRefresh(90);
+    }
+  }
+  return added;
+}
+
+function addDetectScaleManualPc(pcRaw) {
+  const pc = ((Number(pcRaw) % 12) + 12) % 12;
+  const stats = ensureDetectScaleStats();
+  const now = Date.now();
+  if (!stats.manualPcs.includes(pc)) {
+    stats.manualPcs.push(pc);
+    stats.manualPcs.sort((a, b) => a - b);
+  }
+  stats.events.push({ midi: null, pc, ts: now, weight: 1.5 });
+  stats.lastRecordedTsByPc[pc] = now;
+  const snap = computeDetectScaleSnapshot(now);
+  state.detectScalePcs = snap.pcs;
+  state.detectScaleSelectedKey = null;
+  state._lastDetectScaleQueryKey = '';
+  if (typeof drawFretboard === 'function') drawFretboard();
+  refreshDetectScale(true);
+}
+
+function removeDetectScalePc(pcRaw) {
+  const pc = ((Number(pcRaw) % 12) + 12) % 12;
+  const stats = ensureDetectScaleStats();
+  stats.manualPcs = stats.manualPcs.filter(p => (((Number(p) % 12) + 12) % 12) !== pc);
+  stats.events = stats.events.filter(ev => ev && (((Number(ev.pc) % 12) + 12) % 12) !== pc);
+  delete stats.lastRecordedTsByPc[pc];
+  if (state.detectedMidi !== null && (((Math.round(state.detectedMidi) % 12) + 12) % 12) === pc) {
+    state.detectedMidi = null;
+  }
+  if (Array.isArray(state.detectedMidis)) {
+    state.detectedMidis = state.detectedMidis.filter(m => (((Math.round(m) % 12) + 12) % 12) !== pc);
+  }
+  const snap = computeDetectScaleSnapshot(Date.now());
+  state.detectScalePcs = snap.pcs;
+  state.detectScaleSelectedKey = null;
+  state.detectScaleHoverCandidate = null;
+  state._lastDetectScaleQueryKey = '';
+  if (typeof drawFretboard === 'function') drawFretboard();
+  refreshDetectScale(true);
 }
 
 function clearDetectScalePcs() {
-  state.detectScalePcs = [];
-  state.detectScaleData = null;
   state.detectRootFilter = -1;
-  state.detectedMidi = null;
-  state.detectedMidis = [];
-  drawFretboard();
-  refreshDetectScale();
+  resetDetectScaleSession();
+  if (typeof drawFretboard === 'function') drawFretboard();
+  refreshDetectScale(true);
 }
 
 function addDetectScalePcs(pcsArr) {
   if (!Array.isArray(pcsArr) || pcsArr.length === 0) return;
-  const cur = new Set(Array.isArray(state.detectScalePcs) ? state.detectScalePcs : []);
+  const stats = ensureDetectScaleStats();
+  const now = Date.now();
   pcsArr.forEach(p => {
     const pc = ((Number(p) % 12) + 12) % 12;
-    cur.add(pc);
+    if (!stats.manualPcs.includes(pc)) stats.manualPcs.push(pc);
+    stats.events.push({ midi: null, pc, ts: now, weight: 1.5 });
   });
-  state.detectScalePcs = [...cur].sort((a, b) => a - b);
+  stats.manualPcs.sort((a, b) => a - b);
+  const snap = computeDetectScaleSnapshot(now);
+  state.detectScalePcs = snap.pcs;
+  state.detectScaleSelectedKey = null;
+  state._lastDetectScaleQueryKey = '';
   try {
     const firstPc = ((Number(pcsArr[0]) % 12) + 12) % 12;
     pluckGuitarFrequency(midiToFreq(52 + (((firstPc - 4) % 12 + 12) % 12)), 0.75);
   } catch (e) {}
+  if (typeof drawFretboard === 'function') drawFretboard();
+  refreshDetectScale(true);
+}
+
+function setDetectScaleWindowMode(mode) {
+  state.detectScaleWindowMode = (mode === 'rolling') ? 'rolling' : 'accumulate';
+  state.detectScalePaused = false;
+  state._lastDetectScaleQueryKey = '';
+  if (typeof renderStageAndInspector === 'function') renderStageAndInspector();
+  else refreshDetectScale(true);
+}
+
+function toggleDetectScalePaused() {
+  state.detectScalePaused = !state.detectScalePaused;
+  if (typeof renderStageAndInspector === 'function') renderStageAndInspector();
+}
+
+function setDetectScaleModeFilter(mode) {
+  const allowed = ['all', 'major', 'minor', 'pentatonic', 'modal'];
+  state.detectScaleMode = allowed.includes(mode) ? mode : 'all';
+  state.detectScaleSelectedKey = null;
+  state.detectScaleHoverCandidate = null;
+  state._lastDetectScaleQueryKey = '';
+  if (typeof renderStageAndInspector === 'function') renderStageAndInspector();
+  else refreshDetectScale(true);
+}
+
+function setDetectScaleAllowOutside(allow) {
+  state.detectScaleAllowOutside = !!allow;
+  state.detectScaleSelectedKey = null;
+  state.detectScaleHoverCandidate = null;
+  state._lastDetectScaleQueryKey = '';
+  if (typeof renderStageAndInspector === 'function') renderStageAndInspector();
+  else refreshDetectScale(true);
+}
+
+function resolveDetectScaleCandidateByKey(key) {
+  if (!key || !state.detectScaleData) return null;
+  const parts = String(key).split(':');
+  if (parts.length !== 2) return null;
+  const bucket = parts[0];
+  const idx = parseInt(parts[1], 10);
+  if (!Number.isFinite(idx) || idx < 0) return null;
+  const arr = state.detectScaleData[bucket];
+  return (Array.isArray(arr) && arr[idx]) ? arr[idx] : null;
+}
+
+function getActiveDetectScaleCandidate() {
+  if (state.detectScaleHoverCandidate) return state.detectScaleHoverCandidate;
+  const byKey = resolveDetectScaleCandidateByKey(state.detectScaleSelectedKey);
+  if (byKey) return byKey;
+  const data = state.detectScaleData;
+  if (!data) return null;
+  if (Array.isArray(data.exact) && data.exact[0]) return data.exact[0];
+  if (Array.isArray(data.near) && data.near[0] && (data.near[0].matchPct || 0) >= 75) return data.near[0];
+  if (Array.isArray(data.withAdded) && data.withAdded[0]) return data.withAdded[0];
+  return null;
+}
+
+function selectDetectScaleCandidate(key) {
+  state.detectScaleSelectedKey = (state.detectScaleSelectedKey === key) ? null : key;
   drawFretboard();
-  refreshDetectScale();
+  renderDetectScaleChipsAndResults();
+}
+
+function hoverDetectScaleCandidate(key) {
+  const cand = key ? resolveDetectScaleCandidateByKey(key) : null;
+  state.detectScaleHoverCandidate = cand;
+  drawFretboard();
+  renderDetectScaleChipsOnly();
+}
+
+function playDetectScaleCandidate(scaleId, rootPc) {
+  stopDetectScalePreviewAudio();
+  const data = state.detectScaleData;
+  const pool = []
+    .concat((data && Array.isArray(data.exact)) ? data.exact : [])
+    .concat((data && Array.isArray(data.near)) ? data.near : [])
+    .concat((data && Array.isArray(data.withAdded)) ? data.withAdded : []);
+  const hit = pool.find(s => s && s.scaleId === scaleId && Number(s.rootPc) === Number(rootPc));
+  const pcs = (hit && Array.isArray(hit.scalePcs) && hit.scalePcs.length > 0)
+    ? hit.scalePcs
+    : (Array.isArray(state.detectScalePcs) ? state.detectScalePcs : []);
+  if (pcs.length === 0) return;
+
+  const r = ((Number(rootPc) % 12) + 12) % 12;
+  const baseMidi = 48 + r;
+  const midis = pcs
+    .map(p => ((Number(p) % 12) + 12) % 12)
+    .map(pc => baseMidi + ((pc - r + 12) % 12))
+    .sort((a, b) => a - b);
+  if (midis.length > 0 && midis[0] + 12 <= 84) midis.push(midis[0] + 12);
+
+  midis.forEach((m, idx) => {
+    const tid = setTimeout(() => {
+      try {
+        pluckGuitarFrequency(midiToFreq(m), 0.72, 0.78);
+      } catch (e) {}
+    }, idx * 185);
+    detectScalePreviewTimers.push(tid);
+  });
+}
+
+function buildDetectScaleQueryKey(snap, mode, rootHint, rootFilter, allowOut, accMode) {
+  return [
+    snap.pcs.join(','),
+    snap.weightsParam,
+    mode,
+    rootHint,
+    rootFilter,
+    snap.firstPc,
+    snap.lastPc,
+    snap.bassPc,
+    allowOut ? 1 : 0,
+    accMode
+  ].join('|');
+}
+
+function renderDetectScaleChipsOnly() {
+  const pcsEl = document.getElementById('detectScalePcsLabel');
+  const countEl = document.getElementById('detectScaleCount');
+  const hintEl = document.getElementById('detectScaleHintBar');
+  const pcs = Array.isArray(state.detectScalePcs) ? state.detectScalePcs : [];
+  const labels = getRootLabels();
+  if (countEl) countEl.textContent = String(pcs.length);
+
+  const activeCand = getActiveDetectScaleCandidate();
+  const tonicPc = (activeCand && Number.isFinite(Number(activeCand.rootPc)))
+    ? (((Number(activeCand.rootPc) % 12) + 12) % 12)
+    : ((state.detectScaleData && Number.isFinite(Number(state.detectScaleData.topTonicPc)))
+      ? Number(state.detectScaleData.topTonicPc)
+      : -1);
+  const outSet = new Set((activeCand && Array.isArray(activeCand.outsidePcs)) ? activeCand.outsidePcs : []);
+
+  if (pcsEl) {
+    if (pcs.length === 0) {
+      pcsEl.innerHTML = '<span style="color:var(--text-muted);font-size:12px;">—</span>';
+    } else {
+      pcsEl.innerHTML = pcs.map(pc => {
+        const cls = outSet.has(pc)
+          ? 'detect-note-chip is-outside'
+          : (pc === tonicPc ? 'detect-note-chip is-tonic' : 'detect-note-chip');
+        const tip = outSet.has(pc)
+          ? 'Nuta spoza podglądanej skali — kliknij, aby usunąć'
+          : (pc === tonicPc ? 'Sugerowana pryma — kliknij, aby usunąć' : 'Kliknij, aby usunąć ten dźwięk');
+        return `<button type="button" class="${cls}" title="${tip}" onclick="removeDetectScalePc(${pc})">${labels[pc]} <span class="chip-x">×</span></button>`;
+      }).join('');
+    }
+  }
+
+  if (hintEl) {
+    const snap = computeDetectScaleSnapshot(Date.now());
+    const parts = [];
+    if (snap.firstPc >= 0) parts.push(`Start: <b>${labels[snap.firstPc]}</b>`);
+    if (snap.lastPc >= 0) parts.push(`Finał: <b>${labels[snap.lastPc]}</b>`);
+    if (snap.bassPc >= 0) parts.push(`Bas: <b>${labels[snap.bassPc]}</b>`);
+    hintEl.innerHTML = parts.length > 0 ? parts.join(' · ') : '';
+  }
+}
+
+function renderDetectScaleChipsAndResults() {
+  renderDetectScaleChipsOnly();
+  const listEl = document.getElementById('detectScaleList');
+  if (!listEl) return;
+  const pcArr = Array.isArray(state.detectScalePcs) ? state.detectScalePcs : [];
+  if (pcArr.length === 0) {
+    listEl.innerHTML = '<div style="color:var(--text-muted);font-size:12px;padding:6px 2px;">Kliknij dźwięki na gryfie, naciśnij klawisz MIDI albo zagraj przez mikrofon, aby wykryć skalę…</div>';
+    return;
+  }
+  const data = state.detectScaleData;
+  const exactList = Array.isArray(data && data.exact)
+    ? data.exact
+    : ((data && data.scales) || []).filter(s => s.extra === 0 && !s.outside);
+  const nearList = Array.isArray(data && data.near) ? data.near : [];
+  const addedList = Array.isArray(data && data.withAdded)
+    ? data.withAdded
+    : ((data && data.scales) || []).filter(s => s.extra > 0);
+
+  if (exactList.length === 0 && nearList.length === 0 && addedList.length === 0) {
+    listEl.innerHTML = '<div style="color:var(--text-muted);font-size:12px;padding:6px 2px;">Brak pasującej skali dla wybranych dźwięków. Spróbuj włączyć „Toleruj 1 obcą” lub usunąć zbędną nutę.</div>';
+    return;
+  }
+
+  const renderMatchRow = (s, bucket, idx) => {
+    const key = `${bucket}:${idx}`;
+    const isSelected = state.detectScaleSelectedKey === key;
+    const confPct = Number.isFinite(Number(s.confidencePct)) ? Number(s.confidencePct) : (Number.isFinite(Number(s.matchPct)) ? Number(s.matchPct) : null);
+    const pctCls = (confPct !== null && confPct >= 82) ? 'detect-badge detect-badge-pct' : 'detect-badge detect-badge-pct mid';
+    const reasons = Array.isArray(s.tonicReasons) ? s.tonicReasons.slice(0, 2) : [];
+    const mNotes = Array.isArray(s.missingNotes) && s.missingNotes.length ? s.missingNotes.join(', ') : '';
+    const mPcs = Array.isArray(s.missingPcs) ? s.missingPcs : [];
+    const oNotes = Array.isArray(s.outsideNotes) && s.outsideNotes.length ? s.outsideNotes.join(', ') : '';
+    const oPcs = Array.isArray(s.outsidePcs) ? s.outsidePcs : [];
+    const safeName = escapeHtmlText(s.scaleName || s.scaleId || '');
+    const safeCat = escapeHtmlText(s.category || '');
+    const safeId = escapeHtmlText(s.scaleId || '');
+
+    return `
+      <div class="list-row ${isSelected ? 'selected' : ''}" style="margin-bottom:4px;gap:8px;flex-wrap:wrap;"
+           onmouseenter="hoverDetectScaleCandidate('${key}')"
+           onmouseleave="hoverDetectScaleCandidate(null)"
+           onclick="selectDetectScaleCandidate('${key}')">
+        <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;flex:1;min-width:180px;">
+          <strong>${safeName}</strong>
+          <span style="color:var(--text-muted);font-size:11.5px;">${safeCat} · ${s.scaleSize || pcArr.length} dźw.</span>
+          ${confPct !== null ? `<span class="${pctCls}" title="Pewność / dopasowanie">${bucket === 'near' ? `${s.matchPct ?? confPct}%` : `${confPct}%`}</span>` : ''}
+          ${reasons.map(r => `<span class="detect-badge detect-badge-reason" title="Wskazówka toniki z Twojej gry">${escapeHtmlText(r)}</span>`).join('')}
+          ${(bucket === 'near' && oNotes) ? `<button type="button" class="detect-badge detect-badge-out"
+                onclick="event.stopPropagation();removeDetectScalePc(${oPcs[0] ?? 0})"
+                title="Kliknij, aby usunąć nutę spoza skali">spoza: ${escapeHtmlText(oNotes)} ×</button>` : ''}
+          ${(bucket !== 'exact' && mNotes) ? `<button type="button" class="chip-btn" style="padding:1px 7px;font-size:11px;border-color:rgba(243,146,55,0.55);color:var(--accent);"
+                onclick="event.stopPropagation();addDetectScalePcs(${JSON.stringify(mPcs)})"
+                title="Dodaj brakujący dźwięk na gryf">+ ${escapeHtmlText(mNotes)}</button>` : ''}
+        </div>
+        <div class="detect-row-actions">
+          <button type="button" class="detect-row-btn" onclick="event.stopPropagation();playDetectScaleCandidate('${safeId}', ${Number(s.rootPc) || 0})" title="Odsłuchaj skalę">▶</button>
+          <button type="button" class="detect-row-btn ${isSelected ? 'is-active' : ''}" onclick="event.stopPropagation();openScaleFromSearch('${safeId}', ${Number(s.rootPc) || 0})">Otwórz →</button>
+        </div>
+      </div>`;
+  };
+
+  let html = `
+    <div>
+      <div class="section-label" style="margin:0 0 6px;">DOKŁADNIE PASUJĄCE SKALE (${exactList.length})</div>
+      ${exactList.length > 0
+        ? exactList.map((s, idx) => renderMatchRow(s, 'exact', idx)).join('')
+        : '<div style="color:var(--text-muted);font-size:12px;padding:4px 2px;">Brak skali złożonej dokładnie z tych dźwięków.</div>'}
+    </div>`;
+
+  if (nearList.length > 0) {
+    html += `
+      <div style="border-top:1px solid var(--border);padding-top:10px;margin-top:2px;">
+        <div class="section-label" style="margin:0 0 6px;">NAJBLIŻSZE Z 1 NUTĄ PRZEJŚCIOWĄ / ARTEFAKTEM (${nearList.length})</div>
+        ${nearList.slice(0, 14).map((s, idx) => renderMatchRow(s, 'near', idx)).join('')}
+      </div>`;
+  }
+
+  if (addedList.length > 0) {
+    html += `
+      <div style="border-top:1px solid var(--border);padding-top:10px;margin-top:2px;">
+        <div class="section-label" style="margin:0 0 6px;">PO DODANIU DŹWIĘKU — INNE SKALE (${addedList.length})</div>
+        ${addedList.slice(0, 20).map((s, idx) => renderMatchRow(s, 'withAdded', idx)).join('')}
+      </div>`;
+  }
+
+  listEl.innerHTML = html;
 }
 
 function openScaleFromSearch(scaleId, rootPc = null) {
+  stopDetectScalePreviewAudio();
   if (scaleId) state.scaleId = scaleId;
   if (rootPc !== null && rootPc !== undefined && Number.isFinite(Number(rootPc))) {
     state.rootPc = ((Number(rootPc) % 12) + 12) % 12;
@@ -17990,91 +19472,64 @@ function openChordVoicingsFromScaleMatch(rootPc, chordId) {
   renderAll();
 }
 
-async function refreshDetectScale() {
+async function refreshDetectScale(force = false) {
   if (state.mainView !== 'practice' || state.subtab !== 'scale' || state.scaleViewMode !== 'detect') return;
-  const recMidis = (typeof micStream !== 'undefined' && micStream) ? getRecognitionMidis() : [];
+  const now = Date.now();
   const prevPcsKey = (Array.isArray(state.detectScalePcs) ? state.detectScalePcs : []).join(',');
-  const pcs = new Set(Array.isArray(state.detectScalePcs) ? state.detectScalePcs : []);
-  for (const m of recMidis) pcs.add(((Math.round(m) % 12) + 12) % 12);
-  const pcArr = [...pcs].sort((a, b) => a - b);
-  state.detectScalePcs = pcArr;
-  if (pcArr.join(',') !== prevPcsKey) {
+
+  // Jeśli mikrofon ma aktywną nutę, której nie złapał callback (np. tuż po starcie widoku)
+  if (!state.detectScalePaused && typeof micStream !== 'undefined' && micStream) {
+    const recMidis = getRecognitionMidis();
+    if (recMidis.length > 0) {
+      recordLiveScaleDetectNotes(recMidis, [], now);
+    }
+  }
+
+  const snap = computeDetectScaleSnapshot(now);
+  state.detectScalePcs = snap.pcs;
+  if (snap.pcs.join(',') !== prevPcsKey && typeof drawFretboard === 'function') {
     drawFretboard();
   }
-  const rootHint = recMidis.length ? (((Math.round(recMidis[0]) % 12) + 12) % 12) : -1;
 
-  const pcsEl = document.getElementById('detectScalePcsLabel');
-  if (pcsEl) pcsEl.textContent = pcArr.length ? pcArr.map(p => getRootLabels()[p]).join('  ') : '—';
-  const countEl = document.getElementById('detectScaleCount');
-  if (countEl) countEl.textContent = String(pcArr.length);
-
-  const listEl = document.getElementById('detectScaleList');
-  if (pcArr.length === 0) {
-    if (listEl) listEl.innerHTML = '<div style="color:var(--text-muted);font-size:12px;padding:4px 2px;">Kliknij dźwięki na gryfie lub zagraj przez mikrofon, aby wykryć skalę…</div>';
+  if (snap.pcs.length === 0) {
+    state.detectScaleData = null;
+    state.detectScaleSelectedKey = null;
+    state.detectScaleHoverCandidate = null;
+    state._lastDetectScaleQueryKey = '';
+    renderDetectScaleChipsAndResults();
     return;
   }
+
   const mode = state.detectScaleMode || 'all';
   const rFilter = (typeof state.detectRootFilter === 'number') ? state.detectRootFilter : -1;
-  const data = await fetchJson(`/api/detect-scale?pcs=${pcArr.join(',')}&mode=${mode}&rootHint=${rootHint}&rootFilter=${rFilter}&accMode=${state.accMode}`);
-  state.detectScaleData = data;
-  if (listEl) {
-    const exactList = Array.isArray(data && data.exact)
-      ? data.exact
-      : ((data && data.scales) || []).filter(s => s.extra === 0);
-    const addedList = Array.isArray(data && data.withAdded)
-      ? data.withAdded
-      : ((data && data.scales) || []).filter(s => s.extra > 0);
+  const allowOut = (state.detectScaleAllowOutside !== false);
+  const rootHint = (snap.lastPc >= 0) ? snap.lastPc : -1;
+  const queryKey = buildDetectScaleQueryKey(snap, mode, rootHint, rFilter, allowOut, state.accMode);
 
-    if (exactList.length === 0 && addedList.length === 0) {
-      listEl.innerHTML = '<div style="color:var(--text-muted);font-size:12px;padding:4px 2px;">Brak pasującej skali dla wybranych dźwięków.</div>';
-      return;
-    }
-
-    const renderExactRow = (s) => `
-      <div class="list-row" style="margin-bottom:4px;cursor:pointer;"
-           onclick="openScaleFromSearch('${s.scaleId}', ${s.rootPc})">
-        <div>
-          <strong>${s.scaleName}</strong>
-          <span style="color:var(--text-muted);margin-left:6px;font-size:11.5px;">${s.category} · ${s.scaleSize || pcArr.length} dźw.</span>
-        </div>
-        <span style="font-size:11px;color:var(--accent);font-weight:700;">Otwórz →</span>
-      </div>`;
-
-    const renderAddedRow = (s) => {
-      const mNotes = Array.isArray(s.missingNotes) && s.missingNotes.length ? s.missingNotes.join(', ') : '';
-      const mPcs = Array.isArray(s.missingPcs) ? s.missingPcs : [];
-      return `
-        <div class="list-row" style="margin-bottom:4px;cursor:pointer;"
-             onclick="openScaleFromSearch('${s.scaleId}', ${s.rootPc})">
-          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-            <strong>${s.scaleName}</strong>
-            <span style="color:var(--text-muted);font-size:11.5px;">${s.category}</span>
-            ${mNotes ? `<button type="button" class="chip-btn" style="padding:1px 7px;font-size:11px;border-color:rgba(243,146,55,0.55);color:var(--accent);"
-                                onclick="event.stopPropagation();addDetectScalePcs(${JSON.stringify(mPcs)})"
-                                title="Dodaj brakujący dźwięk na gryf">+ ${mNotes}</button>` : ''}
-          </div>
-          <span style="font-size:11px;color:var(--text-muted);font-weight:700;">Otwórz →</span>
-        </div>`;
-    };
-
-    let html = `
-      <div>
-        <div class="section-label" style="margin:0 0 6px;">DOKŁADNIE PASUJĄCE SKALE (${exactList.length})</div>
-        ${exactList.length > 0
-          ? exactList.map(renderExactRow).join('')
-          : '<div style="color:var(--text-muted);font-size:12px;padding:4px 2px;">Brak skali złożonej dokładnie z tych dźwięków.</div>'}
-      </div>`;
-
-    if (addedList.length > 0) {
-      html += `
-        <div style="border-top:1px solid var(--border);padding-top:10px;margin-top:2px;">
-          <div class="section-label" style="margin:0 0 6px;">PO DODANIU DŹWIĘKU — INNE SKALE (${addedList.length})</div>
-          ${addedList.slice(0, 24).map(renderAddedRow).join('')}
-        </div>`;
-    }
-
-    listEl.innerHTML = html;
+  if (!force && queryKey === state._lastDetectScaleQueryKey) {
+    return;
   }
+  state._lastDetectScaleQueryKey = queryKey;
+
+  const qs = `/api/detect-scale?pcs=${snap.pcs.join(',')}`
+    + `&weights=${encodeURIComponent(snap.weightsParam)}`
+    + `&mode=${encodeURIComponent(mode)}`
+    + `&rootHint=${rootHint}`
+    + `&rootFilter=${rFilter}`
+    + `&firstPc=${snap.firstPc}`
+    + `&lastPc=${snap.lastPc}`
+    + `&bassPc=${snap.bassPc}`
+    + `&allowOutside=${allowOut ? 1 : 0}`
+    + `&accMode=${state.accMode}`;
+  const data = await fetchJson(qs);
+  // Odrzucamy spóźnioną odpowiedź, jeśli w międzyczasie użytkownik zmienił zbiór dźwięków/filtry
+  if (queryKey !== state._lastDetectScaleQueryKey) return;
+  state.detectScaleData = data;
+  if (state.detectScaleSelectedKey && !resolveDetectScaleCandidateByKey(state.detectScaleSelectedKey)) {
+    state.detectScaleSelectedKey = null;
+  }
+  renderDetectScaleChipsAndResults();
+  if (typeof drawFretboard === 'function') drawFretboard();
 }
 
 // =========================================================================
@@ -18084,16 +19539,19 @@ let detectChordPollTimer = null;
 let chordComposerPlayTimer = null;
 let chordComposerToastTimer = null;
 
-function showChordComposerToast(msg) {
+function showChordComposerToast(msg, durationMs = 2800, opts = null) {
   state.chordComposerToast = msg || '';
+  state.chordComposerToastHasMp3 = !!(msg && opts && opts.hasMp3);
   clearTimeout(chordComposerToastTimer);
   if (msg) {
+    const ms = Math.max(800, Number(durationMs) || 2800);
     chordComposerToastTimer = setTimeout(() => {
       state.chordComposerToast = '';
+      state.chordComposerToastHasMp3 = false;
       if (state.mainView === 'practice' && state.subtab === 'chord' && (state.chordViewMode === 'composer' || state.chordViewMode === 'library')) {
         renderStageAndInspector();
       }
-    }, 2800);
+    }, ms);
   }
 }
 
@@ -18313,6 +19771,9 @@ async function selectSongSection(idx) {
   }
   state.chordProgActiveIdx = 0;
   state.chordPreviewItem = null;
+  if (state.chordComposerDisplayMode === 'custom') {
+    state.chordComposerDisplayMode = 'voicing';
+  }
   const first = state.chordProgression[0];
   if (first) {
     state.rootPc = first.rootPc;
@@ -18410,6 +19871,9 @@ async function removeSongSection(idx) {
     : cloneProgressionChords([{ rootPc: state.rootPc, chordId: state.chordId || 'major' }]);
   state.chordProgActiveIdx = 0;
   state.chordPreviewItem = null;
+  if (state.chordComposerDisplayMode === 'custom') {
+    state.chordComposerDisplayMode = 'voicing';
+  }
   saveSettings();
   await renderStageAndInspector();
   drawFretboard();
@@ -18506,7 +19970,7 @@ function getComposerScaleDegreesData() {
     return window.ChordComposer.getScaleDiatonicDegrees(ctx.keyRootPc, ctx.scaleId, {
       sevenths: effStyle === 'seventh',
       style: effStyle,
-      scaleFreedom: (state.chordComposerScaleFreedom === 'strict') ? 'strict' : 'practical',
+      scaleFreedom: 'strict',
       accMode: state.accMode
     });
   }
@@ -18565,14 +20029,13 @@ function setComposerStyle(styleId) {
 }
 
 function setComposerDirectionMode(mode) {
-  const valid = ['auto', 'sustain', 'resolve'];
-  state.chordComposerDirection = valid.includes(mode) ? mode : 'auto';
+  state.chordComposerDirection = (mode === 'resolve') ? 'resolve' : 'sustain';
   saveSettings();
   renderStageAndInspector();
 }
 
-function setComposerScaleFreedom(mode) {
-  state.chordComposerScaleFreedom = (mode === 'strict') ? 'strict' : 'practical';
+function setComposerScaleFreedom(_mode) {
+  state.chordComposerScaleFreedom = 'strict';
   saveSettings();
   renderStageAndInspector();
 }
@@ -18617,8 +20080,39 @@ function toggleComposerSevenths() {
   setComposerSevenths(!state.chordComposerSevenths);
 }
 
+function hasActiveTextSelection() {
+  try {
+    const sel = window.getSelection ? window.getSelection() : null;
+    return Boolean(sel && !sel.isCollapsed && String(sel.toString() || '').trim().length > 0);
+  } catch (_) {
+    return false;
+  }
+}
+
+function blurActiveButtonForEnter() {
+  try {
+    if (document.activeElement && document.activeElement.tagName === 'BUTTON') {
+      document.activeElement.blur();
+    }
+  } catch (_) {}
+}
+
+function cancelComposerCustomEditor() {
+  const nStr = getActiveStringCount();
+  state.composerCustomFrets = new Array(nStr).fill(-1);
+  state.composerCustomRootPc = null;
+  state.chordPreviewItem = null;
+  state.chordComposerDisplayMode = 'voicing';
+  blurActiveButtonForEnter();
+  saveSettings();
+  renderFretboardToolbarForActiveTab();
+  drawFretboard();
+  renderStageAndInspector();
+}
+
 function openComposerCustomEditor(intent = 'edit_slot') {
   ensureChordComposerSeeded();
+  blurActiveButtonForEnter();
   const nStr = getActiveStringCount();
   const effIntent = (intent === 'add_new') ? 'add_new' : 'edit_slot';
   state.composerCustomIntent = effIntent;
@@ -18662,6 +20156,7 @@ function setComposerDisplayMode(mode) {
 }
 
 function previewComposerDegree(idx) {
+  if (hasActiveTextSelection()) return;
   const data = getComposerScaleDegreesData();
   const d = data && data.degrees && data.degrees[idx];
   if (!d) return;
@@ -18842,6 +20337,152 @@ function pickComposerVoicingIdx(voicings, anchorFret = null, prevVoicing = null,
   return 0;
 }
 
+function getComposerActiveSlotFrets(slotIdx = null) {
+  const prog = state.chordProgression || [];
+  const idx = (slotIdx !== null && slotIdx !== undefined) ? slotIdx : (state.chordProgActiveIdx || 0);
+  const sl = prog[idx];
+  if (!sl) return null;
+  if (idx === (state.chordProgActiveIdx || 0) && !state.chordPreviewItem &&
+      Array.isArray(state.chordComposerCurrentVoicings) && state.chordComposerCurrentVoicings.length > 0) {
+    const cv = state.chordComposerCurrentVoicings[state.chordComposerCurrentVoicingIdx || 0];
+    if (cv && Array.isArray(cv.frets)) return cv.frets.slice();
+  }
+  if (Array.isArray(sl.customFrets)) return sl.customFrets.slice();
+  if (Array.isArray(sl.savedFrets)) return sl.savedFrets.slice();
+  const capoFret = Math.max(0, Math.min(12, parseInt(state.chordCapoFret || 0, 10) || 0));
+  const apiSharpness = resolveApiSharpness(state.chordSharpness);
+  const key = getVoicingCacheKey(sl.rootPc, sl.chordId, apiSharpness, capoFret, getSlotMaskOverride(sl));
+  const cached = state.chordVoicingCache?.[key];
+  if (Array.isArray(cached) && cached.length > 0) {
+    const vIdx = (sl.voicingIdx !== null && sl.voicingIdx !== undefined)
+      ? Math.max(0, Math.min(cached.length - 1, sl.voicingIdx))
+      : pickComposerVoicingIdx(cached, null, null, sl.octaveMode || 'near');
+    if (cached[vIdx] && Array.isArray(cached[vIdx].frets)) return cached[vIdx].frets.slice();
+  }
+  const nStr = getActiveStringCount();
+  const openMidis = (state.customStringMidis || [40, 45, 50, 55, 59, 64]).slice(0, nStr);
+  if (window.ChordComposer && typeof window.ChordComposer.buildFallbackFretsForChord === 'function') {
+    const fb = window.ChordComposer.buildFallbackFretsForChord(sl.rootPc, sl.chordId, openMidis, state.a4ReferenceHz || 440);
+    if (fb && Array.isArray(fb.frets)) return fb.frets.slice();
+  }
+  return null;
+}
+
+async function cycleComposerExactPosition(delta = 1) {
+  ensureChordComposerSeeded();
+  const idx = state.chordProgActiveIdx || 0;
+  const sl = state.chordProgression[idx];
+  if (!sl || !window.ChordComposer || typeof window.ChordComposer.findExactPitchVoicingPositions !== 'function') return;
+  const curFrets = getComposerActiveSlotFrets(idx);
+  if (!curFrets) return;
+  const nStr = getActiveStringCount();
+  const openMidis = (state.customStringMidis || [40, 45, 50, 55, 59, 64]).slice(0, nStr);
+  const capoFret = Math.max(0, Math.min(12, parseInt(state.chordCapoFret || 0, 10) || 0));
+  const disabledStrCsv = getDisabledStringsCsv();
+  const disabledStrings = disabledStrCsv ? disabledStrCsv.split(',').map(Number).filter(Number.isFinite) : [];
+  const positions = window.ChordComposer.findExactPitchVoicingPositions(curFrets, openMidis, {
+    capoFret,
+    disabledStrings,
+    minFret: 0,
+    maxFret: state.maxDisplayedFret || 24,
+    a4Hz: state.a4ReferenceHz || 440
+  });
+  if (positions.length < 2) {
+    showChordComposerToast('Brak innej grywalnej pozycji o tym samym brzmieniu na gryfie');
+    return;
+  }
+  const curSig = curFrets.map(f => (Number.isFinite(Number(f)) && Number(f) >= 0) ? Math.round(Number(f)) : -1).join(',');
+  let curIdx = positions.findIndex(p => p.frets.join(',') === curSig);
+  if (curIdx < 0) curIdx = 0;
+  const nextIdx = (curIdx + delta + positions.length) % positions.length;
+  const chosen = positions[nextIdx];
+  sl.savedFrets = chosen.frets.slice();
+  if (Array.isArray(sl.customFrets)) sl.customFrets = chosen.frets.slice();
+  sl.voicingIdx = null;
+  if (sl.fretMin !== null && sl.fretMin !== undefined && chosen.minFret < sl.fretMin) sl.fretMin = null;
+  if (sl.fretMax !== null && sl.fretMax !== undefined && chosen.maxFret > sl.fretMax) sl.fretMax = null;
+  state.chordPreviewItem = null;
+  syncActiveSectionFromState();
+  saveSettings();
+  await renderStageAndInspector();
+  showChordComposerToast(`Pozycja ${nextIdx + 1}/${positions.length} (pr. ${chosen.minFret}–${chosen.maxFret}) — to samo brzmienie`);
+  playComposerActiveChord();
+}
+
+async function shiftComposerChordOctave(dir = 0) {
+  ensureChordComposerSeeded();
+  const scope = (state.chordPositionScope === 'section') ? 'section' : 'slot';
+  const targetIndices = scope === 'section'
+    ? state.chordProgression.map((_, i) => i)
+    : [state.chordProgActiveIdx || 0];
+
+  if (dir === 0) {
+    targetIndices.forEach(i => {
+      const sl = state.chordProgression[i];
+      if (!sl) return;
+      sl.octaveMode = 'near';
+      if (!Array.isArray(sl.customFrets)) {
+        sl.voicingIdx = null;
+        sl.savedFrets = null;
+      }
+    });
+    state.chordPreviewItem = null;
+    syncActiveSectionFromState();
+    saveSettings();
+    await renderStageAndInspector();
+    playComposerActiveChord();
+    return;
+  }
+
+  if (!window.ChordComposer || typeof window.ChordComposer.shiftChordVoicingByOctave !== 'function') {
+    await setComposerSlotOctaveMode(dir > 0 ? 'up' : 'down');
+    return;
+  }
+  const nStr = getActiveStringCount();
+  const openMidis = (state.customStringMidis || [40, 45, 50, 55, 59, 64]).slice(0, nStr);
+  const capoFret = Math.max(0, Math.min(12, parseInt(state.chordCapoFret || 0, 10) || 0));
+  const disabledStrCsv = getDisabledStringsCsv();
+  const disabledStrings = disabledStrCsv ? disabledStrCsv.split(',').map(Number).filter(Number.isFinite) : [];
+  const delta = dir > 0 ? 12 : -12;
+  let movedCount = 0;
+  let lastFailReason = '';
+
+  for (const i of targetIndices) {
+    const sl = state.chordProgression[i];
+    if (!sl) continue;
+    const curFrets = getComposerActiveSlotFrets(i);
+    if (!curFrets) continue;
+    const res = window.ChordComposer.shiftChordVoicingByOctave(curFrets, delta, openMidis, {
+      capoFret,
+      disabledStrings,
+      maxFret: state.maxDisplayedFret || 24,
+      a4Hz: state.a4ReferenceHz || 440
+    });
+    if (res && res.ok) {
+      sl.savedFrets = res.frets.slice();
+      if (Array.isArray(sl.customFrets)) sl.customFrets = res.frets.slice();
+      sl.voicingIdx = null;
+      sl.octaveMode = dir > 0 ? 'up' : 'down';
+      sl.fretMin = null;
+      sl.fretMax = null;
+      movedCount++;
+    } else if (res && res.reasonPl) {
+      lastFailReason = res.reasonPl;
+    }
+  }
+
+  if (movedCount === 0) {
+    showChordComposerToast(lastFailReason || 'Nie można przesunąć akordu o kolejną oktawę na tym gryfie.');
+    return;
+  }
+  state.chordPreviewItem = null;
+  syncActiveSectionFromState();
+  saveSettings();
+  await renderStageAndInspector();
+  showChordComposerToast(dir > 0 ? 'Przesunięto akord o +1 oktawę' : 'Przesunięto akord o -1 oktawę');
+  playComposerActiveChord();
+}
+
 async function setComposerSlotOctaveMode(mode) {
   ensureChordComposerSeeded();
   const next = ['near', 'down', 'up', 'any'].includes(mode) ? mode : 'near';
@@ -18987,7 +20628,71 @@ function buildComposerCustomLiveVoicing() {
   };
 }
 
+function buildComposerCustomBarHtml(prog, activeIdx, rootLabels) {
+  const customAnalysis = getComposerCustomAnalysis();
+  const isAddNewCustom = (state.composerCustomIntent === 'add_new');
+  const cnt = customAnalysis ? customAnalysis.clickedCount : 0;
+  const readyBadge = cnt === 0
+    ? '<span style="font-size:11.5px;color:var(--accent);font-weight:700;">● Gotowy — klikaj progi na gryfie powyżej (0/2+)</span>'
+    : (cnt === 1
+        ? '<span style="font-size:11.5px;color:#facc15;font-weight:700;">● 1/2+ — kliknij jeszcze 1 dźwięk</span>'
+        : (customAnalysis && customAnalysis.topMatch
+            ? `<strong class="cc-copyable" style="color:#4ade80;font-size:15px;">✓ ${escapeHtmlText(customAnalysis.topMatch.symbol)}</strong><span style="font-size:11px;color:var(--text-muted);">(${escapeHtmlText(customAnalysis.topMatch.intervals.join('-'))}) · gotowe</span>`
+            : `<strong style="color:#4ade80;font-size:12px;">✓ ${cnt} dźwięki — gotowe do zapisu (Enter)</strong>`));
+  return `
+    <div class="cc-card" style="border-color:${cnt >= 2 ? '#4ade80' : 'var(--accent)'};background:${cnt >= 2 ? 'rgba(34,197,94,0.09)' : 'var(--accent-glow)'};padding:10px 12px;gap:8px;transition:border-color 0.15s, background 0.15s;">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+          <span class="section-label" style="margin:0;color:var(--accent);">✎ ${isAddNewCustom ? `Nowy akord (#${prog.length + 1})` : `Edycja slotu #${activeIdx + 1}`}</span>
+          ${readyBadge}
+        </div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+          <button type="button" class="chip-btn" style="padding:5px 10px;font-size:11.5px;border-color:var(--accent);color:var(--accent);" onclick="playComposerCustomChord()" ${cnt >= 1 ? '' : 'disabled'}>${uiIcon('play')} Posłuchaj</button>
+          <button type="button" class="chip-btn active" style="padding:6px 13px;font-size:12px;background:#22c55e;border-color:#22c55e;color:#052e16;font-weight:800;opacity:${cnt >= 2 ? '1' : '0.45'};"
+                  onclick="commitComposerCustomChord('${isAddNewCustom ? 'append' : 'replace'}')"
+                  ${cnt >= 2 ? '' : 'disabled'}>
+            ${isAddNewCustom ? '✓ Dodaj (Enter)' : '✓ Zapisz (Enter)'}
+          </button>
+          <button type="button" class="chip-btn" style="padding:5px 9px;font-size:11px;" onclick="clearComposerCustomFrets()">Wyczyść</button>
+          <button type="button" class="chip-btn" style="padding:5px 9px;font-size:11px;" onclick="cancelComposerCustomEditor()">Anuluj (Esc)</button>
+        </div>
+      </div>
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;font-size:11.5px;">
+        <div>
+          <span style="color:var(--text-muted);">Progi (${cnt}):</span>
+          <strong class="cc-copyable" style="color:var(--text);margin-left:4px;">${customAnalysis && customAnalysis.notesSummary ? escapeHtmlText(customAnalysis.notesSummary) : '—'}</strong>
+        </div>
+        ${customAnalysis && customAnalysis.pcs.length >= 2 ? `
+          <div style="display:flex;align-items:center;gap:4px;flex-wrap:wrap;">
+            <span style="font-size:11px;color:var(--text-muted);">Pryma:</span>
+            <button type="button" class="chip-btn ${state.composerCustomRootPc===null?'active':''}" style="padding:2px 7px;font-size:10.5px;" onclick="setComposerCustomRootPc(null)">Auto</button>
+            ${customAnalysis.pcs.map(pc => `
+              <button type="button" class="chip-btn ${state.composerCustomRootPc===pc?'active':''}" style="padding:2px 7px;font-size:10.5px;" onclick="setComposerCustomRootPc(${pc})">${escapeHtmlText(rootLabels[pc])}</button>
+            `).join('')}
+            ${Array.isArray(customAnalysis.matches) && customAnalysis.matches.length > 1 ? `
+              <span style="font-size:10.5px;color:var(--text-muted);margin-left:6px;">Inne:</span>
+              ${customAnalysis.matches.slice(1, 4).map(alt => `
+                <button type="button" class="chip-btn" style="padding:2px 7px;font-size:10.5px;" onclick="setComposerCustomRootPc(${alt.rootPc})" title="Ustaw prymę na ${escapeHtmlText(rootLabels[alt.rootPc])}">${escapeHtmlText(alt.symbol)}</button>
+              `).join('')}
+            ` : ''}
+          </div>` : ''}
+      </div>
+    </div>`;
+}
+
+function updateComposerCustomBarInPlace() {
+  const barHost = document.getElementById('ccCustomChordBar');
+  if (barHost && state.chordComposerDisplayMode === 'custom') {
+    const prog = state.chordProgression || [];
+    const activeIdx = Math.max(0, Math.min(Math.max(0, prog.length - 1), state.chordProgActiveIdx || 0));
+    barHost.innerHTML = buildComposerCustomBarHtml(prog, activeIdx, getRootLabels());
+  }
+  renderFretboardToolbarForActiveTab();
+  drawFretboard();
+}
+
 function toggleComposerCustomFret(s, f, freq = null) {
+  blurActiveButtonForEnter();
   const nStr = getActiveStringCount();
   if (s < 0 || s >= nStr || isStringDisabled(s)) return;
   if (!Array.isArray(state.composerCustomFrets) || state.composerCustomFrets.length !== nStr) {
@@ -19002,30 +20707,27 @@ function toggleComposerCustomFret(s, f, freq = null) {
       try { pluckGuitarFrequency(freq, 0.9); } catch (_) {}
     }
   }
-  renderFretboardToolbarForActiveTab();
-  drawFretboard();
-  renderStageAndInspector();
+  updateComposerCustomBarInPlace();
 }
 
 function setComposerCustomRootPc(pc) {
+  blurActiveButtonForEnter();
   state.composerCustomRootPc = (pc === null || pc === undefined)
     ? null
     : (((parseInt(pc, 10) || 0) % 12) + 12) % 12;
-  renderFretboardToolbarForActiveTab();
-  drawFretboard();
-  renderStageAndInspector();
+  updateComposerCustomBarInPlace();
 }
 
 function clearComposerCustomFrets() {
+  blurActiveButtonForEnter();
   const nStr = getActiveStringCount();
   state.composerCustomFrets = new Array(nStr).fill(-1);
   state.composerCustomRootPc = null;
-  renderFretboardToolbarForActiveTab();
-  drawFretboard();
-  renderStageAndInspector();
+  updateComposerCustomBarInPlace();
 }
 
 function playComposerCustomChord() {
+  blurActiveButtonForEnter();
   const ana = getComposerCustomAnalysis();
   if (ana.items.length === 0) return;
   strumChordFrequencies(ana.items.map(it => it.freq), 1.45);
@@ -19067,6 +20769,17 @@ async function commitComposerCustomChord(mode = 'append') {
   const oldSlot = (mode === 'replace')
     ? state.chordProgression[Math.max(0, Math.min(state.chordProgression.length - 1, state.chordProgActiveIdx || 0))]
     : null;
+  let slotFretMin = Number.isInteger(oldSlot?.fretMin) ? oldSlot.fretMin : null;
+  let slotFretMax = Number.isInteger(oldSlot?.fretMax) ? oldSlot.fretMax : null;
+  const activeFrets = fretsCopy.filter(f => f >= 0);
+  if (activeFrets.length > 0 && slotFretMin !== null && slotFretMax !== null) {
+    const minUsed = Math.min(...activeFrets);
+    const maxUsed = Math.max(...activeFrets);
+    if (minUsed < slotFretMin || maxUsed > slotFretMax) {
+      slotFretMin = null;
+      slotFretMax = null;
+    }
+  }
   const newSlot = {
     rootPc: effRoot,
     chordId: effChordId,
@@ -19075,8 +20788,8 @@ async function commitComposerCustomChord(mode = 'append') {
     octaveMode: oldSlot?.octaveMode || 'near',
     voicingIdx: 0,
     savedFrets: fretsCopy.slice(),
-    fretMin: Number.isInteger(oldSlot?.fretMin) ? oldSlot.fretMin : null,
-    fretMax: Number.isInteger(oldSlot?.fretMax) ? oldSlot.fretMax : null,
+    fretMin: slotFretMin,
+    fretMax: slotFretMax,
     disabledStrings: Array.isArray(oldSlot?.disabledStrings) ? oldSlot.disabledStrings.slice() : null,
     customFrets: fretsCopy,
     customLabel
@@ -19100,6 +20813,9 @@ async function commitComposerCustomChord(mode = 'append') {
   state.composerCustomFrets = new Array(nStr).fill(-1);
   state.composerCustomRootPc = null;
   state.chordComposerDisplayMode = 'voicing';
+  if (slotFretMin !== null && slotFretMax !== null) {
+    applySlotFretPositionToMask(newSlot);
+  }
   syncActiveSectionFromState();
   showChordComposerToast(`✓ Zapisano własny chwyt: ${formatChordComposerSymbol(effRoot, effChordId)}`);
   saveSettings();
@@ -19168,7 +20884,11 @@ function playComposerActiveChord() {
 }
 
 async function selectComposerSlot(idx) {
+  if (hasActiveTextSelection()) return;
   ensureChordComposerSeeded();
+  if (state.chordComposerDisplayMode === 'custom') {
+    state.chordComposerDisplayMode = 'voicing';
+  }
   if (state.chordProgPlaying) {
     stopChordComposerPlayback(false);
     stopPreviewVoices(0.03);
@@ -19218,7 +20938,11 @@ async function resolveComposerSlotPlayFreqs(rootPc, chordId, bassPc = null, prev
 }
 
 async function previewComposerSuggestion(rootPc, chordId, bassPc = null) {
+  if (hasActiveTextSelection()) return;
   stopContextAuditionTimer();
+  if (state.chordComposerDisplayMode === 'custom') {
+    state.chordComposerDisplayMode = 'voicing';
+  }
   state.chordPreviewItem = {
     rootPc: ((Number(rootPc) % 12) + 12) % 12,
     chordId: normalizeChordId(chordId || 'major'),
@@ -19257,6 +20981,9 @@ async function applyComplexProgressionBlueprint(templateIdx) {
   ensureChordComposerSeeded();
   stopChordComposerPlayback(false);
   stopContextAuditionTimer();
+  if (state.chordComposerDisplayMode === 'custom') {
+    state.chordComposerDisplayMode = 'voicing';
+  }
   const activeIdx = Math.max(0, Math.min(state.chordProgression.length - 1, state.chordProgActiveIdx || 0));
   const activeSlot = state.chordProgression[activeIdx];
   const keyCtx = getComposerActiveScaleContext();
@@ -19296,6 +21023,9 @@ function clearComposerPreview() {
 
 async function addComposerChord(rootPc, chordId, bassPc = null, voicingIdx = null, savedFrets = null) {
   ensureChordComposerSeeded();
+  if (state.chordComposerDisplayMode === 'custom') {
+    state.chordComposerDisplayMode = 'voicing';
+  }
   state.chordPreviewItem = null;
   const maxDisp = state.maxDisplayedFret || 24;
   const { minF, maxF } = getActiveChordMaskSpanBounds();
@@ -19329,6 +21059,9 @@ async function addComposerChord(rootPc, chordId, bassPc = null, voicingIdx = nul
 async function replaceComposerSlotChord(idx, rootPc, chordId, bassPc = null) {
   ensureChordComposerSeeded();
   if (idx < 0 || idx >= state.chordProgression.length) return;
+  if (state.chordComposerDisplayMode === 'custom') {
+    state.chordComposerDisplayMode = 'voicing';
+  }
   state.chordPreviewItem = null;
   const prevSl = state.chordProgression[idx];
   const normRoot = ((Number(rootPc) % 12) + 12) % 12;
@@ -19358,6 +21091,10 @@ async function replaceComposerSlotChord(idx, rootPc, chordId, bassPc = null) {
 let composerDragSlotIdx = -1;
 
 function onComposerSlotDragStart(e, idx) {
+  if (e.target && e.target.closest && e.target.closest('.cc-copyable')) {
+    e.preventDefault();
+    return;
+  }
   composerDragSlotIdx = idx;
   try {
     e.dataTransfer.effectAllowed = 'move';
@@ -19447,6 +21184,9 @@ function clearChordComposerProgression() {
   state.chordProgression = [{ rootPc: cur.rootPc, chordId: cur.chordId, bassPc: cur.bassPc || null, voicingIdx: cur.voicingIdx ?? null }];
   state.chordProgActiveIdx = 0;
   state.chordPreviewItem = null;
+  if (state.chordComposerDisplayMode === 'custom') {
+    state.chordComposerDisplayMode = 'voicing';
+  }
   state.chordProgKeyLock = null;
   stopChordComposerPlayback(false);
   syncActiveSectionFromState();
@@ -19459,6 +21199,18 @@ async function selectComposerVoicing(vIdx) {
   const list = Array.isArray(state.chordComposerCurrentVoicings) ? state.chordComposerCurrentVoicings : [];
   const chosenV = list[vIdx] || null;
   const chosenFrets = Array.isArray(chosenV?.frets) ? chosenV.frets.slice() : null;
+  if (state.chordComposerDisplayMode === 'custom') {
+    if (chosenFrets) {
+      const nStr = getActiveStringCount();
+      state.composerCustomFrets = Array.from({ length: nStr }, (_, s) => (Number.isFinite(Number(chosenFrets[s])) ? Math.round(Number(chosenFrets[s])) : -1));
+      state.chordComposerCurrentVoicingIdx = vIdx;
+      renderFretboardToolbarForActiveTab();
+      drawFretboard();
+      renderStageAndInspector();
+      playComposerCustomChord();
+    }
+    return;
+  }
   if (state.chordPreviewItem) {
     // Jeśli kliknięto chwyt podczas podglądu sugestii, dopisz tę sugestię z tym chwytem do progresji
     await addComposerChord(state.chordPreviewItem.rootPc, state.chordPreviewItem.chordId, state.chordPreviewItem.bassPc, vIdx, chosenFrets);
@@ -19467,6 +21219,8 @@ async function selectComposerVoicing(vIdx) {
   const sl = state.chordProgression[state.chordProgActiveIdx || 0];
   if (sl) {
     sl.voicingIdx = vIdx;
+    sl.customFrets = null;
+    sl.customLabel = null;
     if (chosenFrets) {
       sl.savedFrets = chosenFrets.slice();
     }
@@ -19483,6 +21237,9 @@ async function submitChordComposerInput(mode = 'append') {
   const inp = document.getElementById('ccQuickProgInput');
   const raw = inp ? inp.value.trim() : '';
   if (!raw || !window.ChordComposer) return;
+  if (state.chordComposerDisplayMode === 'custom') {
+    state.chordComposerDisplayMode = 'voicing';
+  }
   const parsed = window.ChordComposer.parseProgressionText(raw, state.accMode);
   if (parsed.chords.length === 0) {
     showChordComposerToast(`Nie rozpoznano akordu: „${raw}” (spróbuj np. Am, G#7(no3), Fmaj7, C/E)`);
@@ -19545,18 +21302,321 @@ async function applyChordComposerTemplate(tplId) {
   playComposerActiveChord();
 }
 
+function onComposerSlotClick(e, idx) {
+  if (hasActiveTextSelection()) return;
+  const progLen = (state.chordProgression || []).length;
+  if (idx < 0 || idx >= progLen) return;
+  if (e && (e.ctrlKey || e.metaKey)) {
+    const set = new Set(Array.isArray(state.composerSelectedSlots) ? state.composerSelectedSlots : []);
+    if (set.has(idx)) set.delete(idx);
+    else set.add(idx);
+    state.composerSelectedSlots = [...set].sort((a, b) => a - b);
+    state.composerLastClickSlotIdx = idx;
+    renderStageAndInspector();
+    return;
+  }
+  if (e && e.shiftKey && Number.isInteger(state.composerLastClickSlotIdx) && state.composerLastClickSlotIdx >= 0) {
+    const a = Math.min(state.composerLastClickSlotIdx, idx);
+    const b = Math.max(state.composerLastClickSlotIdx, idx);
+    const range = [];
+    for (let i = a; i <= b; i++) range.push(i);
+    state.composerSelectedSlots = range;
+    renderStageAndInspector();
+    return;
+  }
+  state.composerSelectedSlots = [];
+  state.composerLastClickSlotIdx = idx;
+  selectComposerSlot(idx);
+}
+
+function clearComposerSlotSelection() {
+  state.composerSelectedSlots = [];
+  renderStageAndInspector();
+}
+
+async function copyComposerSlotsToClipboard(onlySelected = false) {
+  ensureChordComposerSeeded();
+  const prog = state.chordProgression || [];
+  const sel = Array.isArray(state.composerSelectedSlots)
+    ? [...new Set(state.composerSelectedSlots)].filter(i => i >= 0 && i < prog.length).sort((a, b) => a - b)
+    : [];
+  const indices = (onlySelected || sel.length > 0) ? sel : prog.map((_, i) => i);
+  if (indices.length === 0) return '';
+  const text = indices
+    .map(i => {
+      const sl = prog[i];
+      return sl ? (sl.customLabel || formatChordComposerSymbol(sl.rootPc, sl.chordId, sl.bassPc)) : '';
+    })
+    .filter(Boolean)
+    .join(' ');
+  if (!text) return '';
+  try {
+    if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+      await navigator.clipboard.writeText(text);
+    } else {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand('copy');
+      ta.remove();
+    }
+  } catch (_) {}
+  showChordComposerToast(`✓ Skopiowano: ${text}`);
+  renderStageAndInspector();
+  return text;
+}
+
+async function pasteProgressionIntoComposer(rawText) {
+  const raw = String(rawText || '').trim();
+  if (!raw || !window.ChordComposer) return false;
+  const parsed = window.ChordComposer.parseProgressionText(raw, state.accMode);
+  if (!parsed || parsed.chords.length === 0) return false;
+  if (state.chordComposerDisplayMode === 'custom') state.chordComposerDisplayMode = 'voicing';
+  ensureChordComposerSeeded();
+  const newItems = parsed.chords.map(c => ({
+    rootPc: c.rootPc,
+    chordId: normalizeChordId(c.chordId),
+    bassPc: c.bassPc ?? null,
+    bars: 1,
+    voicingIdx: null
+  }));
+  state.chordProgression.push(...newItems);
+  state.chordProgActiveIdx = state.chordProgression.length - 1;
+  state.composerSelectedSlots = [];
+  state.chordPreviewItem = null;
+  const active = state.chordProgression[state.chordProgActiveIdx];
+  state.rootPc = active.rootPc;
+  state.chordId = active.chordId;
+  syncActiveSectionFromState();
+  showChordComposerToast(`✓ Wklejono: ${parsed.chords.map(c => c.symbol).join(' → ')}`);
+  saveSettings();
+  await renderStageAndInspector();
+  playComposerActiveChord();
+  return true;
+}
+
 let chordComposerPlaySeq = 0;
+let chordComposerPlayRafId = null;
+let composerAudioExportPromise = null;
+let composerAudioExportBusy = false;
+let lastExportedComposerMp3 = null;
+
+async function loadComposerAudioExportModule() {
+  if (!composerAudioExportPromise) {
+    composerAudioExportPromise = import('/web/js/audio/composerAudioExport.js').catch(err => {
+      composerAudioExportPromise = null;
+      throw err;
+    });
+  }
+  return composerAudioExportPromise;
+}
+
+function triggerBlobFileDownload(bytes, filename, mime = 'audio/mpeg') {
+  const blob = new Blob([bytes], { type: mime });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  a.style.display = 'none';
+  document.body.appendChild(a);
+  a.click();
+  setTimeout(() => {
+    try { a.remove(); } catch (_) {}
+    try { URL.revokeObjectURL(url); } catch (_) {}
+  }, 1500);
+}
+
+function downloadLastExportedComposerMp3() {
+  if (!lastExportedComposerMp3 || !lastExportedComposerMp3.bytes) return;
+  triggerBlobFileDownload(
+    lastExportedComposerMp3.bytes,
+    lastExportedComposerMp3.filename,
+    lastExportedComposerMp3.mime || 'audio/mpeg'
+  );
+  showChordComposerToast(`✓ Pobrano MP3 („${lastExportedComposerMp3.filename}”)`, 4200, { hasMp3: true });
+  renderStageAndInspector();
+}
+
+async function resolveComposerAudioSteps(scope = 'section', explicitSecIdx = null, shouldAbort = null) {
+  ensureSongSectionsInitialized();
+  syncActiveSectionFromState();
+  const capoFret = Math.max(0, Math.min(12, parseInt(state.chordCapoFret || 0, 10) || 0));
+  const apiSharpness = resolveApiSharpness(state.chordSharpness);
+  const bpm = Math.max(40, Math.min(200, Number(state.chordProgBpm) || 92));
+  const nStr = getActiveStringCount();
+  const openMidis = (state.customStringMidis || [40, 45, 50, 55, 59, 64]).slice(0, nStr);
+  const a4Hz = state.a4ReferenceHz || 440;
+  const sections = Array.isArray(state.songSections) ? state.songSections : [];
+  const activeSecSafe = Math.max(0, Math.min(Math.max(0, sections.length - 1), state.activeSongSectionIdx || 0));
+  const targetSecSafe = (explicitSecIdx !== null && explicitSecIdx !== undefined && sections.length > 0)
+    ? Math.max(0, Math.min(sections.length - 1, Number(explicitSecIdx) || 0))
+    : activeSecSafe;
+  const reqScope = (scope === 'song') ? 'song' : 'section';
+  const secList = (reqScope === 'song' && sections.length > 0)
+    ? sections.map((s, sIdx) => ({ sIdx, list: (s && Array.isArray(s.chords)) ? s.chords : [] }))
+    : [{
+        sIdx: targetSecSafe,
+        list: (sections[targetSecSafe] && Array.isArray(sections[targetSecSafe].chords))
+          ? sections[targetSecSafe].chords
+          : state.chordProgression
+      }];
+
+  const freqsFromFrets = (fretsArr) => {
+    if (!Array.isArray(fretsArr)) return [];
+    const out = [];
+    for (let s = 0; s < Math.min(fretsArr.length, openMidis.length); s++) {
+      const f = Number(fretsArr[s]);
+      if (Number.isFinite(f) && f >= 0) {
+        out.push(a4Hz * Math.pow(2, ((openMidis[s] + Math.round(f)) - 69) / 12));
+      }
+    }
+    return out;
+  };
+
+  const steps = [];
+  let cursorSec = 0;
+  for (const entry of secList) {
+    const list = Array.isArray(entry.list) ? entry.list : [];
+    let prevVoicing = null;
+    for (let stepIdx = 0; stepIdx < list.length; stepIdx++) {
+      const sl = list[stepIdx];
+      if (!sl) continue;
+      const fetched = await fetchChordVoicingsCached(sl.rootPc, sl.chordId, apiSharpness, capoFret, getSlotMaskOverride(sl));
+      if (typeof shouldAbort === 'function' && shouldAbort()) return { steps: [], totalDurSec: 0, bpm, aborted: true };
+      const voicings = fetched.slice();
+      const customV = Array.isArray(sl.customFrets)
+        ? buildCustomVoicingFromSlot(sl)
+        : (Array.isArray(sl.savedFrets) ? buildVoicingFromFrets(sl, sl.savedFrets, 'zapisany chwyt') : null);
+      let forcedVIdx = -1;
+      if (customV) {
+        const dupIdx = voicings.findIndex(v => Array.isArray(v.frets) && v.frets.length === customV.frets.length && v.frets.every((fv, i) => fv === customV.frets[i]));
+        if (dupIdx >= 0) forcedVIdx = dupIdx;
+        else { voicings.unshift(customV); forcedVIdx = 0; }
+      }
+      const prevAnchor = (prevVoicing && window.ChordComposer) ? window.ChordComposer.computeVoicingAvgFret(prevVoicing) : null;
+      const vIdx = (forcedVIdx >= 0)
+        ? forcedVIdx
+        : ((sl.voicingIdx !== null && sl.voicingIdx !== undefined)
+            ? Math.max(0, Math.min(Math.max(0, voicings.length - 1), sl.voicingIdx))
+            : pickComposerVoicingIdx(voicings, prevAnchor, prevVoicing, sl.octaveMode || 'near'));
+      let v = voicings[vIdx] || null;
+      let freqs = (v && Array.isArray(v.freqs)) ? v.freqs.filter(f => Number.isFinite(f) && f > 20) : [];
+      if (freqs.length === 0 && v && Array.isArray(v.frets)) {
+        freqs = freqsFromFrets(v.frets);
+      }
+      if (freqs.length === 0 && window.ChordComposer) {
+        const fb = window.ChordComposer.buildFallbackFretsForChord(sl.rootPc, sl.chordId, openMidis, a4Hz);
+        freqs = (fb.freqs && fb.freqs.length > 0) ? fb.freqs.slice() : freqsFromFrets(fb.frets);
+        v = { symbol: formatChordComposerSymbol(sl.rootPc, sl.chordId, sl.bassPc), rootPc: sl.rootPc, frets: fb.frets, freqs, tapped: openMidis.map(() => false), info: 'automatyczny' };
+      }
+      prevVoicing = v;
+      const slotBars = (sl.bars === 2) ? 2 : 1;
+      const durSec = (60 / bpm) * slotBars;
+      steps.push({ sIdx: entry.sIdx, stepIdx, startSec: cursorSec, endSec: cursorSec + durSec, durSec, sl, voicings, vIdx, freqs });
+      cursorSec += durSec;
+    }
+  }
+  return { steps, totalDurSec: cursorSec, bpm, aborted: false };
+}
+
+async function exportComposerAudioClip(scope = 'section', explicitSecIdx = null, mode = 'clipboard') {
+  if (composerAudioExportBusy) return false;
+  ensureSongSectionsInitialized();
+  syncActiveSectionFromState();
+  const reqScope = (scope === 'song') ? 'song' : 'section';
+  const sections = Array.isArray(state.songSections) ? state.songSections : [];
+  const activeSecSafe = Math.max(0, Math.min(Math.max(0, sections.length - 1), state.activeSongSectionIdx || 0));
+  const secIdx = (explicitSecIdx !== null && explicitSecIdx !== undefined && sections.length > 0)
+    ? Math.max(0, Math.min(sections.length - 1, Number(explicitSecIdx) || 0))
+    : activeSecSafe;
+  const secObj = sections[secIdx] || null;
+  const sectionName = (secObj && secObj.name) ? secObj.name : 'Sekcja';
+
+  composerAudioExportBusy = true;
+  showChordComposerToast('Generuję MP3…', 15000);
+  renderStageAndInspector();
+  try {
+    const resolved = await resolveComposerAudioSteps(reqScope, reqScope === 'song' ? null : secIdx);
+    if (!resolved || !Array.isArray(resolved.steps) || resolved.steps.length === 0) {
+      showChordComposerToast('Brak akordów do wyeksportowania jako MP3', 3200);
+      return false;
+    }
+    const mod = await loadComposerAudioExportModule();
+    const res = await mod.renderStepsToMp3Bytes({
+      steps: resolved.steps,
+      tone: state.guitarTonePreset || 'acoustic',
+      synthVolume: (state.synthVolume !== undefined) ? state.synthVolume : 0.85,
+      buildStringBuffer: buildCleanGuitarStringBuffer,
+      connectToneChain: connectGuitarToneChain,
+      sampleRate: 44100,
+      kbps: 128
+    });
+    const filename = mod.buildClipFilename({
+      scope: reqScope,
+      sectionName,
+      songTitle: state.composerSongTitle || '',
+      bpm: resolved.bpm,
+      ext: res.ext || 'mp3'
+    });
+    lastExportedComposerMp3 = { bytes: res.bytes, filename, mime: res.mime || 'audio/mpeg' };
+
+    if (mode === 'download') {
+      triggerBlobFileDownload(res.bytes, filename, res.mime || 'audio/mpeg');
+      showChordComposerToast(`✓ Pobrano MP3 („${filename}”) — wrzuć plik do Messengera`, 5000, { hasMp3: true });
+      return true;
+    }
+
+    let copiedOk = false;
+    try {
+      const resp = await apiFetch('/api/clipboard/copy_audio?filename=' + encodeURIComponent(filename), {
+        method: 'POST',
+        headers: { 'Content-Type': res.mime || 'audio/mpeg' },
+        body: res.bytes
+      });
+      if (resp && resp.ok) {
+        const json = await resp.json().catch(() => null);
+        copiedOk = !!(json && json.ok && json.copiedToClipboard);
+      }
+    } catch (_) {
+      copiedOk = false;
+    }
+
+    if (copiedOk) {
+      showChordComposerToast(`✓ Skopiowano MP3 („${filename}”) — wklej Ctrl+V w Messengerze`, 5500, { hasMp3: true });
+    } else {
+      triggerBlobFileDownload(res.bytes, filename, res.mime || 'audio/mpeg');
+      showChordComposerToast(`✓ Pobrano MP3 („${filename}”) — przeciągnij plik do Messengera`, 5500, { hasMp3: true });
+    }
+    return true;
+  } catch (err) {
+    console.error('Błąd eksportu MP3 Kompozytora:', err);
+    showChordComposerToast('Nie udało się wygenerować MP3', 3800);
+    return false;
+  } finally {
+    composerAudioExportBusy = false;
+    renderStageAndInspector();
+  }
+}
 
 function stopChordComposerPlayback(doRender = true) {
   chordComposerPlaySeq++;
   if (chordComposerPlayTimer) {
+    clearInterval(chordComposerPlayTimer);
     clearTimeout(chordComposerPlayTimer);
     chordComposerPlayTimer = null;
+  }
+  if (chordComposerPlayRafId !== null && typeof cancelAnimationFrame === 'function') {
+    cancelAnimationFrame(chordComposerPlayRafId);
+    chordComposerPlayRafId = null;
   }
   const was = state.chordProgPlaying;
   state.chordProgPlaying = false;
   state.chordProgPlayIdx = -1;
   state.chordProgPlayScope = 'section';
+  document.querySelectorAll('.cc-prog-slot.playing, .cc-sec-tab.playing').forEach(el => el.classList.remove('playing'));
   if (was && doRender && state.mainView === 'practice' && state.subtab === 'chord' && state.chordViewMode === 'composer') {
     renderStageAndInspector();
   }
@@ -19570,115 +21630,145 @@ async function toggleChordComposerPlayback(scope = 'section') {
     stopPreviewVoices(0.04);
     if (wasSame) return;
   }
+  stopPreviewVoices(0.03);
   ensureSongSectionsInitialized();
   syncActiveSectionFromState();
   if (state.chordProgression.length === 0) return;
+
   const myPlaySeq = ++chordComposerPlaySeq;
   state.chordPreviewItem = null;
+  if (state.chordComposerDisplayMode === 'custom') state.chordComposerDisplayMode = 'voicing';
   state.chordProgPlaying = true;
   state.chordProgPlayScope = reqScope;
-  let secIdx = (reqScope === 'song') ? 0 : Math.max(0, Math.min(state.songSections.length - 1, state.activeSongSectionIdx || 0));
-  let stepIdx = 0;
 
-  const playStep = async () => {
+  // Pre-resolve wszystkich kroków (cache / custom / fallback) przed startem zegara — zero lagów w trakcie gry
+  const resolved = await resolveComposerAudioSteps(
+    reqScope,
+    null,
+    () => (!state.chordProgPlaying || myPlaySeq !== chordComposerPlaySeq)
+  );
+  if (resolved.aborted) return;
+  const steps = resolved.steps;
+  const totalDurSec = resolved.totalDurSec;
+  if (steps.length === 0 || !state.chordProgPlaying || myPlaySeq !== chordComposerPlaySeq) {
+    stopChordComposerPlayback(false);
+    return;
+  }
+
+  const audioCtx = ensureAudioCtx();
+  if (audioCtx && audioCtx.state === 'suspended' && typeof audioCtx.resume === 'function') {
+    try { await audioCtx.resume(); } catch (_) {}
+  }
+  if (!state.chordProgPlaying || myPlaySeq !== chordComposerPlaySeq) return;
+
+  const LOOKAHEAD_SEC = 0.12;
+
+  // Zaktualizuj stan przycisku Stop oraz podświetlenie pierwszego klocka PRZED startem zegara
+  state.chordProgPlayIdx = 0;
+  state.chordProgActiveIdx = 0;
+  await renderStageAndInspector();
+  if (!state.chordProgPlaying || myPlaySeq !== chordComposerPlaySeq) return;
+
+  // Czas startowy pobieramy dopiero PO renderStageAndInspector(), aby uniknąć wyścigu czasowego i pominięcia 1. klocka
+  const playStartSec = audioCtx.currentTime + 0.03;
+  let schedCycleIdx = 0;
+  let nextSchedIdx = 0;
+  let lastVisualKey = '';
+
+  const schedulePass = () => {
     if (!state.chordProgPlaying || myPlaySeq !== chordComposerPlaySeq || state.mainView !== 'practice' || state.subtab !== 'chord' || state.chordViewMode !== 'composer') {
       if (myPlaySeq === chordComposerPlaySeq) stopChordComposerPlayback(false);
       return;
     }
-    const sections = state.songSections || [];
-    if (state.chordProgPlayScope === 'song' && sections.length > 0) {
-      if (secIdx >= sections.length) secIdx = 0;
-      const secObj = sections[secIdx];
-      const secChords = (secObj && Array.isArray(secObj.chords) && secObj.chords.length > 0) ? secObj.chords : [];
-      if (stepIdx >= secChords.length) {
-        secIdx++;
-        stepIdx = 0;
-        if (secIdx >= sections.length) {
-          if (state.chordProgLoop !== false) {
-            secIdx = 0;
+    const horizon = audioCtx.currentTime + LOOKAHEAD_SEC;
+    while (true) {
+      if (nextSchedIdx >= steps.length) {
+        if (state.chordProgLoop !== false) {
+          if ((playStartSec + (schedCycleIdx + 1) * totalDurSec) <= horizon) {
+            schedCycleIdx++;
+            nextSchedIdx = 0;
           } else {
-            stopChordComposerPlayback(true);
-            return;
+            break;
           }
+        } else {
+          break;
         }
       }
-      if (state.activeSongSectionIdx !== secIdx && sections[secIdx]) {
-        state.activeSongSectionIdx = secIdx;
-        state.chordProgression = cloneProgressionChords(sections[secIdx].chords || []);
-        if (Number.isInteger(sections[secIdx].keyRootPc)) {
-          state.chordComposerKeyRootPc = sections[secIdx].keyRootPc;
-        }
-        if (sections[secIdx].scaleId) {
-          state.chordComposerScaleId = sections[secIdx].scaleId;
-        }
-        if (typeof sections[secIdx].sevenths === 'boolean') {
-          state.chordComposerSevenths = sections[secIdx].sevenths;
-        }
-      }
+      const st = steps[nextSchedIdx];
+      const stepStartAbs = playStartSec + schedCycleIdx * totalDurSec + st.startSec;
+      if (stepStartAbs > horizon) break;
+      nextSchedIdx++;
+      const baseWhen = Math.max(audioCtx.currentTime, stepStartAbs);
+      const gainScale = 1.0 / Math.sqrt(Math.max(1, st.freqs.length));
+      const noteDur = Math.max(0.18, Math.min(2.6, st.durSec * 0.94));
+      const strumStepSec = Math.min(0.016, Math.max(0.008, st.durSec * 0.035));
+      st.freqs.forEach((f, i) => {
+        pluckGuitarFrequency(f, noteDur, gainScale, true, { whenSec: baseWhen + i * strumStepSec, strictDuration: true });
+      });
     }
-
-    const prog = state.chordProgression || [];
-    if (prog.length === 0) {
+    if (state.chordProgLoop === false && nextSchedIdx >= steps.length && audioCtx.currentTime >= playStartSec + totalDurSec + 0.05) {
       stopChordComposerPlayback(true);
       return;
     }
-    if (stepIdx >= prog.length) {
-      if (state.chordProgLoop !== false) {
-        stepIdx = 0;
-      } else {
-        stopChordComposerPlayback(true);
-        return;
-      }
-    }
-    state.chordProgPlayIdx = stepIdx;
-    state.chordProgActiveIdx = stepIdx;
-    const sl = prog[stepIdx];
-    applySlotFretPositionToMask(sl);
-    const capoFret = Math.max(0, Math.min(12, parseInt(state.chordCapoFret || 0, 10) || 0));
-    const apiSharpness = resolveApiSharpness(state.chordSharpness);
-    const fetchedVoicings = await fetchChordVoicingsCached(sl.rootPc, sl.chordId, apiSharpness, capoFret, getSlotMaskOverride(sl));
-    if (!state.chordProgPlaying || myPlaySeq !== chordComposerPlaySeq) return;
-    const voicings = fetchedVoicings.slice();
-    const customV = Array.isArray(sl.customFrets)
-      ? buildCustomVoicingFromSlot(sl)
-      : (Array.isArray(sl.savedFrets) ? buildVoicingFromFrets(sl, sl.savedFrets, 'zapisany chwyt') : null);
-    let forcedVIdx = -1;
-    if (customV) {
-      const dupIdx = voicings.findIndex(v => Array.isArray(v.frets) && v.frets.length === customV.frets.length && v.frets.every((fv, i) => fv === customV.frets[i]));
-      if (dupIdx >= 0) forcedVIdx = dupIdx;
-      else { voicings.unshift(customV); forcedVIdx = 0; }
-    }
-    const prevAnchor = (stepIdx > 0) ? getComposerAnchorFretForActiveSlot() : null;
-    const prevVoicing = (stepIdx > 0) ? getComposerPrevVoicingForActiveSlot() : null;
-    const vIdx = (forcedVIdx >= 0)
-      ? forcedVIdx
-      : ((sl.voicingIdx !== null && sl.voicingIdx !== undefined)
-          ? Math.max(0, Math.min(voicings.length - 1, sl.voicingIdx))
-          : pickComposerVoicingIdx(voicings, prevAnchor, prevVoicing, sl.octaveMode || 'near'));
-    state.chordComposerCurrentVoicings = voicings;
-    state.chordComposerCurrentVoicingIdx = vIdx;
-    const v = voicings[vIdx];
-
-    await renderStageAndInspector();
-    if (!state.chordProgPlaying || myPlaySeq !== chordComposerPlaySeq) return;
-
-    const bpm = Math.max(40, Math.min(200, Number(state.chordProgBpm) || 92));
-    const slotBars = (sl && sl.bars === 2) ? 2 : 1;
-    const barMs = Math.round((60 / bpm) * 4 * 1000 * slotBars);
-    if (v && Array.isArray(v.freqs) && v.freqs.length > 0) {
-      strumChordFrequencies(v.freqs, Math.min(4.2, (barMs / 1000) * 0.92));
-    } else if (window.ChordComposer) {
-      const nStr = getActiveStringCount();
-      const openMidis = (state.customStringMidis || [40, 45, 50, 55, 59, 64]).slice(0, nStr);
-      const fb = window.ChordComposer.buildFallbackFretsForChord(sl.rootPc, sl.chordId, openMidis, state.a4ReferenceHz || 440);
-      strumChordFrequencies(fb.freqs, Math.min(4.2, (barMs / 1000) * 0.92));
-    }
-
-    stepIdx++;
-    chordComposerPlayTimer = setTimeout(playStep, barMs);
   };
 
-  playStep();
+  const applyVisualStep = (cur) => {
+    state.chordProgPlayIdx = cur.stepIdx;
+    state.chordProgActiveIdx = cur.stepIdx;
+    state.chordComposerCurrentVoicings = cur.voicings;
+    state.chordComposerCurrentVoicingIdx = cur.vIdx;
+    document.querySelectorAll('.cc-prog-slot[data-cc-slot-idx]').forEach(el => {
+      const i = Number(el.getAttribute('data-cc-slot-idx'));
+      el.classList.toggle('playing', i === cur.stepIdx);
+      el.classList.toggle('active', i === cur.stepIdx);
+    });
+    document.querySelectorAll('.cc-sec-tab[data-cc-sec-idx]').forEach(el => {
+      const i = Number(el.getAttribute('data-cc-sec-idx'));
+      el.classList.toggle('playing', reqScope === 'song' && i === cur.sIdx);
+    });
+    applySlotFretPositionToMask(cur.sl);
+    renderFretboardToolbarForActiveTab();
+    drawFretboard();
+  };
+
+  const visualLoop = () => {
+    if (!state.chordProgPlaying || myPlaySeq !== chordComposerPlaySeq) return;
+    const elapsed = audioCtx.currentTime - playStartSec;
+    if (elapsed >= 0) {
+      let tLocal = 0;
+      if (state.chordProgLoop !== false) {
+        tLocal = elapsed % totalDurSec;
+      } else {
+        tLocal = elapsed >= totalDurSec ? Math.max(0, totalDurSec - 0.0001) : elapsed;
+      }
+      const cur = steps.find(s => tLocal >= s.startSec && tLocal < s.endSec) || steps[steps.length - 1];
+      const key = `${cur.sIdx}:${cur.stepIdx}`;
+      if (key !== lastVisualKey) {
+        lastVisualKey = key;
+        if (reqScope === 'song' && cur.sIdx !== state.activeSongSectionIdx && Array.isArray(state.songSections) && state.songSections[cur.sIdx]) {
+          state.activeSongSectionIdx = cur.sIdx;
+          state.chordProgression = cloneProgressionChords(state.songSections[cur.sIdx].chords);
+          state.chordProgPlayIdx = cur.stepIdx;
+          state.chordProgActiveIdx = cur.stepIdx;
+          state.chordComposerCurrentVoicings = cur.voicings;
+          state.chordComposerCurrentVoicingIdx = cur.vIdx;
+          applySlotFretPositionToMask(cur.sl);
+          renderStageAndInspector();
+        } else {
+          applyVisualStep(cur);
+        }
+      }
+    }
+    if (typeof requestAnimationFrame === 'function') {
+      chordComposerPlayRafId = requestAnimationFrame(visualLoop);
+    }
+  };
+
+  schedulePass();
+  chordComposerPlayTimer = setInterval(schedulePass, 25);
+  if (typeof requestAnimationFrame === 'function') {
+    chordComposerPlayRafId = requestAnimationFrame(visualLoop);
+  }
 }
 
 async function sendChordComposerProgressionToStudioTab(exportWholeSong = false, includeLeadTrack = true) {
@@ -22937,8 +25027,8 @@ function saveSettings() {
       chordComposerKeyRootPc: Number.isInteger(state.chordComposerKeyRootPc) ? state.chordComposerKeyRootPc : null,
       chordComposerSevenths: !!state.chordComposerSevenths,
       chordComposerStyle: ['auto', 'triad', 'seventh', 'no3', 'power'].includes(state.chordComposerStyle) ? state.chordComposerStyle : 'auto',
-      chordComposerDirection: ['auto', 'sustain', 'resolve'].includes(state.chordComposerDirection) ? state.chordComposerDirection : 'auto',
-      chordComposerScaleFreedom: (state.chordComposerScaleFreedom === 'strict') ? 'strict' : 'practical',
+      chordComposerDirection: (state.chordComposerDirection === 'resolve') ? 'resolve' : 'sustain',
+      chordComposerScaleFreedom: 'strict',
       progLibActiveFolder: typeof state.progLibActiveFolder === 'string' ? state.progLibActiveFolder : '__all__',
       progLibFolders: Array.isArray(state.progLibFolders) ? state.progLibFolders.slice(0, 32) : [],
       progLibFolderMap: (state.progLibFolderMap && typeof state.progLibFolderMap === 'object') ? state.progLibFolderMap : {},
@@ -23256,12 +25346,8 @@ async function loadSettings() {
   if (!['auto', 'triad', 'seventh', 'no3', 'power'].includes(state.chordComposerStyle)) {
     state.chordComposerStyle = state.chordComposerSevenths ? 'seventh' : 'auto';
   }
-  if (!['auto', 'sustain', 'resolve'].includes(state.chordComposerDirection)) {
-    state.chordComposerDirection = 'auto';
-  }
-  if (!['strict', 'practical'].includes(state.chordComposerScaleFreedom)) {
-    state.chordComposerScaleFreedom = 'practical';
-  }
+  state.chordComposerDirection = (state.chordComposerDirection === 'resolve') ? 'resolve' : 'sustain';
+  state.chordComposerScaleFreedom = 'strict';
   state.chordComposerDisplayMode = (state.chordComposerDisplayMode === 'lead') ? 'lead' : 'voicing';
   state.chordPositionScope = (state.chordPositionScope === 'section') ? 'section' : 'slot';
   if (!Array.isArray(state.chordMaskLeft) || state.chordMaskLeft.length < 4) {
@@ -31224,6 +33310,9 @@ function handleMidiNoteSideEffects(midi) {
   }
   state.detectedMidi = midi;
   state.selectedScaleNotePc = ((Math.round(midi) % 12) + 12) % 12;
+  if (state.mainView === 'practice' && state.subtab === 'scale' && state.scaleViewMode === 'detect' && !state.detectScalePaused) {
+    recordLiveScaleDetectNotes([midi], [midi], Date.now());
+  }
   drawFretboard();
   if (state.mainView === 'ear' && state.earScreen === 'active') {
     handleEarLiveInputMidi(midi);
@@ -31308,14 +33397,58 @@ window.addEventListener('keydown', e => {
     }
     return;
   }
-  if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA' || e.target.tagName === 'SELECT')) return;
-  if (e.key === 'Enter' && state.mainView === 'practice' && state.subtab === 'chord' && state.chordViewMode === 'composer' && state.chordComposerDisplayMode === 'custom') {
-    const ana = getComposerCustomAnalysis();
-    if (ana && ana.clickedCount >= 2) {
+  if (e.key === 'Escape' && aiDrawerOpen && isInComposerMainView()) {
+    e.preventDefault();
+    e.stopPropagation();
+    setAiDrawerOpen(false);
+    return;
+  }
+  if (e.key === 'Escape' && state.mainView === 'practice' && state.subtab === 'chord' && state.chordViewMode === 'composer') {
+    const tgtEsc = e.target;
+    const inTextEsc = tgtEsc && (tgtEsc.tagName === 'INPUT' || tgtEsc.tagName === 'TEXTAREA' || tgtEsc.tagName === 'SELECT');
+    if (!inTextEsc) {
+      if (state.chordComposerDisplayMode === 'custom') {
+        e.preventDefault();
+        e.stopPropagation();
+        cancelComposerCustomEditor();
+        return;
+      }
+      if (Array.isArray(state.composerSelectedSlots) && state.composerSelectedSlots.length > 0) {
+        e.preventDefault();
+        e.stopPropagation();
+        clearComposerSlotSelection();
+        return;
+      }
+      if (state.chordPreviewItem) {
+        e.preventDefault();
+        e.stopPropagation();
+        clearComposerPreview();
+        return;
+      }
+    }
+  }
+  if ((e.ctrlKey || e.metaKey) && (e.key || '').toLowerCase() === 'c' &&
+      state.mainView === 'practice' && state.subtab === 'chord' && state.chordViewMode === 'composer') {
+    const tgtC = e.target;
+    const inInputC = tgtC && (tgtC.tagName === 'INPUT' || tgtC.tagName === 'TEXTAREA' || tgtC.tagName === 'SELECT');
+    if (!inInputC && !hasActiveTextSelection()) {
       e.preventDefault();
-      commitComposerCustomChord(state.composerCustomIntent === 'add_new' ? 'append' : 'replace');
+      copyComposerSlotsToClipboard(false);
       return;
     }
+  }
+  if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA' || e.target.tagName === 'SELECT')) return;
+  if (e.key === 'Enter' && state.mainView === 'practice' && state.subtab === 'chord' && state.chordViewMode === 'composer' && state.chordComposerDisplayMode === 'custom') {
+    e.preventDefault();
+    e.stopPropagation();
+    const ana = getComposerCustomAnalysis();
+    if (ana && ana.clickedCount >= 2) {
+      commitComposerCustomChord(state.composerCustomIntent === 'add_new' ? 'append' : 'replace');
+    } else {
+      showChordComposerToast('Kliknij min. 2 dźwięki na gryfie, aby zapisać akord');
+      renderStageAndInspector();
+    }
+    return;
   }
   if (typeof handleEarKeyDown === 'function' && handleEarKeyDown(e)) return;
   if (!state.midiFocused || e.repeat) return;
@@ -31352,6 +33485,21 @@ window.addEventListener('keyup', e => {
       state.detectedMidi = null;
       drawFretboard();
     }
+  }
+});
+
+window.addEventListener('paste', e => {
+  if (state.mainView !== 'practice' || state.subtab !== 'chord' || state.chordViewMode !== 'composer') return;
+  const tgt = e.target;
+  if (tgt && (tgt.tagName === 'INPUT' || tgt.tagName === 'TEXTAREA' || tgt.tagName === 'SELECT')) return;
+  if (tgt && tgt.closest && tgt.closest('#composerAiInspectorHost')) return;
+  const txt = (e.clipboardData && typeof e.clipboardData.getData === 'function')
+    ? e.clipboardData.getData('text/plain')
+    : '';
+  if (!txt || !txt.trim()) return;
+  if (window.ChordComposer && window.ChordComposer.parseProgressionText(txt, state.accMode).chords.length > 0) {
+    e.preventDefault();
+    pasteProgressionIntoComposer(txt);
   }
 });
 

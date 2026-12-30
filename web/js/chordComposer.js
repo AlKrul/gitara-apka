@@ -2137,10 +2137,20 @@ export function pickClosestVoicingIndex(voicings = [], anchorFret = null, prevVo
           const targetMidi = prevAnchorMidi - 12;
           penalty += Math.abs(curProf.avgMidi - targetMidi) * 0.75;
           if (curProf.avgMidi >= prevAnchorMidi) penalty += 6.0;
+          if (prevProf && Number.isFinite(prevProf.lowestMidi) && Number.isFinite(curProf.lowestMidi)) {
+            const targetLow = prevProf.lowestMidi - 12;
+            penalty += Math.abs(curProf.lowestMidi - targetLow) * 0.65;
+            if (curProf.lowestMidi >= prevProf.lowestMidi - 5) penalty += 9.0;
+          }
         } else if (octaveMode === 'up') {
           const targetMidi = prevAnchorMidi + 12;
           penalty += Math.abs(curProf.avgMidi - targetMidi) * 0.75;
           if (curProf.avgMidi <= prevAnchorMidi) penalty += 6.0;
+          if (prevProf && Number.isFinite(prevProf.lowestMidi) && Number.isFinite(curProf.lowestMidi)) {
+            const targetLow = prevProf.lowestMidi + 12;
+            penalty += Math.abs(curProf.lowestMidi - targetLow) * 0.65;
+            if (curProf.lowestMidi <= prevProf.lowestMidi + 5) penalty += 9.0;
+          }
         }
       }
     }
@@ -2678,5 +2688,243 @@ export function analyzeFretZoneChordGuidance({
     recommendedQualityIds,
     zoneTitlePl,
     zoneHintPl
+  };
+}
+
+function findPositionsForTargetMidis(targetMidis, openMidis = [40, 45, 50, 55, 59, 64], opts = {}) {
+  if (!Array.isArray(targetMidis) || targetMidis.length === 0) return [];
+  if (!Array.isArray(openMidis) || openMidis.length === 0) return [];
+  const nStr = openMidis.length;
+  const capoFret = Math.max(0, Math.min(12, Math.round(Number(opts.capoFret) || 0)));
+  const minFret = Math.max(capoFret, Math.round(Number(opts.minFret) || 0));
+  const maxFret = Math.max(minFret, Math.min(24, Math.round(opts.maxFret === undefined ? 24 : Number(opts.maxFret))));
+  const disabledSet = new Set(Array.isArray(opts.disabledStrings) ? opts.disabledStrings.map(Number) : []);
+  const a4Hz = Number.isFinite(Number(opts.a4Hz)) && Number(opts.a4Hz) > 100 ? Number(opts.a4Hz) : 440;
+  const maxSpan = Math.max(3, Math.min(6, Math.round(Number(opts.maxSpan) || 5)));
+
+  const sortedMidis = targetMidis.slice().sort((a, b) => a - b);
+  const k = sortedMidis.length;
+  if (k > nStr) return [];
+
+  // Dla każdej wysokości MIDI wyznacz możliwe (struna, próg)
+  const candidatesPerNote = sortedMidis.map(midi => {
+    const arr = [];
+    for (let s = 0; s < nStr; s++) {
+      if (disabledSet.has(s)) continue;
+      const f = midi - openMidis[s];
+      if (f >= minFret && f <= maxFret) {
+        arr.push({ s, f, midi });
+      }
+    }
+    return arr;
+  });
+  if (candidatesPerNote.some(arr => arr.length === 0)) return [];
+
+  const results = [];
+  const seenSig = new Set();
+  const curFrets = Array(nStr).fill(-1);
+  const usedStr = Array(nStr).fill(false);
+
+  const dfs = (idx, frettedMin, frettedMax, hasFretted, prevStr) => {
+    if (results.length >= 96) return;
+    if (idx === k) {
+      const sig = curFrets.join(',');
+      if (seenSig.has(sig)) return;
+      seenSig.add(sig);
+      let sum = 0;
+      let cnt = 0;
+      let minF = Infinity;
+      let maxF = -Infinity;
+      const freqs = Array(nStr).fill(0);
+      for (let s = 0; s < nStr; s++) {
+        const f = curFrets[s];
+        if (f >= 0) {
+          sum += f;
+          cnt++;
+          if (f < minF) minF = f;
+          if (f > maxF) maxF = f;
+          const m = openMidis[s] + f;
+          freqs[s] = +(a4Hz * Math.pow(2, (m - 69) / 12)).toFixed(2);
+        }
+      }
+      const span = hasFretted ? (frettedMax - frettedMin) : 0;
+      results.push({
+        frets: curFrets.slice(),
+        freqs,
+        minFret: cnt > 0 ? minF : 0,
+        maxFret: cnt > 0 ? maxF : 0,
+        avgFret: cnt > 0 ? +(sum / cnt).toFixed(2) : 0,
+        span,
+        skippedStrings: countSkippedMiddleStrings(curFrets)
+      });
+      return;
+    }
+
+    const optsForNote = candidatesPerNote[idx];
+    for (let i = 0; i < optsForNote.length; i++) {
+      const { s, f } = optsForNote[i];
+      if (usedStr[s]) continue;
+      // Wymagaj rosnącego indeksu struny przy powtarzaniu tej samej wysokości albo unikaj krzyżowania
+      if (prevStr >= 0 && s < prevStr && sortedMidis[idx] === sortedMidis[idx - 1]) continue;
+      const isFretted = f > capoFret;
+      const nextMin = isFretted ? (hasFretted ? Math.min(frettedMin, f) : f) : frettedMin;
+      const nextMax = isFretted ? (hasFretted ? Math.max(frettedMax, f) : f) : frettedMax;
+      const nextHas = hasFretted || isFretted;
+      if (nextHas && (nextMax - nextMin) > maxSpan) continue;
+      usedStr[s] = true;
+      curFrets[s] = f;
+      dfs(idx + 1, nextMin, nextMax, nextHas, s);
+      curFrets[s] = -1;
+      usedStr[s] = false;
+    }
+  };
+
+  dfs(0, Infinity, -Infinity, false, -1);
+
+  // Preferuj warianty bez krzyżowania kolejności strun (rosnące struny dla rosnących MIDI)
+  const isMonotonicStr = (fretsArr) => {
+    let lastMidi = -Infinity;
+    for (let s = 0; s < fretsArr.length; s++) {
+      if (fretsArr[s] >= 0) {
+        const m = openMidis[s] + fretsArr[s];
+        if (m < lastMidi) return false;
+        lastMidi = m;
+      }
+    }
+    return true;
+  };
+  const mono = results.filter(r => isMonotonicStr(r.frets));
+  const pool = mono.length > 0 ? mono : results;
+
+  pool.sort((a, b) => {
+    if (a.avgFret !== b.avgFret) return a.avgFret - b.avgFret;
+    if (a.skippedStrings !== b.skippedStrings) return a.skippedStrings - b.skippedStrings;
+    if (a.span !== b.span) return a.span - b.span;
+    return a.minFret - b.minFret;
+  });
+  return pool;
+}
+
+/**
+ * Zwraca wszystkie grywalne pozycje na gryfie o IDENTYCZNYM brzmieniu
+ * (dokładnie te same wysokości MIDI i oktawy na innych zestawach strun/progów).
+ */
+export function findExactPitchVoicingPositions(frets, openMidis = [40, 45, 50, 55, 59, 64], opts = {}) {
+  if (!Array.isArray(frets) || !Array.isArray(openMidis) || openMidis.length === 0) return [];
+  const capoFret = Math.max(0, Math.min(12, Math.round(Number(opts.capoFret) || 0)));
+  const targetMidis = [];
+  let origMinF = Infinity;
+  let origMaxF = -Infinity;
+  const nStr = Math.min(frets.length, openMidis.length);
+  for (let s = 0; s < nStr; s++) {
+    const f = Number(frets[s]);
+    if (Number.isFinite(f) && f >= 0) {
+      targetMidis.push(openMidis[s] + Math.round(f));
+      if (f > capoFret) {
+        if (f < origMinF) origMinF = f;
+        if (f > origMaxF) origMaxF = f;
+      }
+    }
+  }
+  if (targetMidis.length === 0) return [];
+  const origSpan = (origMaxF >= origMinF) ? (origMaxF - origMinF) : 0;
+  const effMaxSpan = Math.min(6, Math.max(Math.round(Number(opts.maxSpan) || 5), origSpan));
+  const list = findPositionsForTargetMidis(targetMidis, openMidis, {
+    ...opts,
+    maxSpan: effMaxSpan
+  });
+  // Gwarancja, że bieżący kształt zawsze występuje na liście (np. gdy span > 6)
+  const normOrig = Array.from({ length: openMidis.length }, (_, s) => {
+    const f = Number(frets[s]);
+    return (Number.isFinite(f) && f >= 0) ? Math.round(f) : -1;
+  });
+  const origSig = normOrig.join(',');
+  if (!list.some(item => item.frets.join(',') === origSig)) {
+    const a4Hz = Number.isFinite(Number(opts.a4Hz)) && Number(opts.a4Hz) > 100 ? Number(opts.a4Hz) : 440;
+    let sum = 0; let cnt = 0; let minF = Infinity; let maxF = -Infinity;
+    const freqs = normOrig.map((f, s) => {
+      if (f < 0) return 0;
+      sum += f; cnt++;
+      if (f < minF) minF = f;
+      if (f > maxF) maxF = f;
+      return +(a4Hz * Math.pow(2, (openMidis[s] + f - 69) / 12)).toFixed(2);
+    });
+    list.push({
+      frets: normOrig,
+      freqs,
+      minFret: cnt > 0 ? minF : 0,
+      maxFret: cnt > 0 ? maxF : 0,
+      avgFret: cnt > 0 ? +(sum / cnt).toFixed(2) : 0,
+      span: origSpan,
+      skippedStrings: countSkippedMiddleStrings(normOrig)
+    });
+    list.sort((a, b) => a.avgFret - b.avgFret);
+  }
+  return list;
+}
+
+/**
+ * Przesuwa cały akord o dokładną oktawę (±12 półtonów) bez dodawania ani gubienia dźwięków.
+ */
+export function shiftChordVoicingByOctave(frets, semitoneDelta = 12, openMidis = [40, 45, 50, 55, 59, 64], opts = {}) {
+  if (!Array.isArray(frets) || !Array.isArray(openMidis) || openMidis.length === 0) {
+    return { ok: false, reasonPl: 'Brak aktywnego chwytu do przesunięcia.' };
+  }
+  const delta = Math.round(Number(semitoneDelta) || 0);
+  const capoFret = Math.max(0, Math.min(12, Math.round(Number(opts.capoFret) || 0)));
+  const targetMidis = [];
+  let origMinF = Infinity;
+  let origMaxF = -Infinity;
+  const nStr = Math.min(frets.length, openMidis.length);
+  for (let s = 0; s < nStr; s++) {
+    const f = Number(frets[s]);
+    if (Number.isFinite(f) && f >= 0) {
+      targetMidis.push(openMidis[s] + Math.round(f) + delta);
+      if (f > capoFret) {
+        if (f < origMinF) origMinF = f;
+        if (f > origMaxF) origMaxF = f;
+      }
+    }
+  }
+  if (targetMidis.length === 0) {
+    return { ok: false, reasonPl: 'Brak dźwięków do przesunięcia.' };
+  }
+  const origSpan = (origMaxF >= origMinF) ? (origMaxF - origMinF) : 0;
+  const positions = findPositionsForTargetMidis(targetMidis, openMidis, {
+    ...opts,
+    minFret: 0,
+    maxSpan: Math.min(6, Math.max(Math.round(Number(opts.maxSpan) || 5), origSpan))
+  });
+  if (positions.length === 0) {
+    return {
+      ok: false,
+      reasonPl: delta > 0
+        ? 'Akord jest już w najwyższej możliwej oktawie na tym gryfie.'
+        : 'Akord jest już w najniższej możliwej oktawie na tym gryfie.'
+    };
+  }
+  const anchorFret = Number.isFinite(Number(opts.anchorFret)) ? Number(opts.anchorFret) : null;
+  let selectedIdx = 0;
+  let bestScore = Infinity;
+  positions.forEach((pos, idx) => {
+    let score = pos.skippedStrings * 8 + pos.span * 1.4;
+    if (anchorFret !== null) score += Math.abs(pos.avgFret - anchorFret) * 0.25;
+    else score += pos.avgFret * 0.08;
+    if (score < bestScore) {
+      bestScore = score;
+      selectedIdx = idx;
+    }
+  });
+  const chosen = positions[selectedIdx];
+  return {
+    ok: true,
+    frets: chosen.frets,
+    freqs: chosen.freqs,
+    minFret: chosen.minFret,
+    maxFret: chosen.maxFret,
+    avgFret: chosen.avgFret,
+    span: chosen.span,
+    positions,
+    selectedIdx
   };
 }

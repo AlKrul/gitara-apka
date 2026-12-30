@@ -191,8 +191,13 @@ export const DRUM_BLOCKS = Object.freeze([
   }
 ]);
 
+const DRUM_BLOCK_ALIASES = Object.freeze({
+  metal_double_kick: 'metal_16th'
+});
+
 export function getDrumBlockById(blockId) {
-  return DRUM_BLOCKS.find(b => b.id === blockId) || DRUM_BLOCKS[0];
+  const canonicalId = DRUM_BLOCK_ALIASES[blockId] || blockId;
+  return DRUM_BLOCKS.find(b => b.id === canonicalId) || DRUM_BLOCKS[0];
 }
 
 function makeCompound68Steps(blockId, capacityQ) {

@@ -3,6 +3,8 @@
 #include "app/platform/AppPaths.h"
 
 #include <cstdint>
+#include <filesystem>
+#include <string>
 
 namespace gitara::platform {
 
@@ -29,9 +31,16 @@ struct BrowserLaunchResult {
     std::uintptr_t nativeHandle = 0;
 };
 
+struct ClipboardFileResult {
+    bool copied = false;
+    std::string method;
+    std::string error;
+};
+
 [[nodiscard]] BrowserLaunchResult launchAppWindow(int port, const AppPaths& paths);
 [[nodiscard]] bool isBrowserProcessExited(const BrowserLaunchResult& res) noexcept;
 void closeBrowserHandle(BrowserLaunchResult& res) noexcept;
 void attachConsoleIfPresent() noexcept;
+[[nodiscard]] ClipboardFileResult copyFileToSystemClipboard(const std::filesystem::path& filePath);
 
 } // namespace gitara::platform
